@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-11-25
+Last updated: 2026-11-28
 
 ## Live tools
 
@@ -18,6 +18,7 @@ Last updated: 2026-11-25
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
 | PM Budget Planner | `pm-budget-planner.html` | v70 |
+| Change Order Estimator | `change-order-estimator.html` | v4 |
 | **Finance** | | |
 | Revenue Tracker | `revenue-tracker.html` | v12 |
 | WIP Tracker | `wip-tracker.html` | v32 |
@@ -49,7 +50,7 @@ Last updated: 2026-11-25
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v23 |
+| BW Tool Index | `bw-tool-index.html` | v24 |
 | CORE System Map | `core-system-map.html` | v20 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -82,6 +83,17 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-28** — New **Change Order Estimator** v4 (`change-order-estimator.html`), from Ryan Eubanks, built outside this repo (v1–v3 were never in it). It's an internal tool for pricing change orders on the spot.
+  - **Flow:** pick a job, then **+ New CO**, then Line Items, then Scope Check, then Scope & Price.
+  - **Jobs** come from `CORE_Projects`, the same active stages as the PM Budget Planner (DA Signed, CA Signed, Paused), with the PM's own jobs first.
+  - **Scope Check** asks 56 commonly missed scope questions. Yes adds line items, and No becomes an exclusion. PM and supervision hours scale with the size of the change, and the Scope & Price tab flags a CO with neither.
+  - **Scope & Price** writes the scope language automatically (Copy Scope, Copy Scope + Price), shows markup per CO, and offers print and CSV export, with columns shaped like Buildertrend change order lines.
+  - **Data:** two new lists, approved by Byron, created from Settings → SharePoint → Create missing lists (needs `Sites.Manage.All`):
+    - `CORE_ChangeOrders`: Title, ProjectKey, ProjectItemId, CONumber, COStatus (choice; not `Status`), DirectCostCents, TotalCents, ScopeText, DataJson, PreparedBy.
+    - `CORE_ChangeOrderSettings`: Title = `costdb` or `defaults`, ValueJson. This holds the shared cost database and default markup.
+  - Money is in integer cents, and tooltips use `data-tip`.
+  - **Pricing sources:** Bellweather price-file import, live Home Depot / Lowe's prices and BLS labor localization. The buttons are in the page, but they need a new `coPricing` Azure Function that is **not in this repo yet** and awaits Byron's review, so until then those buttons report an error.
+  - The redirect URI for this page is already registered. BW Tool Index v23 → v24 adds the tile under PM Workbook & Budget.
 - **2026-11-28** — Merged unmerged Selections work into `main`: the placeholder **Clients, Sales and Trades** screens (v1, from 2026-11-25) and LC P14/P15 (Trade kit, shared trade directory, from 2026-11-26) combined with LC v13–v15 as **LC v16**. BW Tool Index v22 → v23 (Clients, Sales, Trades tiles).
 - **2026-11-28** — New **Selections Design Manual** (`selections/design-manual.html` / `.md`): Part I for designers (making, copying, replacing and turning off a client link); Part II for administrators (how client links work, the app registration, permission, Function App settings, `CORE_Config` `ClientViewUrl`, renewing the client secret every 24 months, a note on rows that SharePoint keeps in the browser without saving, troubleshooting by message). BW Tool Index v21 → v22 adds it under Reference.
 - **2026-11-28** — Selections · Design v21 → v22: when client links aren't set up, the Client link dialog has a **Function address** box and **Save address**. It saves the address to `CORE_Config` as Title `ClientViewUrl` (address in the Value column), updating that item if it exists. (The hand-added row hadn't been found because SharePoint kept it in the browser and never uploaded it; there is only one `CORE_Config` list. Its web address ends in `CORE_Config1`.) Only an `…azurewebsites.net/api/clientView` address is accepted.
