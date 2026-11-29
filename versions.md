@@ -33,7 +33,7 @@ Last updated: 2026-11-28
 | Selections · Warehouse | `selections/warehouse.html` | v8 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v1 |
 | Selections · Clients | `selections/clients.html` | v1 |
-| Selections · Sales | `selections/sales.html` | v1 |
+| Selections · Sales | `selections/sales.html` | v2 |
 | Selections · Trades | `selections/trades.html` | v1 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -50,7 +50,7 @@ Last updated: 2026-11-28
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v24 |
+| BW Tool Index | `bw-tool-index.html` | v25 |
 | CORE System Map | `core-system-map.html` | v20 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -83,6 +83,13 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-29** — Selections · Sales v1 → v2: the placeholder is replaced by the real Sales screen (design from the Sales prototype v5, Design-screen chrome). Reads live SharePoint; no sample data in the file.
+  - **Projects:** every non-archived job in `CORE_SelectionJobs`, named from `CORE_Projects.ProjectName`; Gathered and Approved rings per tier (outer Tier 1); allowances; **Over/Under now** (chosen price less allowance; BT prices include markup); **Possible when approved** (cheapest and dearest priced options of the open selections); CA signing (Pipeline `GanttData` milestone `CA`); Watch notes (last 30 days, client not told, last choice, open with no priced option, open tiers past due). Sort: Soonest CA (default) or Name. Stars per person.
+  - **Project page:** summary, both ring sets, By-tier table (due date from Pipeline `GanttData.tiers`), Room to adjust, Recent choices (newest 8), and every selection with a **Client told** tick and note. Filters: Client not told, Above / Below allowance, Not approved, No allowance; group by tier, room or category.
+  - **Rules (same as the Design screen):** tier = the selection's tier or the category default in Project settings; Approved = chosen option with a price (a $0 choice on a dollar allowance is not approved); Gathered = at least one option. Non-dollar allowances are left out of the money. Where BuilderTrend selected several choices on one selection and Design has recorded no approval, the price is their sum (BT's total).
+  - **Saves** (only to `CORE_SelectionDesignDocs`, no new list): stars → Job `_prefs`, Collection `salesStars`, DocId = sign-in, Data = JSON array of jobs; Client told → Job = job, Collection `salesTold`, DocId = `CORE_Selections` item id, Data = `{told,on,by,note,ouCents,price}` (unticking keeps the row with `told:false`). A failed save says so and undoes the tick.
+  - BW Tool Index v24 → v25: Sales tile description updated.
+  - The left rail and placeholder views (Overview, Pipeline, Reports) are gone. Tested against a simulated SharePoint with three real jobs (`selections` repo, `tests/sales.test.js`, 30 checks).
 - **2026-11-28** — Change Order Estimator v4 → v5, simplified after Ryan's feedback that v4 was "more complicated than Buildertrend":
   - **One Estimate screen** replaces the Line Items, Scope Check and Scope & Price tabs. You type a short description of the change, and **Generate Estimate** builds the priced line items, assumptions, exclusions and scope language.
   - **Update box:** plain-English changes such as "make it 3 outlets, drop the dumpster".
