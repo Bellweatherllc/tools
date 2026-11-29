@@ -268,7 +268,7 @@ input[type=checkbox]{width:28px;height:28px;accent-color:var(--ink);flex:none;ma
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v9';
+const CORE_VERSION = 'v10';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -297,6 +297,7 @@ const parseJ=v=>{ try{ const o=JSON.parse(v||'{}'); return o&&typeof o==='object
 const day=v=>v?String(v).slice(0,10):null;
 const TODAY=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
 let ME='', JOBS=[], items=[], unknown=[], stock=[], loaded=false, loadErr=null;
+const SESSION_START=Date.now();   // "Checked in this session" lists check-ins made since this page opened
 /* Jobs show the Projects Manager's Project Name (CORE_Projects.ProjectName); the Job Code stays the key and shows where a name is missing. */
 const PNAME=new Map();
 const PN=j=>PNAME.get(String(j||'').trim().toUpperCase())||j;
@@ -476,7 +477,7 @@ function checkinView(){
       <span class="dot" style="background:${jobColor(g.job)}"></span>
       <span class="main"><span class="t">${esc(g.vendor||"Vendor not listed")}</span><div class="s">${esc(PN(g.job))} · ${plural(g.rows.length,"item")}${g.date?" · ordered "+fmtDate(g.date):""}</div><div class="s">${esc(g.rows.slice(0,3).map(roomItem).join(", "))}${g.rows.length>3?"…":""}</div></span>
       <span class="side">${expTxt(g.exp)}</span><span class="chev"></span></button>`;
-  const recent=items.filter(r=>inJob(r)&&ck(r).checkedInAt).sort((a,b)=>ck(b).checkedInAt-ck(a).checkedInAt).slice(0,8);
+  const recent=items.filter(r=>inJob(r)&&Number(ck(r).receivedAt)>=SESSION_START).sort((a,b)=>Number(ck(b).receivedAt)-Number(ck(a).receivedAt)).slice(0,8);   // check-in saves receivedAt (Date.now())
   let body;
   if(!G.length)body=`<div class="empty"><b>${q?"Nothing matches.":"Nothing waiting."}</b>${q?"Try the vendor or the room.":"Every ordered item"+(job==="all"?"":" on "+esc(PN(job)))+" has been checked in."}</div>`;
   else if(job==="all")body=JOBS.filter(j=>G.some(g=>g.job===j)).map(j=>`<div class="jobhead"><span class="dot" style="background:${jobColor(j)}"></span>${esc(PN(j))} <span class="cnt">${G.filter(g=>g.job===j).reduce((a,g)=>a+g.rows.length,0)}</span></div>${G.filter(g=>g.job===j).map(card).join("")}`).join("");
@@ -571,7 +572,7 @@ function pullView(){
   const keys=Object.keys(shelves).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const left=F.filter(r=>!ck(r).pulledAt).length, done=F.length-left;
   const row=r=>`<div class="pullrow ${ck(r).pulledAt?"done":""}"><label><input type="checkbox" data-pull="${r.id}" ${ck(r).pulledAt?"checked":""}><span class="main"><span class="t" style="font-weight:600;font-size:18px">${esc(roomItem(r))}</span><div class="note">${esc([r.Location,product(r)].filter(Boolean).join(" · "))}</div>
-    ${ck(r).condition&&ck(r).condition!=="OK"&&!ck(r).resolvedAt?`<div class="late" style="font-size:14px">${esc(ck(r).condition)}${ck(r).conditionNote?": "+esc(ck(r).conditionNote):""} – check with your LC first</div>`:""}</span></label>
+    ${ck(r).condition&&ck(r).condition!=="OK"&&!ck(r).resolvedAt?`<div class="late" style="font-size:14px">${esc(ck(r).condition)}${ck(r).damageNote?": "+esc(ck(r).damageNote):""} – check with your LC first</div>`:""}</span></label>
     <span class="tag ${ck(r).pulledAt?"go":""}">${ck(r).pulledAt?"On the truck":esc(r.Location||"")}</span></div>`;
   return `<h1>Pull for ${esc(PN(job))}</h1><p class="lede">${plural(left,"item")} waiting at Stokley, in bay order so you can walk the aisles. Tick each one as it goes on the truck.</p>
   ${cats.length>1?`<div class="filters"><button class="chip" data-pcat="all" aria-pressed="${pullCat==="all"}">Everything</button>${cats.map(c=>`<button class="chip" data-pcat="${esc(c)}" aria-pressed="${pullCat===c}">${esc(c.replace(/^\d+\s*-\s*/,""))}</button>`).join("")}</div>`:""}
@@ -590,7 +591,7 @@ function flagsView(){
   const all=D.length+M.length+R.length+U.length;
   return `<h1>Returns &amp; flags</h1><p class="lede">Damaged, wrong or short deliveries, things missing from a bay, things going back, and deliveries nobody matched yet.</p>
   ${all?"":`<div class="empty"><b>All clear.</b>Flag a delivery as Damaged, Wrong item or Short when you check it in, and it shows up here.</div>`}
-  ${sec("Flagged on arrival",D.map(r=>card(r,`<span class="late">${esc(ck(r).condition)}</span>${ck(r).conditionNote?": "+esc(ck(r).conditionNote):""}`,`<button class="btn ghost small" data-flag="resolve|${r.id}">Sorted</button><button class="btn small warn" data-flag="return|${r.id}">Send it back</button>`)))}
+  ${sec("Flagged on arrival",D.map(r=>card(r,`<span class="late">${esc(ck(r).condition)}</span>${ck(r).damageNote?": "+esc(ck(r).damageNote):""}`,`<button class="btn ghost small" data-flag="resolve|${r.id}">Sorted</button><button class="btn small warn" data-flag="return|${r.id}">Send it back</button>`)))}
   ${sec("To return to the vendor",R.map(r=>card(r,`Return to ${esc(vendorOf(r)||"vendor")}${ck(r).returnReason?" · "+esc(ck(r).returnReason):""}`,`<button class="btn ghost small" data-flag="keep|${r.id}">Keep it</button><button class="btn small" data-flag="returned|${r.id}">Gone back</button>`)))}
   ${sec("Not found in a bay audit",M.map(r=>card(r,`<span class="late">Missing from ${esc(baysOf(r.OnHandLocation).join(", ")||"its bay")}</span>`,`<button class="btn ghost small" data-flag="found|${r.id}">Found it</button><button class="btn small" data-move="${r.id}">It's somewhere else</button>`)))}
   ${sec("Arrived, not on the list",U.map(u=>`<div class="card"><span class="dot" style="background:var(--muted)"></span><span class="main"><span class="t">${esc(u.desc)}</span><div class="s">${esc(u.OnHandLocation||"")} · ${fmtDate(u.date)}${u.by?" · "+esc(u.by):""}</div>${u.label?`<div class="s">Label: ${esc(u.label)}</div>`:""}</span><button class="btn small" data-umatch="${u.id}">Match to a job</button></div>`))}`;
@@ -681,7 +682,7 @@ function closePanel(){sel=null;draft=null;auditing=null;render();return ""}
 function doCheckin(){
   const d=draft,g=d.g; d.date=$("#dDate").value||TODAY; d.by=$("#dBy").value.trim()||ME;
   const L=g.rows.filter(r=>d.on[r.id]);
-  batch(L.map(r=>()=>{const c=d.cond[r.id]||"OK";return write(r.id,{OnHandLocation:d.bay,DateReceived:d.date,ReceivedBy:d.by||null,checkin:{OnHandLocation:d.bay,DateReceived:d.date,ReceivedBy:d.by||null,status:"Received",receivedAt:Date.now(),condition:c,damageNote:c==="OK"?null:(d.cnote[r.id]||null),moves:[...(ck(r).moves||[]),{at:Date.now(),to:d.bay,what:"Checked in",by:ME}]}})}),
+  batch(L.map(r=>()=>{const c=d.cond[r.id]||"OK";return write(r.id,{OnHandLocation:d.bay,DateReceived:d.date,ReceivedBy:d.by||null,checkin:{OnHandLocation:d.bay,DateReceived:d.date,ReceivedBy:d.by||null,status:"Received",receivedAt:Date.now(),resolvedAt:null,resolvedBy:null,condition:c,damageNote:c==="OK"?null:(d.cnote[r.id]||null),moves:[...(ck(r).moves||[]),{at:Date.now(),to:d.bay,what:"Checked in",by:ME}]}})}),
     `${plural(L.length,"item")} checked in to ${d.bay.replace(/^Stokley, /,"")}${L.some(r=>(d.cond[r.id]||"OK")!=="OK")?" · flagged for your LC":""}`);
   sel=null;draft=null;render();
 }
@@ -718,8 +719,8 @@ document.addEventListener("click",e=>{
   if(ds.skind){stockKind=ds.skind;render();return}
   if(ds.flag){const [a,id]=ds.flag.split("|");const r=byId(id);
     const note=(ck(r).receiverNote?ck(r).receiverNote+" · ":"");
-    const P={resolve:[{checkin:{condition:"OK",damageNote:null,receiverNote:note+"Resolved "+fmtDate(TODAY)}},"Marked sorted"],return:[{checkin:{returnNeeded:"return",returnReason:[ck(r).condition,ck(r).damageNote].filter(Boolean).join(": ")}},"On the return list"],
-      keep:[{checkin:{returnNeeded:null,returnReason:null,condition:"OK",damageNote:null}},"Keeping it"],returned:[{checkin:{returnedAt:TODAY}},"Marked returned"],found:[{checkin:{auditMissing:null,auditedAt:Date.now()}},"Found"]}[a];
+    const P={resolve:[{checkin:{condition:"OK",damageNote:null,resolvedAt:Date.now(),resolvedBy:ME,receiverNote:note+"Resolved "+fmtDate(TODAY)}},"Marked sorted"],return:[{checkin:{returnNeeded:"return",returnReason:[ck(r).condition,ck(r).damageNote].filter(Boolean).join(": ")}},"On the return list"],
+      keep:[{checkin:{returnNeeded:null,returnReason:null,condition:"OK",damageNote:null,resolvedAt:Date.now(),resolvedBy:ME}},"Keeping it"],returned:[{checkin:{returnedAt:TODAY}},"Marked returned"],found:[{checkin:{auditMissing:null,auditedAt:Date.now()}},"Found"]}[a];
     batch([()=>write(id,P[0])],P[1]+": "+roomItem(r));return}
   if(ds.umatch){openPanel({kind:"match",key:ds.umatch});return}
   if(ds.mjob){draft.job=ds.mjob;render();return}
@@ -742,7 +743,7 @@ document.addEventListener("click",e=>{
   if(!act)return;
   if(act==="close")return void closePanel();
   if(act==="docheckin")return doCheckin();
-  if(act==="uncheck"){const r=byId(ds.id);batch([()=>write(r.id,{OnHandLocation:null,DateReceived:null,ReceivedBy:null,checkin:{OnHandLocation:null,DateReceived:null,ReceivedBy:null,status:null,receivedAt:null,condition:null,damageNote:null}})],`${roomItem(r)} back on the waiting list`);return}
+  if(act==="uncheck"){const r=byId(ds.id);batch([()=>write(r.id,{OnHandLocation:null,DateReceived:null,ReceivedBy:null,checkin:{OnHandLocation:null,DateReceived:null,ReceivedBy:null,status:null,receivedAt:null,resolvedAt:null,resolvedBy:null,condition:null,damageNote:null}})],`${roomItem(r)} back on the waiting list`);return}
   if(act==="newunknown"){openPanel({kind:"unknown",bayHint:ds.bayhint||null});return}
   if(act==="saveunknown"){const desc=$("#uDesc").value.trim();if(!desc){$("#uDesc").focus();toast("Say what it is first");return}
     if(!draft.bay){toast("Pick where you put it");return}
