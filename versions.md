@@ -18,7 +18,7 @@ Last updated: 2026-11-28
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
 | PM Budget Planner | `pm-budget-planner.html` | v70 |
-| Change Order Estimator | `change-order-estimator.html` | v4 |
+| Change Order Estimator | `change-order-estimator.html` | v5 |
 | **Finance** | | |
 | Revenue Tracker | `revenue-tracker.html` | v12 |
 | WIP Tracker | `wip-tracker.html` | v32 |
@@ -83,6 +83,13 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-28** — Change Order Estimator v4 → v5, simplified after Ryan's feedback that v4 was "more complicated than Buildertrend":
+  - **One Estimate screen** replaces the Line Items, Scope Check and Scope & Price tabs. You type a short description of the change, and **Generate Estimate** builds the priced line items, assumptions, exclusions and scope language.
+  - **Update box:** plain-English changes such as "make it 3 outlets, drop the dumpster".
+  - **Commonly missed items** are added automatically and marked with a gold edge. PM and supervision hours are still sized by the rule, not by the AI.
+  - Typing over a unit cost rescales its material/labor split.
+  - **Trade codes** show their full name in dropdowns (`ELC: Electrical`) and on hover.
+  - Generate and Update need two new actions (`generateEstimate`, `reviseEstimate`) in the same `coPricing` Azure Function, which is **still not in this repo** and awaits Byron's review. Until then, Generate shows "isn't connected yet", and adding items by hand still works. CO data now also saves `narrative`, `assumptions`, `exclusions` and `scopeItems` in `DataJson` (no column changes).
 - **2026-11-28** — New **Change Order Estimator** v4 (`change-order-estimator.html`), from Ryan Eubanks, built outside this repo (v1–v3 were never in it). It's an internal tool for pricing change orders on the spot.
   - **Flow:** pick a job, then **+ New CO**, then Line Items, then Scope Check, then Scope & Price.
   - **Jobs** come from `CORE_Projects`, the same active stages as the PM Budget Planner (DA Signed, CA Signed, Paused), with the PM's own jobs first.

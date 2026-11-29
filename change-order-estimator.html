@@ -199,6 +199,19 @@ details.paste textarea{margin:8px 0;}
 .src-tag.live{color:#2b4a6f;background:#e4eaf3;border-color:#8fa6c4;}
 .src-tag.bls{color:#6b5412;background:#f6eed3;border-color:#c9a84c;}
 .desc-cell{display:flex;align-items:center;gap:2px;}
+.src-tag.ai{color:#6b2f6b;background:#f3e6f3;border-color:#c49ac4;}
+table.lines.simple{min-width:640px;}
+table.lines.simple td.unit{color:var(--text-sec);font-size:11px;padding-left:8px;}
+table.lines tr.missed td:first-child{box-shadow:inset 3px 0 0 var(--gold);}
+.missed-key{display:inline-block;width:3px;height:12px;background:var(--gold);vertical-align:-2px;margin-right:6px;}
+.revise-row{display:flex;gap:8px;align-items:center;margin-top:14px;}
+.revise-row input{flex:1;min-width:0;font-size:13px;padding:8px 11px;}
+.busy-inline{display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--text-sec);}
+.ae-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px;}
+.ae-grid .q-sec{margin-top:0;}
+ul.ae{padding-left:18px;font-size:12px;line-height:1.6;color:var(--text);}
+#narr{font-size:13.5px;line-height:1.5;}
+table.lines .cat-sel.wide{width:170px;font-weight:500;}
 .busy{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text-sec);padding:18px 4px;}
 .spin{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--navy);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0;}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -247,7 +260,7 @@ details.paste textarea{margin:8px 0;}
   <button class="manual-btn" data-act="help" data-tip="How to use this tool" aria-label="Help">?</button>
 </header>
 <script>
-const CORE_VERSION = 'v4';
+const CORE_VERSION = 'v5';
 (function(){ const b = document.getElementById('versionBadge'); if (b) b.textContent = CORE_VERSION; })();
 </script>
 <nav class="tabbar" id="tabbar"></nav>
@@ -622,7 +635,7 @@ let estimates = store.get(LS.est, {}) || {};
 let jobs      = store.get(LS.jobs, {}) || {};
 let curJobId  = store.get(LS.job, null);
 let curId     = store.get(LS.cur, null);
-let tab = 'lines';
+let tab = 'estimate';
 let dbFilter = { q: '', cat: '' };
 
 function loadSettings(s) {
@@ -728,7 +741,7 @@ const SET_FIELDS = 'Title,ValueJson';
 const col = (name, type, opts = {}) => ({ name, [type]: opts });
 const LIST_DEFS = [
   { name: CO_LIST, blurb: 'One row per change order',
-    description: 'Change Order Estimator: one row per change order. Title = CO title. ProjectItemId = CORE_Projects item id. DataJson = line items, Scope Check answers and markup.',
+    description: 'Change Order Estimator: one row per change order. Title = CO title. ProjectItemId = CORE_Projects item id. DataJson = description, line items, assumptions, exclusions and markup.',
     columns: [
       col('ProjectKey', 'text'), col('ProjectItemId', 'text'), col('CONumber', 'text'),
       { name: 'COStatus', choice: { allowTextEntry: false, choices: CO_STATUSES, displayAs: 'dropDownMenu' } },
@@ -854,6 +867,7 @@ function applyCOItems(items) {
       date: d.date || today(), locationFactor: d.locationFactor ?? settings.locationFactor,
       scopeCats: d.scopeCats || [], markup: Object.assign(clone(settings.markup), d.markup || {}),
       lines: d.lines || [], answers: d.answers || {}, scopeEdited: !!d.scopeEdited,
+      narrative: d.narrative || '', assumptions: d.assumptions || [], exclusions: d.exclusions || [], scopeItems: d.scopeItems || [],
       preparedBy: f.PreparedBy || '', updated: d.updated || Date.now(), dirty: false,
     });
     estimates[e.id] = e;
@@ -862,7 +876,8 @@ function applyCOItems(items) {
   if (!estimates[curId]) curId = null;
 }
 const coData = e => ({ v: 1, title: e.title, date: e.date, locationFactor: e.locationFactor, scopeCats: e.scopeCats,
-  markup: e.markup, lines: e.lines, answers: e.answers, scopeEdited: !!e.scopeEdited, updated: e.updated });
+  markup: e.markup, lines: e.lines, answers: e.answers, scopeEdited: !!e.scopeEdited, updated: e.updated,
+  narrative: e.narrative || '', assumptions: e.assumptions || [], exclusions: e.exclusions || [], scopeItems: e.scopeItems || [] });
 
 function markDirty(e) {
   e.dirty = true; e.updated = Date.now(); pushQ.add(e.id);
@@ -1042,10 +1057,11 @@ function newEstimate() {
   const e = {
     id: uid(), jobId: curJobId, number: nextNumber(curJobId), title: '', status: 'Draft', date: today(),
     locationFactor: settings.locationFactor, scopeCats: [], markup: clone(settings.markup),
-    lines: [], answers: {}, scope: '', scopeEdited: false, created: Date.now(), updated: Date.now(),
+    lines: [], answers: {}, scope: '', scopeEdited: false, narrative: '', assumptions: [], exclusions: [], scopeItems: [],
+    created: Date.now(), updated: Date.now(),
   };
-  estimates[e.id] = e; curId = e.id; tab = 'lines'; touch(); render();
-  setTimeout(() => { const t = $('[data-f="title"]'); if (t) t.focus(); }, 30);
+  estimates[e.id] = e; curId = e.id; tab = 'estimate'; touch(); render();
+  setTimeout(() => { const t = $('#narr'); if (t) t.focus(); }, 30);
 }
 function duplicateEstimate(id) {
   const e = clone(estimates[id]);
@@ -1097,6 +1113,7 @@ function srcTags(x) {
   if (bw.length) out.push(`<span class="src-tag bw" data-tip="${esc(bw.map(c => `${COMP_NAMES[c]}: ${px[c].ref} (${px[c].date})`).join(' · '))}">BW</span>`);
   if (live.length) out.push(`<span class="src-tag live" data-tip="${esc(live.map(c => `${COMP_NAMES[c]}: ${px[c].ref} (${px[c].date})`).join(' · '))}">Live</span>`);
   if (x.blsLab) out.push(`<span class="src-tag bls" data-tip="Labor localized with BLS wages (×${x.blsLab})">BLS</span>`);
+  if (x.aiPrice) out.push(`<span class="src-tag ai" data-tip="Not in the cost database, so the AI estimator priced it at a national average. Verify with a quote.">AI est.</span>`);
   return out.join('');
 }
 
@@ -1158,26 +1175,112 @@ function qtyText(l) {
   if (u === 'LS' && q === 1) return '';
   return ` (${+q.toFixed(2)} ${u})`;
 }
+/* Scope text: the AI's client-facing scope bullets when the estimate was generated,
+   otherwise one bullet per line item; then assumptions and exclusions. */
 function genScope(e) {
   const out = [`${e.title || 'Change Order'}: Scope of Work`, ''];
-  if (!e.lines.length) out.push('(Add line items to build the scope.)', '');
-  groupLines(e).forEach(([cat, ls]) => {
-    out.push(catName(cat) + ':');
-    ls.forEach(l => { const p = scopePhrase(l); if (p) out.push('  • ' + p + qtyText(l)); });
-    out.push('');
-  });
-  const asked = new Set(openQuestions(e).map(q => q.id)), ex = [];
-  SCOPE_QUESTIONS.forEach(q => {
-    if (e.answers[q.id] !== 'no' || !asked.has(q.id)) return;
+  if (e.scopeItems && e.scopeItems.length) { e.scopeItems.forEach(s => out.push('  • ' + s)); out.push(''); }
+  else {
+    if (!e.lines.length) out.push('(Describe the change to build the scope.)', '');
+    groupLines(e).forEach(([cat, ls]) => {
+      out.push(catName(cat) + ':');
+      ls.forEach(l => { const p = scopePhrase(l); if (p) out.push('  • ' + p + qtyText(l)); });
+      out.push('');
+    });
+  }
+  if ((e.assumptions || []).length) { out.push('Assumptions:'); e.assumptions.forEach(x => out.push('  • ' + x)); out.push(''); }
+  const ex = [...(e.exclusions || [])];
+  SCOPE_QUESTIONS.forEach(q => {                       // "No" answers saved by v1–v4 Scope Check
+    if ((e.answers || {})[q.id] !== 'no') return;
     q.adds.forEach(([id]) => { const i = dbItem(id); if (!i) return; const d = i.desc.replace(/\s*\([^)]*\)/g, ''); if (!ex.includes(d)) ex.push(d); });
   });
   if (ex.length) { out.push('Exclusions:'); ex.forEach(x => out.push('  • ' + x)); out.push(''); }
   return out.join('\n').trim();
 }
 
+/* ---------------- AI estimate: describe → generate → adjust ---------------- */
+let aiBusy = false;                                    // false | 'generate' | 'revise'
+const catalogPayload = () => db.map(i => ({ id: i.id, cat: i.cat, unit: i.unit, desc: i.desc, unit_cost: dollars(unitC(i)) }));
+const oftenMissedPayload = () => SCOPE_QUESTIONS.map(q => ({ check: q.q, items: q.adds.map(([id]) => id) }));
+function lineFromSpec(s) {
+  const i = s.item_id ? dbItem(s.item_id) : null;
+  let l;
+  if (i) { l = lineFromItem(i, s.quantity, 'ai:' + i.id); if (s.description) l.desc = s.description; }
+  else {
+    l = lineFromItem({ cat: s.category, desc: s.description, unit: s.unit, mat: s.material, lab: s.labor, equip: s.equipment, sub: s.subcontract }, s.quantity, 'ai');
+    l.aiPrice = true;
+  }
+  if (s.often_missed) l.missed = true;
+  if (s.reason) l.why = s.reason;
+  return l;
+}
+/* PM and supervision time are always carried, sized by the change's direct cost. */
+function ensurePMSuper(e) {
+  [['gc-pm', pmHours, hasPM, 'Project management: pricing, buyout, coordination and paperwork for this change.'],
+   ['gc-super', superHours, hasSuper, 'Superintendent time to schedule, coordinate and inspect the added work.']].forEach(([id, hrs, has, why]) => {
+    const i = dbItem(id); if (!i) return;
+    const existing = e.lines.find(l => l.src === 'ai:' + id || l.src === 'db:' + id || (l.cat === 'GC' && has({ lines: [l] })));
+    if (existing) { if (!existing.edited) existing.qty = hrs(e); return; }
+    const l = lineFromItem(i, hrs(e), 'ai:' + id); l.missed = true; l.why = why; e.lines.push(l);
+  });
+}
+async function generateEstimate() {
+  const e = cur(), narrative = String(e.narrative || '').trim();
+  if (narrative.length < 15) return toast('Describe the change in a sentence or two first', 'err');
+  if (e.lines.length && !confirm('Replace the current line items with a new estimate from the description?')) return;
+  aiBusy = 'generate'; render();
+  try {
+    const r = await apiCall('generateEstimate', { narrative, job: curJob() ? curJob().name : '', catalog: catalogPayload(), oftenMissed: oftenMissedPayload() });
+    e.lines = (r.lines || []).filter(s => s.quantity > 0).map(lineFromSpec);
+    ensurePMSuper(e);
+    e.assumptions = r.assumptions || []; e.exclusions = r.exclusions || []; e.scopeItems = r.scope_items || [];
+    e.answers = {}; e.scopeEdited = false;
+    if (!e.title && r.title) e.title = r.title;
+    toast(`Estimate built: ${e.lines.length} line items`);
+  } catch (err) { toast(aiErr(err), 'err'); }
+  aiBusy = false; touch(); render();
+}
+async function reviseEstimate() {
+  const e = cur(), inp = $('#reviseText'), instruction = inp ? inp.value.trim() : '';
+  if (!instruction) return toast('Type what to change', 'err');
+  aiBusy = 'revise'; render();
+  try {
+    const r = await apiCall('reviseEstimate', {
+      narrative: e.narrative || '', instruction, catalog: catalogPayload(), oftenMissed: oftenMissedPayload(),
+      lines: e.lines.map(l => ({ line_id: l.id, item_id: String(l.src || '').replace(/^(ai|db|q):/, '').replace(/^(ai|custom|kept)$/, ''),
+        description: l.desc, category: l.cat, unit: l.unit, quantity: num(l.qty), unit_cost: dollars(unitC(l)) })),
+      scope_items: e.scopeItems || [], assumptions: e.assumptions || [], exclusions: e.exclusions || [],
+    });
+    const del = new Set(r.deletes || []);
+    e.lines = e.lines.filter(l => !del.has(l.id));
+    (r.edits || []).forEach(x => {
+      const l = e.lines.find(y => y.id === x.line_id); if (!l) return;
+      if (x.quantity >= 0 && x.quantity !== num(l.qty)) { l.qty = x.quantity; l.edited = true; }
+      if (x.description) l.desc = x.description;
+    });
+    (r.adds || []).filter(s => s.quantity > 0).forEach(s => e.lines.push(lineFromSpec(s)));
+    ensurePMSuper(e);
+    e.assumptions = r.assumptions || e.assumptions; e.exclusions = r.exclusions || e.exclusions; e.scopeItems = r.scope_items || e.scopeItems;
+    e.scopeEdited = false;
+    toast(`Updated: ${(r.edits || []).length} changed, ${del.size} removed, ${(r.adds || []).length} added`);
+    aiBusy = false; touch(); render();
+    return;
+  } catch (err) { toast(aiErr(err), 'err'); }
+  aiBusy = false; render();
+  const again = $('#reviseText'); if (again) again.value = instruction;
+}
+function aiErr(err) {
+  return /Failed to fetch|NetworkError|Load failed/i.test(err.message)
+    ? "The AI estimator isn't connected yet. It needs the coPricing server function deployed. You can still add items by hand."
+    : 'Estimator: ' + err.message;
+}
+/* Trade dropdowns show the code and its full name, e.g. "ELC: Electrical". */
+const tradeOptions = sel => CATEGORIES.map(c => `<option value="${c.code}"${c.code === sel ? ' selected' : ''}>${c.code}: ${esc(c.name)}</option>`).join('');
+const compTip = l => ['mat', 'lab', 'equip', 'sub'].filter(k => num(l[k])).map(k => `${COMP_NAMES[k]} ${money(toC(l[k]))}`).join(' · ') || 'No cost';
+
 /* ---------------- Views ---------------- */
-const TABS = [['lines', 'Line Items'], ['scope', 'Scope Check'], ['price', 'Scope & Price'], ['database', 'Cost Database', 'right'], ['settings', 'Settings']];
-const NEEDS_CO = new Set(['lines', 'scope', 'price']);
+const TABS = [['estimate', 'Estimate'], ['database', 'Cost Database', 'right'], ['settings', 'Settings']];
+const NEEDS_CO = new Set(['estimate']);
 
 function go(t) { tab = t; render(); window.scrollTo(0, 0); }
 function render() {
@@ -1186,12 +1289,8 @@ function render() {
   refreshTotals();
 }
 function renderTabs() {
-  const e = cur();
-  const open = e ? openQuestions(e).filter(q => !e.answers[q.id]).length : 0;
-  $('#tabbar').innerHTML = TABS.map(([k, l, cls]) => {
-    const badge = k === 'scope' && e && open ? `<span class="tab-badge">${open}</span>` : '';
-    return `<button class="tab${tab === k ? ' on' : ''}${cls ? ' ' + cls : ''}" data-tab="${k}">${l}${badge}</button>`;
-  }).join('');
+  $('#tabbar').innerHTML = TABS.map(([k, l, cls]) =>
+    `<button class="tab${tab === k ? ' on' : ''}${cls ? ' ' + cls : ''}" data-tab="${k}">${l}</button>`).join('');
 }
 function renderJobBar() {
   const bar = $('#jobbar');
@@ -1240,91 +1339,65 @@ function refreshTotals() {
 }
 
 const VIEWS = {
-  /* ---------- Line items ---------- */
-  lines() {
-    const e = cur();
-    const numCell = (l, k, cls = '') => `<td class="num"><input class="ni ${cls}" type="number" step="any" data-l="${l.id}" data-k="${k}" value="${esc(l[k])}"></td>`;
-    const row = l => {
-      const fromQ = String(l.src || '').startsWith('q:');
-      return `<tr class="${fromQ ? 'from-q' : ''}">
-      <td><select class="cat-sel" data-l="${l.id}" data-k="cat" data-tip="${esc(catName(l.cat))}${fromQ ? ' · added by Scope Check' : ''}" aria-label="Trade">${CATEGORIES.map(c => `<option value="${c.code}"${c.code === l.cat ? ' selected' : ''}>${c.code}</option>`).join('')}</select></td>
-      <td><div class="desc-cell"><input type="text" class="ti" data-l="${l.id}" data-k="desc" value="${esc(l.desc)}" placeholder="Description">${srcTags(l)}</div></td>
-      ${numCell(l, 'qty', 'q')}
-      <td><input type="text" class="ui" data-l="${l.id}" data-k="unit" value="${esc(l.unit)}"></td>
-      ${numCell(l, 'mat')}${numCell(l, 'lab')}${numCell(l, 'equip')}${numCell(l, 'sub')}
-      <td class="num lt" data-lt="${l.id}">${money(lineC(l))}</td>
-      <td><button class="x" data-rm="${l.id}" data-tip="Remove line" aria-label="Remove line">×</button></td></tr>`;
-    };
-    const body = groupLines(e).map(([cat, ls]) =>
-      `<tr class="div-hdr"><td colspan="8">${esc(catName(cat))}</td><td class="num" data-gt="${cat}"></td><td></td></tr>` + ls.map(row).join('')).join('');
-    return `<div class="panel">
-      <div class="panel-head"><div><h2>Line Items</h2>
-        <div class="sub">Prices come from Bellweather's own prices first (<span class="src-tag bw">BW</span>), then live Home Depot / Lowe's prices (<span class="src-tag live">Live</span>), then 2026 national averages: labor is localized with BLS wages (<span class="src-tag bls">BLS</span>) and everything else uses location factor ${num(e.locationFactor).toFixed(2)}. Labor is burdened with no markup. Type over any value with a real quote. A gold edge marks lines added by Scope Check.</div></div>
-        <div class="btns"><button class="btn" data-act="pick">+ From Cost Database</button><button class="btn ghost" data-act="custom">+ Custom Line</button>${e.lines.some(l => num(l.mat)) ? '<button class="btn ghost" data-act="check-live" data-tip="Look up current Home Depot / Lowe\'s prices for the material on these lines">Check Live Prices</button>' : ''}</div></div>
-      ${e.lines.length ? `<div class="tbl-wrap"><table class="lines">
-        <thead><tr><th>Trade</th><th>Description</th><th class="num">Qty</th><th>Unit</th><th class="num">Material /u</th><th class="num">Labor /u</th><th class="num">Equip /u</th><th class="num">Sub /u</th><th class="num">Line Total</th><th></th></tr></thead>
-        <tbody>${body}</tbody>
-        <tfoot><tr><td colspan="4">Direct cost (before markup)</td><td class="num" data-ft="mat"></td><td class="num" data-ft="lab"></td><td class="num" data-ft="equip"></td><td class="num" data-ft="sub"></td><td class="num" data-ft="direct"></td><td></td></tr></tfoot>
-      </table></div>`
-        : `<div class="empty">No line items yet. Add items from the cost database or add a custom line.</div>`}
-      <div class="row-end"><button class="btn" data-go="scope">Next: Scope Check →</button></div>
-    </div>`;
-  },
-
-  /* ---------- Scope check ---------- */
-  scope() {
-    const e = cur(), qs = openQuestions(e), lf = num(e.locationFactor) || 1;
-    const answered = qs.filter(q => e.answers[q.id]).length;
-    const card = q => {
-      const a = e.answers[q.id] || '';
-      const adds = q.adds.map(([id, qty]) => { const i = dbItem(id); return i ? `<li>${esc(i.desc)}: ${suggestedQty(e, id, qty)} ${esc(i.unit)} @ ${money(Math.round(unitC(i) * lf))}/${esc(i.unit)}</li>` : ''; }).join('');
-      return `<div class="q-card a-${a || 'none'}${KEY_QUESTIONS.has(q.id) ? ' key' : ''}"><div class="q-main">
-        <div class="q-text">${esc(q.q)}${KEY_QUESTIONS.has(q.id) ? '<span class="q-key">Most missed</span>' : ''}</div><div class="q-why">${esc(q.why)}</div>
-        ${a === 'yes' ? '<div class="q-added">✓ Added to Line Items</div>' : `<ul class="q-adds">${adds}</ul>`}
-      </div><div class="q-btns">${[['yes', 'Yes'], ['no', 'No'], ['na', 'N/A']].map(([v, l]) =>
-        `<button class="qb${a === v ? ' on ' + v : ''}" data-q="${q.id}" data-a="${v}">${l}</button>`).join('')}</div></div>`;
-    };
-    const general = qs.filter(q => q.cats.includes('ALL')), trade = qs.filter(q => !q.cats.includes('ALL'));
-    const lineCats = new Set(e.lines.map(l => l.cat));
-    return `<div class="panel">
-      <div class="panel-head"><div><h2>Overlooked Scope Check</h2>
-        <div class="sub">Commonly missed scope. Answer <b>Yes</b> to add it to the line items. Answers of <b>No</b> become exclusions in the scope language. Click an answer again to clear it.</div></div>
-        <div class="progress"><b>${answered}</b> / ${qs.length} answered</div></div>
-      <div class="prog-bar"><span style="width:${qs.length ? answered / qs.length * 100 : 0}%"></span></div>
-      <div class="field-row"><label>Trades involved</label><div class="chips">${CATEGORIES.filter(c => !['GC', 'OTH'].includes(c.code)).map(c => {
-        const on = e.scopeCats.includes(c.code) || lineCats.has(c.code);
-        return `<button class="chip${on ? ' on' : ''}" data-chip="${c.code}"${lineCats.has(c.code) ? ' data-tip="In your line items"' : ''}>${esc(c.name)}</button>`; }).join('')}</div></div>
-      <h3 class="q-sec">Every change order</h3>${general.map(card).join('')}
-      ${trade.length ? `<h3 class="q-sec">Trade-specific</h3>${trade.map(card).join('')}` : ''}
-      <div class="row-end"><button class="btn" data-go="price">Next: Scope &amp; Price →</button></div>
-    </div>`;
-  },
-
-  /* ---------- Scope & price ---------- */
-  price() {
+  /* ---------- Estimate: describe → generate → adjust ---------- */
+  estimate() {
     const e = cur(), c = calc(e), mk = e.markup;
     if (!e.scopeEdited) e.scope = genScope(e);
-    const open = openQuestions(e).filter(q => !e.answers[q.id]).length;
-    const alerts = [];
-    if (e.lines.length && !hasPM(e)) alerts.push(`<div class="alert"><div class="a-msg"><b>No project manager time.</b> Pricing, buyout, coordination and paperwork for this change typically take about <b>${pmHours(e)} hr</b> at its size.</div><button class="btn sm gold" data-act="add-pm">Add ${pmHours(e)} hr PM</button></div>`);
-    if (e.lines.length && !hasSuper(e) && e.answers['q-super'] !== 'no') alerts.push(`<div class="alert"><div class="a-msg"><b>No superintendent / supervision time.</b> At this size, about <b>${superHours(e)} hr</b> is typical.</div><button class="btn sm gold" data-act="add-super">Add ${superHours(e)} hr</button><button class="lnk" data-q="q-super" data-a="no">Not needed</button></div>`);
-    if (open) alerts.push(`<div class="alert"><div class="a-msg"><b>${open} Scope Check question${open === 1 ? '' : 's'} unanswered.</b> Commonly missed items may not be priced yet.</div><button class="btn sm ghost" data-go="scope">Review</button></div>`);
-    if (!alerts.length && e.lines.length) alerts.push(`<div class="alert ok"><div class="a-msg">✓ PM and supervision time are included and every Scope Check question is answered.</div></div>`);
+    const describe = `<div class="panel">
+      <h2>Describe the change</h2>
+      <div class="sub">A few sentences in plain English: what's changing, where, and roughly how much. The estimator builds the line items and costs, including commonly missed items like PM time, permits and patching.</div>
+      <textarea id="narr" data-f="narrative" rows="4" placeholder="e.g. Add a break room sink on the east wall of the staff lounge with a GFCI outlet above the counter. Tie into the waste and water in the restroom wall behind it. Patch and paint the wall.">${esc(e.narrative || '')}</textarea>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn gold" data-act="generate" ${aiBusy ? 'disabled' : ''}>${e.lines.length ? 'Re-estimate from Description' : 'Generate Estimate'}</button>
+        ${aiBusy === 'generate' ? '<span class="busy-inline"><span class="spin"></span>Building the estimate, usually under a minute…</span>' : ''}
+        <span class="hdr-spacer"></span><button class="lnk" data-act="pick">Add items by hand</button>
+      </div>
+    </div>`;
+    if (!e.lines.length) return describe;
+
+    const row = l => `<tr class="${l.missed ? 'missed' : ''}">
+      <td><div class="desc-cell"><input type="text" class="ti" data-l="${l.id}" data-k="desc" value="${esc(l.desc)}"${l.why ? ` data-tip="${esc(l.why)}"` : ''} aria-label="Description">${srcTags(l)}</div></td>
+      <td class="num"><input class="ni q" type="number" step="any" min="0" data-l="${l.id}" data-k="qty" value="${esc(l.qty)}" aria-label="Quantity"></td>
+      <td class="unit">${esc(l.unit)}</td>
+      <td class="num"><input class="ni" type="number" step="any" min="0" data-l="${l.id}" data-k="unitTotal" value="${dollars(unitC(l))}" data-tip="${esc(compTip(l))}" aria-label="Unit cost"></td>
+      <td class="num lt" data-lt="${l.id}">${money(lineC(l))}</td>
+      <td><button class="x" data-rm="${l.id}" data-tip="Remove line" aria-label="Remove line">×</button></td></tr>`;
+    const body = groupLines(e).map(([cat, ls]) =>
+      `<tr class="div-hdr"><td colspan="4"><span data-tip="Trade code ${esc(cat)}">${esc(catName(cat))}</span></td><td class="num" data-gt="${cat}"></td><td></td></tr>` + ls.map(row).join('')).join('');
+    const missedN = e.lines.filter(l => l.missed).length;
+    const list = (t, arr) => arr && arr.length ? `<div><h3 class="q-sec">${t}</h3><ul class="ae">${arr.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : '';
     const inp = (k, l, help) => `<div class="fin-cell"><label>${l}</label><input type="number" step="any" min="0" data-mk="${k}" value="${esc(mk[k])}"><div class="fin-ref">${help}</div></div>`;
-    return `<div class="panel">
+
+    return describe + `
+    <div class="panel">
       <div class="metrics">
         <div class="metric"><div class="m-label">Direct Cost</div><div class="m-value" data-ft="direct"></div></div>
         <div class="metric"><div class="m-label">Markup, Tax &amp; Fees</div><div class="m-value" data-ft="markupTotal"></div></div>
         <div class="metric total"><div class="m-label">Change Order Price</div><div class="m-value" data-ft="total"></div></div>
       </div>
+      <div class="revise-row">
+        <input type="text" id="reviseText" placeholder="Change something, e.g. &quot;make it 3 outlets and drop the dumpster&quot;" ${aiBusy ? 'disabled' : ''} aria-label="Change the estimate">
+        <button class="btn" data-act="revise" ${aiBusy ? 'disabled' : ''}>Update</button>
+        ${aiBusy === 'revise' ? '<span class="spin"></span>' : ''}
+      </div>
     </div>
-    ${alerts.length ? `<div>${alerts.join('')}</div><div style="height:8px"></div>` : ''}
+    <div class="panel">
+      <div class="panel-head"><div><h2>Line items</h2>
+        <div class="sub">${missedN ? `<span class="missed-key"></span><b>${missedN}</b> commonly missed item${missedN === 1 ? '' : 's'} added for you. Remove any that don't apply. ` : ''}Hover a line to see why it's included, or a unit cost to see its breakdown. Type over a quantity or unit cost to match a real quote.</div></div>
+        <div class="btns"><button class="btn ghost sm" data-act="pick">+ Add Item</button>${e.lines.some(l => num(l.mat)) ? '<button class="btn ghost sm" data-act="check-live" data-tip="Look up current Home Depot / Lowe\'s prices for the material on these lines">Check Live Prices</button>' : ''}</div></div>
+      <div class="tbl-wrap"><table class="lines simple">
+        <thead><tr><th>Item</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit cost</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><td colspan="4">Direct cost (before markup)</td><td class="num" data-ft="direct"></td><td></td></tr></tfoot>
+      </table></div>
+    </div>
+    ${(e.assumptions || []).length || (e.exclusions || []).length ? `<div class="panel"><div class="ae-grid">${list('Assumptions', e.assumptions)}${list('Exclusions', e.exclusions)}</div></div>` : ''}
     <div class="panel">
       <div class="panel-head"><div><h2>Scope Language</h2>
-        <div class="sub">Written automatically from the line items. Scope Check answers of No are listed as exclusions. You can edit it; click Regenerate to rebuild it from the line items.</div></div>
+        <div class="sub">Ready to paste into Buildertrend, an email or a text. You can edit it; Regenerate rebuilds it.</div></div>
         <div class="btns"><button class="btn ghost sm" data-act="regen">Regenerate</button><button class="btn sm" data-act="copy-scope">Copy Scope</button><button class="btn sm gold" data-act="copy-all">Copy Scope + Price</button></div></div>
-      <textarea id="scopeText" data-f="scope" rows="${Math.min(28, Math.max(10, e.scope.split('\n').length + 2))}">${esc(e.scope)}</textarea>
-      ${e.scopeEdited ? '<div class="small-note">Edited by hand. Line-item changes won\'t update it until you click Regenerate.</div>' : ''}
+      <textarea id="scopeText" data-f="scope" rows="${Math.min(28, Math.max(8, e.scope.split('\n').length + 2))}">${esc(e.scope)}</textarea>
+      ${e.scopeEdited ? '<div class="small-note">Edited by hand. Changes to the line items won\'t update it until you click Regenerate.</div>' : ''}
     </div>
     <div class="panel">
       <details class="mk"><summary>Markup <span class="muted">OH ${+num(mk.overhead)}% · Profit ${+num(mk.profit)}% · Sub ${+num(mk.subMarkup)}% · Effective ${c.direct ? (c.markupTotal / c.direct * 100).toFixed(1) : '0.0'}%</span></summary>
@@ -1398,7 +1471,7 @@ function dbTable() {
   const n = (i, k) => `<td class="num"><input class="ni" type="number" step="any" min="0" data-db="${esc(i.id)}" data-k="${k}" value="${esc(i[k])}"></td>`;
   return `<div class="tbl-wrap"><table class="lines"><thead><tr><th>Trade</th><th>Description</th><th>Unit</th><th class="num">Material</th><th class="num">Labor</th><th class="num">Equip</th><th class="num">Sub</th><th class="num">Unit Total</th><th></th></tr></thead><tbody>
     ${items.map(i => `<tr>
-      <td><select class="cat-sel" data-db="${esc(i.id)}" data-k="cat" aria-label="Trade">${CATEGORIES.map(c => `<option value="${c.code}"${c.code === i.cat ? ' selected' : ''}>${c.code}</option>`).join('')}</select></td>
+      <td><select class="cat-sel wide" data-db="${esc(i.id)}" data-k="cat" data-tip="${esc(i.cat)} = ${esc(catName(i.cat))}" aria-label="Trade">${tradeOptions(i.cat)}</select></td>
       <td><div class="desc-cell"><input type="text" class="ti" data-db="${esc(i.id)}" data-k="desc" value="${esc(i.desc)}">${srcTags(i)}</div></td>
       <td><input type="text" class="ui" data-db="${esc(i.id)}" data-k="unit" value="${esc(i.unit)}"></td>
       ${n(i, 'mat')}${n(i, 'lab')}${n(i, 'equip')}${n(i, 'sub')}
@@ -1446,7 +1519,7 @@ function renderPick() {
   const q = $('#pkSearch').value.toLowerCase(), c = $('#pkCat').value, lf = num(cur().locationFactor) || 1;
   const items = db.filter(i => (!c || i.cat === c) && (!q || (i.desc + ' ' + catName(i.cat)).toLowerCase().includes(q)));
   $('#pkList').innerHTML = items.length ? `<table class="est"><thead><tr><th>Trade</th><th>Item</th><th>Unit</th><th class="num">Unit Cost</th><th class="num">Qty</th><th></th></tr></thead><tbody>
-    ${items.map(i => `<tr><td class="code-tag">${esc(i.cat)}</td><td>${esc(i.desc)} ${srcTags(i)}</td><td>${esc(i.unit)}</td><td class="num">${money(unitC(lineFromItem(i, 1)))}</td>
+    ${items.map(i => `<tr><td class="code-tag"><span data-tip="${esc(catName(i.cat))}">${esc(i.cat)}</span></td><td>${esc(i.desc)} ${srcTags(i)}</td><td>${esc(i.unit)}</td><td class="num">${money(unitC(lineFromItem(i, 1)))}</td>
       <td class="num"><input class="ni" type="number" step="any" min="0" value="1" data-pq="${esc(i.id)}" aria-label="Quantity"></td>
       <td class="num"><button class="btn sm" data-addi="${esc(i.id)}">Add</button></td></tr>`).join('')}</tbody></table>`
     : '<div class="empty">No matching items. Close this window and use <b>+ Custom Line</b>.</div>';
@@ -1456,11 +1529,13 @@ function showHelp() {
   modal(`<div class="modal-box help">
     <div class="modal-head"><h2>Change Order Estimator</h2><button class="x" data-close aria-label="Close">×</button></div>
     <ol>
-      <li><b>Pick the job</b> and click <b>+ New CO</b>. Give it a short title.</li>
-      <li><b>Line Items:</b> add items from the cost database or add custom lines. Type over prices with real quotes.</li>
-      <li><b>Scope Check:</b> answer the commonly missed scope questions. Yes adds line items; No becomes an exclusion. PM and supervision hours scale with the size of the change.</li>
-      <li><b>Scope &amp; Price:</b> review the price and the scope language, then copy it into Buildertrend, an email or a text.</li>
+      <li><b>Pick the job</b> and click <b>+ New CO</b>.</li>
+      <li><b>Describe the change</b> in a few sentences and click <b>Generate Estimate</b>. The estimator builds the line items and costs, and adds commonly missed items (gold edge), such as PM and supervision time sized to the change, permits and patching.</li>
+      <li><b>Adjust</b> by typing a change, such as "make it 3 outlets, drop the dumpster", and clicking <b>Update</b>. You can also type over any quantity or unit cost, or remove a line.</li>
+      <li><b>Copy</b> the scope language, with or without the price, into Buildertrend, an email or a text.</li>
     </ol>
+    <h3>Tags on a line</h3>
+    <p><b>BW</b> Bellweather's own price · <b>Live</b> current Home Depot / Lowe's price · <b>BLS</b> labor adjusted to local wages · <b>AI est.</b> not in the cost database, priced by the estimator; verify it. Hover any tag for details.</p>
     <h3>Where it's saved</h3>
     <p>When you're signed in, change orders save automatically to SharePoint (CORE_ChangeOrders) and the whole team can see them. Jobs come from CORE_Projects, the same list the PM Budget Planner uses.</p>
     <h3>Markup math</h3>
@@ -1552,7 +1627,7 @@ function openImportReview() {
       <td>${esc(it.description)}${it.notes ? `<div class="muted">${esc(it.notes)}</div>` : ''}</td>
       <td class="nowrap">${money(toC(it.unit_cost))} / ${esc(it.unit)}</td>
       <td>${esc(COMP_NAMES[comp])}</td>
-      <td><select data-imp="${n}" data-ik="category">${CATEGORIES.map(c => `<option value="${c.code}"${c.code === it.category ? ' selected' : ''}>${c.code}</option>`).join('')}</select></td>
+      <td><select data-imp="${n}" data-ik="category" data-tip="${esc(it.category)} = ${esc(catName(it.category))}" aria-label="Trade">${tradeOptions(it.category)}</select></td>
       <td><select data-imp="${n}" data-ik="action">
         ${m ? `<option value="update"${it.action === 'update' ? ' selected' : ''}>Update: ${esc(m.desc.slice(0, 48))} (${money(toC(m[comp]))}/${esc(m.unit)})</option>` : ''}
         <option value="add"${it.action === 'add' ? ' selected' : ''}>Add as new item</option></select></td></tr>`;
@@ -1763,6 +1838,8 @@ document.addEventListener('click', ev => {
     case 'sp-create': return createMissingLists().catch(err => { setupMsg = err.message; refreshSetup(); });
     case 'sp-specs': showSpecs = !showSpecs; return refreshSetup();
     case 'retry-save': syncErr = ''; return flushPush();
+    case 'generate': return generateEstimate();
+    case 'revise': return reviseEstimate();
     case 'import-prices': return $('#priceFile').click();
     case 'imp-apply': return applyImport();
     case 'check-live': return checkLivePrices();
@@ -1821,6 +1898,18 @@ document.addEventListener('input', ev => {
   }
   if (d.l && e) {
     const l = e.lines.find(x => x.id === d.l); if (!l) return;
+    if (d.k === 'unitTotal') {                         // one unit-cost box: rescale the cost split to the typed total
+      const newC = toC(t.value), oldC = unitC(l);
+      if (oldC > 0) ['mat', 'lab', 'equip', 'sub'].forEach(k => l[k] = r2(num(l[k]) * newC / oldC));
+      else l.mat = dollars(newC);
+      delete l.px; delete l.blsLab; delete l.aiPrice; l.edited = true;
+      const cell = t.closest('tr') && t.closest('tr').querySelector('.desc-cell');
+      if (cell) cell.querySelectorAll('.src-tag').forEach(x => x.remove());
+      t.dataset.tip = compTip(l);
+      const lt = $(`[data-lt="${d.l}"]`); if (lt) lt.textContent = money(lineC(l));
+      touch(); refreshTotals(); return;
+    }
+    if (d.k === 'qty') l.edited = true;
     l[d.k] = NUM_FIELDS.has(d.k) ? num(t.value) : t.value;
     if (NUM_FIELDS.has(d.k) && d.k !== 'qty') {          // a typed-over price is no longer from its tagged source
       if (l.px && l.px[d.k]) { delete l.px[d.k]; if (!Object.keys(l.px).length) delete l.px; }
@@ -1870,6 +1959,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter') return;
   const t = ev.target;
   if (t.dataset.pq) { const b = $(`[data-addi="${CSS.escape(t.dataset.pq)}"]`); if (b) b.click(); }
+  if (t.id === 'reviseText' && !aiBusy) reviseEstimate();
   if (t.id === 'jmName' || t.id === 'jmNum') $('[data-act="job-add-modal"]').click();
   if (t.id === 'jbName' || t.id === 'jbNum') $('[data-act="job-add-bar"]').click();
 });
