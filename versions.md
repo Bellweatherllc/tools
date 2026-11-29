@@ -33,6 +33,7 @@ Last updated: 2026-11-28
 | Selections · Warehouse | `selections/warehouse.html` | v8 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v1 |
 | Selections · Clients | `selections/clients.html` | v1 |
+| Selections (home) | `selections/index.html` | v1 |
 | Selections · Sales | `selections/sales.html` | v2 |
 | Selections · Trades | `selections/trades.html` | v1 |
 | **Operations** | | |
@@ -50,8 +51,8 @@ Last updated: 2026-11-28
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v25 |
-| CORE System Map | `core-system-map.html` | v20 |
+| BW Tool Index | `bw-tool-index.html` | v26 |
+| CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
 ## Manuals
@@ -83,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-29** — New **Selections** home page (`selections/index.html`, v1): how the selections screens fit together. The process as five columns (Set up, Design, Sell, Order and store, Install), one card per screen with who uses it, on what device, what it does, Placeholder where it is one, and its live version (read from `tool-versions.json`); a card opens the screen in the same tab. Below, the lists on BWCore with which screen reads (R) or writes (W) each. No sign-in and no SharePoint reads, so anyone can open it. BW Tool Index v25 → v26: Selections tile first in the Selections section.
+- **2026-11-29** — `lib/sherpa-auth.js`: sign-in cache `sessionStorage` → `localStorage`, per Byron ("sign in for the whole browser"). One Microsoft sign-in now covers every tab and survives a browser restart for every tool that loads the helper (all Selections screens, Fleet Tracker, WIP Tracker, Permit & Zoning Tracker, SharePoint Sherpa, CORE System Map, Sherpa Lookup Tester), and is shared with Project Pipeline and Levels of Development, which already used `localStorage` with the same app. Trade-off accepted: the session stays on the computer until Sign out, so shared computers should sign out. Everyone signs in once more after this change. Tools with their own MSAL setup (Core Admin, Team Members, People Analyzer, Projects Manager, FBA Matrix and others) are unchanged. CORE System Map v20 → v21 (helper description). `CLAUDE.md` updated.
 - **2026-11-29** — Selections · Sales v1 → v2: the placeholder is replaced by the real Sales screen (design from the Sales prototype v5, Design-screen chrome). Reads live SharePoint; no sample data in the file.
   - **Projects:** every non-archived job in `CORE_SelectionJobs`, named from `CORE_Projects.ProjectName`; Gathered and Approved rings per tier (outer Tier 1); allowances; **Over/Under now** (chosen price less allowance; BT prices include markup); **Possible when approved** (cheapest and dearest priced options of the open selections); CA signing (Pipeline `GanttData` milestone `CA`); Watch notes (last 30 days, client not told, last choice, open with no priced option, open tiers past due). Sort: Soonest CA (default) or Name. Stars per person.
   - **Project page:** summary, both ring sets, By-tier table (due date from Pipeline `GanttData.tiers`), Room to adjust, Recent choices (newest 8), and every selection with a **Client told** tick and note. Filters: Client not told, Above / Below allowance, Not approved, No allowance; group by tier, room or category.
