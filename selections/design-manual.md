@@ -1,6 +1,6 @@
 # Selections Design — Help Manual
 
-*How designers share a project's selections with the client, and the one-time setup behind it. Written for people, not programmers.*
+*How designers use the Design screen to build a project's budget, gather options, run selection meetings and share the results with the client. Written for people, not programmers.*
 
 *November 2026 edition*
 
@@ -8,13 +8,333 @@
 
 Everything a designer needs. No setup and no technical steps.
 
-### What a client link is
+### What the Design screen is for
+
+The Design screen is where a project's selections are built and decided. It takes a project from a blank budget to a finished set of decisions:
+
+1. **Budget tracker**: list every selection the project needs, room by room, with its allowance.
+2. **Gather** and **Selection sheet**: collect options for each selection and keep an eye on deadlines and budget.
+3. **Meetings**: present the options to the client and record what they decide.
+4. **Mood boards** and **Schedules**: show the decisions room by room, and hand each trade a schedule of what to install.
+
+Everything you change is saved to SharePoint as you go. There is no Save button for the page as a whole; individual forms have their own Save buttons where noted below.
+
+The client never sees this screen. They see a simpler client view of the same project (see **Preview client view** and **Client link** below).
+
+### Signing in and choosing a project
+
+Sign in with your Bellweather Microsoft account. The **Projects** list opens.
+
+- **My projects** shows the Pipeline projects where you are Designer 1 or Designer 2.
+- **All projects** shows every active Pipeline project, plus every job that already has selections. Archived jobs are listed at the bottom.
+- Type in the search box to find a project by name, job code or designer.
+
+Click a project to open it. To switch later, click **Projects** in the dark bar at the top of the page.
+
+The dark bar also shows your name, and a dot that turns green with the word "SharePoint" once the page is connected. The red number on the right is the screen's version.
+
+> **Help is one click away.** The **Help** link in the top bar opens this manual in a new tab.
+
+#### Your own project views
+
+A view is a saved list of projects, for example "Spring kitchens". Everyone can see everyone's views, but only the person who made a view can change it.
+
+- **+ New view**: name it, click **Create**, then star the projects that belong in it. Click **Done** when finished.
+- On your own view: **Edit** (star or unstar projects), **Rename**, **Delete view** (click twice).
+- On someone else's view: **Copy to my views** makes your own copy.
+
+### The parts of the screen
+
+Under the project name are the tabs: **Budget tracker**, **Gather**, **Selection sheet**, **Mood boards**, **Meetings**, **Schedules** and **Library**.
+
+At the top right are:
+
+- **Inspiration board** (or **Add inspiration board** if the project has no link yet). Opens the project's Pinterest, Houzz or shared folder link in a new tab. The client sees this button too.
+- **Client link**: makes and manages the private link you send the client.
+- **Preview client view**: shows the page exactly as the client sees it.
+- **Project settings**: name, address, budget target, tier dates and default tiers.
+
+Clicking a selection's name almost anywhere on the screen opens its **details panel** (described below).
+
+### Statuses: where each selection stands
+
+Every selection has one of five statuses. The details panel shows it as a colored label.
+
+| Status | Means |
+|---|---|
+| **Needs choices** | No options have been added yet. |
+| **Choices ready** | It has options, but none is chosen yet. |
+| **Considering** | The client is still thinking it over. |
+| **Decided** | The client picked an option in a meeting. The designer still needs to add the final details and finalize it. |
+| **Selected** | Final. The option is recorded as the selection. |
+
+On the Selection sheet the Status column is shorter: **Selected**, **Decided**, or **Pending** for everything not yet decided. The status filter on that tab uses the full list.
+
+How a selection moves along:
+
+- Adding the first option moves it from **Needs choices** to **Choices ready**.
+- Picking an option in a meeting makes it **Decided**.
+- **Finalize selection** in the details panel turns **Decided** into **Selected**.
+- **Record as selected** in the details panel, or **Choose** on the Gather tab, makes it **Selected** straight away.
+- **Reset selection** (details panel) or **Unchoose** (Gather) takes it back to **Choices ready**.
+
+### Budget tracker
+
+The first tab, and the starting point for every project. It lists every selection, grouped **By room** or **By category**.
+
+**Starting a project.** A new project shows two buttons:
+
+- **Start from the template** adds every standard Bellweather room and its lines, all at $0. Then remove what the project doesn't need.
+- **Start blank** adds a single empty line.
+
+**The summary** across the top shows the number of selections, the **Total material allowance** (dollar allowances only), and the **Target material budget**. Type a number into the target to set it; the summary then shows **Remaining to target** or **Over target**.
+
+**Editing in place.** Click a room, quantity or allowance to edit it right in the table. Totals update as you type. **Enter** moves down to the same box in the next row; **Shift+Enter** moves up. When grouped by category the second column is the room; when grouped by room it is a category drop-down.
+
+**Adding and removing.**
+
+- **+ Add line** (at the bottom, or on a group's heading) adds a new line. Type its name straight away.
+- **+ Add room** opens a small panel: pick a room template (or Blank room), give the room a name, and click **Add room**.
+- **Remove room** (on a room's heading, when grouped by room) removes the room and all its lines. Click twice to confirm.
+- The **×** beside a line deletes it. Click twice to confirm.
+- Click a line's name to open its details panel.
+
+While the allowances are unlocked, grouping by category lists every category, including empty ones, so you can see what's missing.
+
+#### Locking the allowances
+
+The padlock button at the right of the toolbar locks the allowances once the budget is agreed.
+
+- **Lock**: quantities and allowances can no longer be edited, and adding or removing lines is turned off. The tracker shows "Allowances are locked. The selection sheet is ready."
+- **Unlock**: click the padlock, then click again to confirm.
+
+From the first time a project is locked, every later change to a quantity, an allowance or an allowance type is written into that selection's **History**, even after unlocking.
+
+### The details panel
+
+Click any selection to open its details. It has these sections.
+
+**Budget details.** The selection's name, room, category, **Selection tier**, quantity and allowance. Pick the allowance type: **Dollar allowance**, **Owner-supplied**, **Trade partner supplies** or **Building materials budget**. Only a dollar allowance has an amount. **Team notes on this allowance** are for the team only and are never shown to the client. Click **Save details** to save. **Delete line** (click twice) removes the selection.
+
+**Choices for the client.** The options the client will choose from.
+
+- **New choice** opens a blank form. **From library** lets you pick a saved product (see **Library** below); the library suggests entries in the same category first, and **All categories** widens the search.
+- Click a choice to show or hide its details.
+- Each choice has **Edit**, **Record as selected** (or **Reset selection** on the chosen one), **Save to library** and **Remove** (click twice).
+
+The choice form holds: name, product link, spec sheet link (each with an **Open** button), manufacturer or supplier, model or SKU, finish or color, size, install notes, a **Selection description** that the client can read, and **Internal notes** for the team only.
+
+The **Pricing** table works out the client price for you. Enter a unit cost, quantity, unit and markup percentage and it fills in the builder cost and client price, or type the client price and it works out the markup. The margin is shown as you go. **Only the client price is ever shown to clients.**
+
+**Finalizing a decided selection.** When a selection is **Decided**, a box shows which choice the client picked and lists any missing key details: manufacturer, model or SKU, finish or color, and spec sheet link. Click **Add details** to fill them in, then **Finalize selection**. You can finalize with details missing, but you'll be asked to click twice.
+
+**Pictures & manuals.** See its own section below.
+
+**History.** Changes recorded after the allowances were locked, with the date and who made them.
+
+### Pictures & manuals
+
+Every selection's details panel has a **Pictures & manuals** section. Files added here are stored in the project's files library in SharePoint and tagged to the selection.
+
+1. Drop files onto the box, paste them, or click **choose files**.
+2. Each file is listed with a **kind**, guessed from its name: **Image**, **Manual**, **Cut sheet**, **Quote** or **Other**. Check each one and change it if the guess is wrong.
+3. If the selection has choices, use **Attach to** to tag the files to one choice, or leave it on **This selection**.
+4. Click **Add files**.
+
+What the kind decides:
+
+- Field staff see pictures, manuals and cut sheets. **Quote files are never shown to them**, because they carry prices. Any file with prices in it should be a Quote.
+- Pictures can also appear on the client's view of a decided selection.
+
+Good to know:
+
+- Files can be up to 250 MB each.
+- A file with the same name as one already there is saved under a new name. Nothing is ever overwritten or deleted from here.
+- If a file fails, it stays in the list with the reason, so you can try again.
+- Save a new selection before adding files to it.
+
+### Selection sheet
+
+The working list once options are being gathered. Group it **By room**, **By category** or **By tier**, filter it by status, or search.
+
+Each row shows the selection, its room (or category), **Allowance**, **Final price**, **Delta**, **Deadline** and **Status**. Delta is the allowance minus the final price: green is under the allowance, red is over. A "Find elsewhere" tag means the client asked for different options in a meeting.
+
+**Deadlines.** Each row's Deadline drop-down lists the project's three tier dates. Picking one assigns the selection to that tier. A deadline that has passed on a selection that isn't decided turns red.
+
+**Totals.** The box above the table totals the allowance, final price and delta for the rows shown. **Delta when every selection is decided** gives a range:
+
+- **Low**: if the least expensive option is chosen for every open selection.
+- **Medium**: if the middle-priced option is chosen.
+- **High**: if the most expensive option is chosen.
+
+Open selections with no priced options count at their allowance, and the box says how many there are. Each group heading shows the same figures for that group, plus how many are selected.
+
+**Reordering.** When grouped by category, drag the ⠿ handle to change a selection's place within its category.
+
+Two reminders can appear at the top:
+
+- "Allowances aren't locked yet" until the budget tracker is locked.
+- "Deadlines come from the three selection tiers" when the project has no tier dates. Its **Add tier dates** button opens Project settings.
+
+### Gather
+
+Gather is where you collect options for each selection quickly.
+
+#### The completion rings
+
+At the top are two sets of rings, as on the Sales screen. In each set the outer ring is Tier 1, the middle ring Tier 2 and the inner ring Tier 3.
+
+- **Gathered** fills as selections in that tier get at least one option.
+- **Approved** fills as selections in that tier get a chosen option with a price. (A selection that isn't a dollar allowance counts once an option is chosen.)
+
+Beside the rings, each tier shows its due date and its counts, for example "8 of 12 gathered (67%) · 3 approved (25%)". If some selections have no tier, a note says how many; set tiers on the Selection sheet or by category in Project settings.
+
+#### Choosing a selection to work on
+
+The list on the left shows the project's selections by room. The buttons above it filter the list: **Needs options**, **Not chosen** or **All**. Each selection shows "None yet", how many options it has, or "Chosen". **Find a selection** searches by name or room.
+
+#### Adding an option
+
+1. Paste a product link into the box, or copy the text of the product page and paste that. Drop or paste pictures and screenshots too, or click **Add pictures**.
+2. Click **+ Add option** (or press Ctrl+Enter, ⌘+Enter on a Mac).
+3. A form opens with the details read from what you pasted: name, maker, model, finish, size, price each, quantity, unit, lead time, product page, spec sheet link, install notes, and **Also needs** (for example a valve, drain or trim kit). **Check them before saving.** Details are only read from text you paste; a link on its own gives little more than the link itself.
+4. Click **Save option**. The pictures are added to the selection's Pictures & manuals, tagged to this option.
+
+The price is the price each times the quantity. Each option card shows the price and how it compares with the allowance, plus lead time and links.
+
+On each option: **Choose** (or **Unchoose**), **Edit**, **Save to library** and **Remove** (click twice). **Library** at the right of the paste box opens the product library in a side panel; **Add** puts an entry on the selection as a new option.
+
+#### Removing a picture's background
+
+On a picture you've pasted, or on a saved option's picture, **Remove background** cuts the product out of its background. It runs in your browser; the picture is not sent anywhere. The first time, the browser downloads the tool, which takes a moment.
+
+- On a pasted picture, **Undo** puts the original back.
+- On a saved option, the cut-out is saved as a new picture and the original is kept. **Undo background removal** shows the original again; **Use the cut-out** switches back.
+
+Each option with a picture also has two tick boxes, **Use for renderings** and **Show on schedule**, which are saved with the option.
+
+#### The Inbox
+
+**Inbox: ideas not yet placed** is for products you find before you know where they belong. Add them the same way and click **Save to Inbox**. Later, use **Move to…** on the idea to put it on a selection.
+
+> **Move Inbox ideas before you close the page.** The idea itself is saved, but pictures attached to an Inbox idea are only kept while the page stays open. They are saved properly once the idea is moved to a selection.
+
+### Library
+
+The Library tab is the master list of templates and go-to products, shared by every project.
+
+- Search it, or filter by category.
+- **New product** or **New template** adds an entry. Click any entry to edit it.
+- Each entry has a type (Product or Template), a category, the selection it belongs to (for example "Undermount Sink"), pictures, links, manufacturer, model, finish, size, install notes, pricing and a description.
+- **Save to library** saves; **Delete from library** (click twice) removes it.
+
+Changes to a library entry apply the next time it is added to a selection. Choices already on a project keep their own details.
+
+To add to the library from a project, use **Save to library** on a choice in the details panel or on an option in Gather.
+
+### Mood boards
+
+Each room gets a board that fills in as selections are decided. The first page shows a card for every room, with a few pictures and how many of its selections are decided.
+
+Open a room's board to arrange it:
+
+- Drag a piece to move it, and drag its corner to resize it. Click a piece to select it; the arrow keys nudge it (hold Shift for bigger steps).
+- With a piece selected: **Show as swatch** or **Show as object**, and **Take off the board** (or press Delete). Pieces taken off are listed under "Not on the board"; click one to put it back.
+- Dashed pieces are still pending. Only your team sees them.
+- Click the board's title to rename it.
+- **Show labels** turns the name labels on or off. With labels off, a key is shown under the board.
+- **Reset layout** (click twice) lays the board out again automatically.
+- **Download PDF** makes a one-page, branded mood board with a key of the selections.
+
+The client sees a room's board in their view once it has at least one picture on it.
+
+### Meetings
+
+Plan selection meetings, prepare the options, then present them on the conference room TV.
+
+#### Planning a meeting
+
+1. Click **Plan a meeting**.
+2. Set the date and title.
+3. Tick the selections to cover. Selections marked **Considering** are ticked for you. To add several at once, pick a category and click **Add all undecided in this category**, or click **T1**, **T2** or **T3** to add every undecided selection in that tier. Tick **Include selections that are already decided** to see those too.
+4. Click **Create meeting**.
+
+The meeting opens on **Prepare options**: add 3 to 4 options to each selection, with **+ Add option** (product link, name and price each) or **From library**.
+
+Each meeting in the list shows its date, how many selections are on the agenda and how many were decided. Its buttons are **Edit agenda**, **Prepare options**, **Present** (or **View summary** once held) and **Delete** (click twice). A confirmed meeting can no longer be edited or deleted.
+
+#### Presenting
+
+**Present** fills the screen with one selection at a time, its allowance, and its options side by side with prices and how each compares with the allowance. The agenda runs down the left side.
+
+- Click an option, or press its number key (1 to 9), to record the client's decision. The selection becomes **Decided**. Click it again to undo.
+- **Next** and **Previous**, or the arrow keys, move between selections. Click any agenda item to jump to it.
+- **All at a glance** shows every selection on one page; **One at a time** goes back.
+- **See it in the room** (or the V key) shows the room's mood board beside the options. Point at an option to preview it in the room.
+- **+ Add option** adds one on the spot.
+- **None of these**: note what to look for next, then **Save**. The selection is marked to find elsewhere.
+- **Full screen** and **Exit** (or Esc) are at the top right.
+
+#### Finishing and confirming
+
+After the last selection, **Finish meeting** shows the summary: how many were covered, selected and marked to find elsewhere, and the net amount over or under the allowances.
+
+To confirm, the client types their initials and you click **Confirm selections**. A confirmed meeting is locked, and its recap appears on the client's **Meeting recaps** page. **Download PDF** saves the summary. **Finish meeting** (or **Close**) saves the meeting as held.
+
+### Schedules
+
+Each category with selections becomes a schedule for the trade that installs it, filled in from the final selections. The list shows how many are selected and the latest revision.
+
+Open a schedule to see each room's items with picture, selection, manufacturer, model or SKU, finish, size, quantity, install notes and spec sheet link.
+
+- **Show selections still pending** includes selections that aren't final yet. Untick it to see only **Selected** items.
+- **Issue Rev 1** (click twice) records an issued revision. Later revisions mark each line that is "New" or "Changed" since the last one.
+- **Download PDF** saves the schedule, with the revision and print date on every page.
+
+Only **Selected** items count as final on a schedule; **Decided** ones are still pending.
+
+### Project settings
+
+Click **Project settings** at the top right.
+
+- **Project name**, **Project type** and **Address**. Until someone saves settings, the name comes from the Projects Manager.
+- **Inspiration board link**: shows as the Inspiration board button, for the team and the client.
+- **Target material budget**: the same figure as on the budget tracker.
+- **Selection tiers**: the T1, T2 and T3 dates. See below.
+- **Pipeline link**: a link to the project in the Pipeline, shown in this dialog.
+- **Default tier by category**: see below.
+
+Click **Save settings**.
+
+#### Tier dates from the Pipeline
+
+Selections are due in three tiers. When the project's tier milestones are set in the Pipeline, their dates come in automatically (the Friday of each tier's week). Those dates are greyed out here, with the note "Tier dates come from the Pipeline. Change them there." A tier the Pipeline doesn't have yet can be typed in by hand.
+
+#### Default tier by category
+
+Give a category a default tier and every line in it takes that tier automatically, including lines added later. To give one selection a different tier, change it in its details panel or with the Deadline drop-down on the Selection sheet.
+
+### Preview client view
+
+**Preview client view** shows the page exactly as the client sees it, and exactly what the client link shows. A bar across the top reads "You're previewing what the client sees", with **Client link** and **Exit preview** buttons.
+
+The client view has:
+
+- **Selections**: progress ("Decisions made"), the total of the allowances, what's been selected so far and whether that is over or under the allowances; a **Still to choose** list with the date each is needed by, and the next meeting if one is planned; then a section for each room with its mood board, decided items as cards with prices, and what's still to choose. Clicking a decided item shows its details.
+- **Meeting recaps**: every confirmed meeting and what was decided.
+- **Contact**: the project's designer and project manager, from the Pipeline.
+
+The client never sees team notes, internal notes, builder costs or markups, quote files, or anything on the other tabs.
+
+### Sending the client their link
+
+#### What a client link is
 
 A client link is a private web address for one project. When the client opens it, they see their selections the same way **Preview client view** shows them: rooms, options, pictures, full prices, meeting recaps and who to contact. They don't need a Microsoft account or a password.
 
 The client can only look. They can't change anything, and they never see team notes, files or BuilderTrend descriptions.
 
-### Sending a client their link
+#### Making and copying the link
 
 1. Open the project in the Design screen.
 2. Click **Client link** at the top right.
@@ -25,7 +345,7 @@ That's it: about ten seconds, once per project. The link keeps working and alway
 
 > **Check what they'll see first.** **Preview client view** shows exactly what the link shows. Use it before you send the link.
 
-### Turning a link off, or replacing it
+#### Turning a link off, or replacing it
 
 The link works for anyone who has it, so send it only to the client.
 
@@ -34,9 +354,13 @@ The link works for anyone who has it, so send it only to the client.
 
 Each project has one link at a time.
 
-### If the dialog says "Client links aren't set up yet"
+#### If the dialog says "Client links aren't set up yet"
 
 This is a company-wide setting, not something to fix per project. Tell Byron. The dialog's grey "What's missing" line says why; include it in your message.
+
+### If a change doesn't save
+
+If SharePoint can't save a change, a message appears at the bottom of the screen ("That change didn't save. Check your connection and try again.") and the change is undone on screen. Check your connection and make the change again. If the page says your access changed, reload it.
 
 ## Part II — For administrators: one-time setup
 
