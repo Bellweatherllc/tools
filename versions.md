@@ -26,16 +26,16 @@ Last updated: 2026-11-28
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v13 |
-| Selections · Design | `selections/design.html` | v22 |
+| Selections · Design | `selections/design.html` | v23 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v16 |
-| Selections · Field Mechanic | `selections/field-view.html` | v19 |
-| Selections · Warehouse | `selections/warehouse.html` | v8 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v1 |
-| Selections · Clients | `selections/clients.html` | v1 |
-| Selections (home) | `selections/index.html` | v2 |
-| Selections · Sales | `selections/sales.html` | v2 |
-| Selections · Trades | `selections/trades.html` | v1 |
+| Selections · LC | `selections/lc-portal.html` | v17 |
+| Selections · Field Mechanic | `selections/field-view.html` | v20 |
+| Selections · Warehouse | `selections/warehouse.html` | v10 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v2 |
+| Selections · Clients | `selections/clients.html` | v2 |
+| Selections (home) | `selections/index.html` | v4 |
+| Selections · Sales | `selections/sales.html` | v3 |
+| Selections · Trades | `selections/trades.html` | v2 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
 | **Analyzers** | | |
@@ -84,6 +84,12 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-29** — Selections: a **Help manual for every screen**, opened from a **Help** link in each screen's top bar (new tab) and from each card on the Selections home page. Same format as the Design manual: a fixed `.html` shell that renders a `.md` file.
+  - New manuals: `sales-manual`, `clients-manual` (placeholder screen), `lc-manual`, `warehouse-manual`, `field-manual`, `trades-manual` (placeholder screen), `device-viewer-manual`. `design-manual.md` now covers the whole Design screen (Part II for administrators unchanged).
+  - Versions: Design v22 → v23, LC v16 → v17, Field Mechanic v19 → v20, Warehouse v8 → v10, Device Viewer v1 → v2, Sales v2 → v3, Clients v1 → v2, Trades v1 → v2 (each: Help link). Warehouse hides "Selections " in its title under 640px so the phone top bar fits.
+  - All manual shells: under 840px the contents list sits above the text instead of floating over it (it was pinned by a CSS order bug).
+  - **Warehouse v10 fixes:** "Checked in this session" now lists check-ins since the page opened (it looked for `checkin.checkedInAt`, which check-in never saved; it reads `receivedAt`). The note typed at check-in now shows on Returns & flags and Pull for site (they read `conditionNote`; the saved field is `damageNote`, as on the LC screen). **Sorted** and **Keep it** now record `resolvedAt` / `resolvedBy` on the item's check-in; a new check-in and Undo check-in clear them.
+  - **Selections (home) v3 → v4:** departments **Sales**, **Design**, **Production** (Production holds Order and store, Install, and the Device Viewer); each card has Open and Manual; no Also links; "BWCore" removed from the header; thicker section dividers and a larger arrow between departments; the List Setup column in the lists table is set apart by a vertical rule.
 - **2026-11-29** — Selections (home) v1 → v2: per Byron, the flow starts with **Sell** (Sales, Clients), then Design, Order and store, Install. List Setup leaves the flow (it is an admin page, still needed to import a job from a BuilderTrend print and to add list columns) and is under Also as "List Setup (admin)"; its column moves to the end of the lists table.
 - **2026-11-29** — New **Selections** home page (`selections/index.html`, v1): how the selections screens fit together. The process as five columns (Set up, Design, Sell, Order and store, Install), one card per screen with who uses it, on what device, what it does, Placeholder where it is one, and its live version (read from `tool-versions.json`); a card opens the screen in the same tab. Below, the lists on BWCore with which screen reads (R) or writes (W) each. No sign-in and no SharePoint reads, so anyone can open it. BW Tool Index v25 → v26: Selections tile first in the Selections section.
 - **2026-11-29** — `lib/sherpa-auth.js`: sign-in cache `sessionStorage` → `localStorage`, per Byron ("sign in for the whole browser"). One Microsoft sign-in now covers every tab and survives a browser restart for every tool that loads the helper (all Selections screens, Fleet Tracker, WIP Tracker, Permit & Zoning Tracker, SharePoint Sherpa, CORE System Map, Sherpa Lookup Tester), and is shared with Project Pipeline and Levels of Development, which already used `localStorage` with the same app. Trade-off accepted: the session stays on the computer until Sign out, so shared computers should sign out. Everyone signs in once more after this change. Tools with their own MSAL setup (Core Admin, Team Members, People Analyzer, Projects Manager, FBA Matrix and others) are unchanged. CORE System Map v20 → v21 (helper description). `CLAUDE.md` updated.
