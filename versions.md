@@ -32,8 +32,7 @@ Last updated: 2026-11-28
 | Selections · Field Mechanic | `selections/field-view.html` | v20 |
 | Selections · Warehouse | `selections/warehouse.html` | v10 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v2 |
-| Selections · Clients | `selections/clients.html` | v2 |
-| Selections (home) | `selections/index.html` | v4 |
+| Selections (home) | `selections/index.html` | v5 |
 | Selections · Sales | `selections/sales.html` | v3 |
 | Selections · Trades | `selections/trades.html` | v2 |
 | **Operations** | | |
@@ -51,7 +50,7 @@ Last updated: 2026-11-28
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v26 |
+| BW Tool Index | `bw-tool-index.html` | v27 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -78,11 +77,14 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 | File | Removed in |
 |---|---|
+| `selections/clients.html`, `selections/clients-manual.html` / `.md` (placeholder, moved to `archive/`) | Selections home v5 |
 | `Bellweather-Scope-Tool.html`, `design-deliverables.html` | System Map v6 |
 | `design-intake.html`, `timecard-analyzer.html` | System Map v4 |
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-11-29** — Selections · **Clients placeholder retired**, per Byron: clients see one view, the client link (`client.html`); the Clients screen had no defined job. `clients.html` and its manual moved to `archive/`. Selections home v4 → v5 and BW Tool Index v26 → v27 drop the tile. The `clients.html` redirect URI on the Azure app registration can be removed (harmless if left).
 
 - **2026-11-29** — Selections: a **Help manual for every screen**, opened from a **Help** link in each screen's top bar (new tab) and from each card on the Selections home page. Same format as the Design manual: a fixed `.html` shell that renders a `.md` file.
   - New manuals: `sales-manual`, `clients-manual` (placeholder screen), `lc-manual`, `warehouse-manual`, `field-manual`, `trades-manual` (placeholder screen), `device-viewer-manual`. `design-manual.md` now covers the whole Design screen (Part II for administrators unchanged).
