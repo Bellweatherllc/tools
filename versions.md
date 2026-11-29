@@ -33,7 +33,7 @@ Last updated: 2026-11-28
 | Selections · Warehouse | `selections/warehouse.html` | v8 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v1 |
 | Selections · Clients | `selections/clients.html` | v1 |
-| Selections (home) | `selections/index.html` | v1 |
+| Selections (home) | `selections/index.html` | v2 |
 | Selections · Sales | `selections/sales.html` | v2 |
 | Selections · Trades | `selections/trades.html` | v1 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-29** — Selections (home) v1 → v2: per Byron, the flow starts with **Sell** (Sales, Clients), then Design, Order and store, Install. List Setup leaves the flow (it is an admin page, still needed to import a job from a BuilderTrend print and to add list columns) and is under Also as "List Setup (admin)"; its column moves to the end of the lists table.
 - **2026-11-29** — New **Selections** home page (`selections/index.html`, v1): how the selections screens fit together. The process as five columns (Set up, Design, Sell, Order and store, Install), one card per screen with who uses it, on what device, what it does, Placeholder where it is one, and its live version (read from `tool-versions.json`); a card opens the screen in the same tab. Below, the lists on BWCore with which screen reads (R) or writes (W) each. No sign-in and no SharePoint reads, so anyone can open it. BW Tool Index v25 → v26: Selections tile first in the Selections section.
 - **2026-11-29** — `lib/sherpa-auth.js`: sign-in cache `sessionStorage` → `localStorage`, per Byron ("sign in for the whole browser"). One Microsoft sign-in now covers every tab and survives a browser restart for every tool that loads the helper (all Selections screens, Fleet Tracker, WIP Tracker, Permit & Zoning Tracker, SharePoint Sherpa, CORE System Map, Sherpa Lookup Tester), and is shared with Project Pipeline and Levels of Development, which already used `localStorage` with the same app. Trade-off accepted: the session stays on the computer until Sign out, so shared computers should sign out. Everyone signs in once more after this change. Tools with their own MSAL setup (Core Admin, Team Members, People Analyzer, Projects Manager, FBA Matrix and others) are unchanged. CORE System Map v20 → v21 (helper description). `CLAUDE.md` updated.
 - **2026-11-29** — Selections · Sales v1 → v2: the placeholder is replaced by the real Sales screen (design from the Sales prototype v5, Design-screen chrome). Reads live SharePoint; no sample data in the file.
