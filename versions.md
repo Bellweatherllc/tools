@@ -13,7 +13,7 @@ Last updated: 2026-11-30
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1201 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v82 |
+| Levels of Development | `levels-of-development.html` | v83 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — Levels of Development v82 → v83: per Byron, Ryan Stiffney now sorts before Ryan Eubanks in Requested Assessors' pinned-first ordering (both previously tied under the generic "Ryan" pin and fell back to alphabetical, which put Eubanks first). `LOD_ASSESSOR_PRIORITY` now lists both full names explicitly ahead of the bare `ryan` fallback, which still catches any future third Ryan. Manual updated.
 - **2026-11-30** — **Design v32 → v33:** the project picker opens as the Design screen itself (Byron): under the navy top bar, on the page background, headed **Pick a project** in the project-name style, projects in columns. Opened from **Projects** while a project is open it reads **Switch project**, with Close. The top bar shows SharePoint (connected) while you pick instead of "Connecting…".
 - **2026-11-30** — **LC v20 → v21:** the project card ring is labelled **in hand** under the percentage (received, on site, owner or electrician supplied, or installed, out of all live items; returned and replaced left out; ordered-not-arrived doesn't count). Hovering it gives the count ("78 of 129 items in hand") and what in hand means, with on order / to order / not selected yet. The All projects list bar and count say "in hand" too. LC manual: one line on the ring.
 - **2026-11-30** — **Design v31 → v32 (client view):** the decided counts are back on the room-group buttons (Byron). To fit them, the room bar (groups, room row, search row) spans the window instead of the page column; it fits at 1300 px wide, and when it still has more to scroll its right edge fades.
