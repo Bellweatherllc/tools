@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v33 |
+| Selections · Design | `selections/design.html` | v34 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v21 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — **Design v33 → v34: Project settings (Byron).** No logo (the Bellweather wordmark always; a logo saved earlier no longer shows). **Address from Projects Manager** (`CORE_Projects.Address`, read on every load, not saved with the settings; a box only when Projects Manager has none). **No target material budget** in the dialog (it stays on the Budget tracker, where it is typed). **Tier dates from the Pipeline**, read only, read on every load; dates typed in earlier are no longer used. **No Pipeline link field:** a fixed *Open the Pipeline* link (`project-pipeline.html?focus=design`), also on the selection sheet's no-tier-dates banner. **Standard tiers by category:** every category starts on Bellweather's standard (T1 01–06, T2 07–09, T3 10–15, none for 16), a project changes a category, a line can still be changed; only changes from the standard are saved (`tierByCategory`). Function `clientView`: sends the Projects Manager address with the project.
 - **2026-11-30** — **Design v32 → v33:** the project picker opens as the Design screen itself (Byron): under the navy top bar, on the page background, headed **Pick a project** in the project-name style, projects in columns. Opened from **Projects** while a project is open it reads **Switch project**, with Close. The top bar shows SharePoint (connected) while you pick instead of "Connecting…".
 - **2026-11-30** — **LC v20 → v21:** the project card ring is labelled **in hand** under the percentage (received, on site, owner or electrician supplied, or installed, out of all live items; returned and replaced left out; ordered-not-arrived doesn't count). Hovering it gives the count ("78 of 129 items in hand") and what in hand means, with on order / to order / not selected yet. The All projects list bar and count say "in hand" too. LC manual: one line on the ring.
 - **2026-11-30** — **Design v31 → v32 (client view):** the decided counts are back on the room-group buttons (Byron). To fit them, the room bar (groups, room row, search row) spans the window instead of the page column; it fits at 1300 px wide, and when it still has more to scroll its right edge fades.

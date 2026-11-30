@@ -91,7 +91,7 @@ app.http('clientView', {
       const [S, C, A, D, P, F] = await Promise.all([
         byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
         byJob('CORE_SelectionDesignDocs', job, SEL.D),
-        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName)&$top=999`).catch(() => []),
+        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
       ]);
       const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
@@ -115,7 +115,7 @@ app.http('clientView', {
         return null;
       }).filter(Boolean);
       const pr = P.find(r => String(r.fields.JobCode || '').trim().toUpperCase() === job.trim().toUpperCase());
-      const project = pr ? { ProjectName: pr.fields.ProjectName || '', GanttData: pr.fields.GanttData || '' } : null;
+      const project = pr ? { ProjectName: pr.fields.ProjectName || '', GanttData: pr.fields.GanttData || '', Address: pr.fields.Address || '' } : null;   // the address the client already sees on the cover, from Projects Manager
       let contacts = [];
       if (pr) {
         const team = await gAll(`${LISTS}/CORE_TeamMembers/items?$expand=fields($select=Title,EmployeeName,email)&$top=999`).then(r => r.map(x => x.fields || {})).catch(() => []);

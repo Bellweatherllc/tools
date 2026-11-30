@@ -49,6 +49,7 @@ body.client-link .bwtb{display:none}   /* client preview: no internal chrome */
 .pp-q{width:100%;box-sizing:border-box;font:400 16px/1.2 var(--sans);padding:11px 12px;border:1px solid #C9C3B8;border-radius:8px;background:#fff;color:#282828}
 .pp-h{font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#6E625C;margin:20px 0 4px}
 .pp-hint{font-size:13px;color:#6E625C;margin:0 0 6px}
+.s-ro{padding:9px 0;font-size:15px}
 .pp-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;text-align:left;background:#fff;border:1px solid #E5E1D8;border-radius:8px;padding:11px 14px;margin-top:6px;cursor:pointer;font:400 14px/1.35 var(--sans);color:#282828}
 .pp-row:hover,.pp-row:focus-visible{border-color:#263860}
 .pp-row.cur{border:2px solid #263860;padding:10px 13px}
@@ -982,7 +983,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v33';
+const CORE_VERSION = 'v34';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1084,16 +1085,21 @@ const CORE_VERSION = 'v33';
     for(const d of [...D,...DS]){ const f=d.fields; if(!f.Collection||!f.DocId) continue; if(!docs.has(f.Collection)) docs.set(f.Collection,new Map()); docs.get(f.Collection).set(f.DocId,parseJ(f.Data)); docSp.set(f.Collection+'/'+f.DocId,String(d.id)); }
     if(!docs.has('portal')) docs.set('portal',new Map());
     if(!docs.get('portal').has('settings')){ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB); docs.get('portal').set('settings',{projectName:String(pr&&pr.fields.ProjectName||'').trim()||JOB}); }   // the Projects Manager's Project Name, until someone saves settings
-    // selection tier dates come from the Pipeline (CORE_Projects → GanttData.tiers) when it has them
-    try{ const t=LINK?(LINKDATA.project?{dates:tiersFrom(LINKDATA.project.GanttData),project:LINKDATA.project.ProjectName||JOB}:null):await pipelineTiers(JOB); if(t&&Object.keys(t.dates).length){ const st=docs.get('portal').get('settings'); st.tierDates={...(st.tierDates||{}),...t.dates}; window.spTierSource=t; } }
+    /* Tier dates come only from the Pipeline (CORE_Projects → GanttData.tiers), read fresh on every load, so a change there shows here
+       (Byron, 2026-11-30). Dates typed into Project settings before v34 are no longer used. The address comes from Projects Manager
+       (CORE_Projects.Address) when it has one. Neither is saved with the settings. */
+    const st=docs.get('portal').get('settings'); st.tierDates={}; window.spTierSource=null; window.spAddress=null;
+    try{ const t=LINK?(LINKDATA.project?{dates:tiersFrom(LINKDATA.project.GanttData),project:LINKDATA.project.ProjectName||JOB}:null):await pipelineTiers(JOB); if(t){ st.tierDates={...t.dates}; window.spTierSource=t; } }
     catch(e){ console.warn('Selections: could not read Pipeline tier dates',e); }
+    try{ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB), ad=String(pr&&pr.fields&&pr.fields.Address||'').trim(); if(ad){ st.address=ad; window.spAddress=ad; } }
+    catch(e){ console.warn('Selections: could not read the address from Projects Manager',e); }
     if(LINK&&LINKDATA.cover&&LINKDATA.cover.id) docs.get('portal').get('settings').cover={fileId:String(LINKDATA.cover.id)};   // the function sends the cover photo apart from the settings
   }
   // Pipeline week w → that week's Friday. Week 0 is the week of Monday 2025-01-06 (Pipeline: CAL_ABS_EARLIEST 2025-01-01, weeks start Monday).
   const tierFriday=w=>new Date(Date.UTC(2025,0,10)+Math.round(w)*7*864e5).toISOString().slice(0,10);
   /* CORE_Projects: the Pipeline's project record, matched by JobCode = Job. Read once: project names, stage, Designer 1/2. */
   let projP=null;
-  const projects=()=>projP||(projP=gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,PipelineStage,DesignerName,SecondaryDesigner,PMName)&$top=999`)
+  const projects=()=>projP||(projP=gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,PipelineStage,DesignerName,SecondaryDesigner,PMName,Address)&$top=999`)
     .catch(e=>{ console.warn('Selections: could not read CORE_Projects',e); return []; }));
   const projFor=async job=>(await projects()).find(r=>String(r.fields.JobCode||'').trim().toUpperCase()===String(job).trim().toUpperCase())||null;
   /* contacts on the client view: Designer 1 and the PM from the Pipeline, emails from Team Members (the clientView function does the same) */
@@ -1176,7 +1182,7 @@ const CORE_VERSION = 'v33';
   }
   async function persistDoc(c,id,data){
     const key=c+'/'+id, sp=docSp.get(key);
-    if(key==='portal/settings'&&data&&window.spTierSource){ data=clone(data); for(const n of Object.keys(window.spTierSource.dates)) if(data.tierDates) delete data.tierDates[n]; }   // Pipeline owns these
+    if(key==='portal/settings'&&data){ data=clone(data); delete data.tierDates; if(window.spAddress) delete data.address; }   // the Pipeline owns tier dates, Projects Manager the address
     if(data===undefined){ if(sp){ await del(L.D,sp); docSp.delete(key); } return; }
     const json=JSON.stringify(data);
     if(sp) await patch(L.D,sp,{Data:json});
@@ -1571,7 +1577,14 @@ const setDoc = (path, data) => write(path, () => S.db.doc(path).set(data));
 const byId = id => S.items.find(i => i.id === id);
 const isDollar = it => !it.allowanceType || it.allowanceType === "amount";
 const explicitTier = it => [1, 2, 3].includes(Number(it && it.tier)) ? Number(it.tier) : null;
-const catTier = it => { const v = Number(((S.settings && S.settings.tierByCategory) || {})[divNum(it && it.Category)]); return [1, 2, 3].includes(v) ? v : null; };
+/* Standard tiers by category (Byron, 2026-11-30: "set automatically based on our standard criteria"). From the tier deadlines in
+   BuilderTrend (on a whole-house job: Tier 1 = 02–06, Tier 2 = 07–09 plumbing, electrical, HVAC, Tier 3 = 10–14) plus 01 Exterior with Tier 1 and
+   15 Paint with Tier 3; 16 TBD has none. A project can change a category in Project settings (tierByCategory) and a single line on
+   the selection sheet. */
+const TIER_STANDARD = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 2, 8: 2, 9: 2, 10: 3, 11: 3, 12: 3, 13: 3, 14: 3, 15: 3 };
+const PIPELINE_URL = "https://bellweatherllc.github.io/tools/project-pipeline.html?focus=design";
+const catTierOf = n => { const o = Number(((S.settings && S.settings.tierByCategory) || {})[n]); return [1, 2, 3].includes(o) ? o : (TIER_STANDARD[n] || null); };
+const catTier = it => catTierOf(divNum(it && it.Category));
 const tierOf = it => explicitTier(it) || catTier(it);
 const tierDateN = n => n ? ((S.settings.tierDates || {})[n] || null) : null;
 const tierDate = it => tierDateN(tierOf(it));
@@ -1735,7 +1748,7 @@ function renderHeader() {
   $("#projScr").innerHTML = pk && pj ? SelProjects.screenButtonHtml(pj) : "";
   $("#projSub").textContent = [s.subtitle, s.address].filter(Boolean).join(", ");
   document.title = (s.projectName ? s.projectName + " | " : "") + "Bellweather Selections";
-  const lg = $("#logo"), lu = logoSrc(s.logo);
+  const lg = $("#logo"), lu = null;   // logo retired (Byron, 2026-11-30): always the Bellweather wordmark
   if (lu) { if (lg.getAttribute("src") !== lu) lg.setAttribute("src", lu); lg.hidden = false; } else lg.hidden = true;
   $("#previewBar").hidden = !(S.team && S.preview);
   if (S.team && S.preview) {   // the preview bar: Client link, See on devices (the live link in phone, tablet and laptop frames), Exit preview
@@ -2084,7 +2097,7 @@ function schedulesHtml() {
   const its = S.items.filter(it => divNum(it.Category) === d && (S.schedPending || statusOf(it) === "selected"));
   const s = S.settings || {};
   let h = `<div class="toolbar no-print" style="padding-top:6px"><button class="btn" data-act="sched-back">All schedules</button><label class="check"><input type="checkbox" data-sched-pending ${S.schedPending ? "checked" : ""}> Show selections still pending</label><span class="spacer"></span><button class="btn" data-act="sched-issue" data-confirm="Click again to issue Rev ${nextRev}">Issue Rev ${nextRev}</button><button class="btn primary" data-act="sched-pdf">Download PDF</button></div>`;
-  const markHtml = h2 => safeUrl(s.logo && s.logo.url) ? `<img class="logo" style="height:${h2}px;width:auto" src="${esc(safeUrl(s.logo.url))}" alt="Bellweather Design-Build">` : `<svg class="wordmark" role="img" aria-label="Bellweather" viewBox="0 0 1342 188"><path fill="currentColor" d="${(document.querySelector("#bw-wordmark path") || { getAttribute: () => "" }).getAttribute("d")}"/></svg>`;
+  const markHtml = h2 => false ? `<img class="logo" style="height:${h2}px;width:auto" src="${esc(safeUrl(s.logo.url))}" alt="Bellweather Design-Build">` : `<svg class="wordmark" role="img" aria-label="Bellweather" viewBox="0 0 1342 188"><path fill="currentColor" d="${(document.querySelector("#bw-wordmark path") || { getAttribute: () => "" }).getAttribute("d")}"/></svg>`;
   h += `<table class="sched-page"><thead><tr><td><div class="run-head">${markHtml(22)}<span>${esc(schedTitle(d))}${s.projectName ? `, ${esc(s.projectName)}` : ""}. ${li ? `Rev ${li.rev}` : "Draft"}</span></div></td></tr></thead><tbody><tr><td>`;
   h += `<article class="sched"><header class="sched-head"><div class="sh-l"><span class="sh-mark">${markHtml(26)}</span><h2>${esc(schedTitle(d))}</h2><span class="sh-proj">${esc([s.projectName, s.address].filter(Boolean).join(", "))}</span></div><div class="sched-meta">${li ? `Rev ${li.rev}, issued ${fmtDate(li.at)}` : "Draft, not yet issued"}<span class="sh-dot">·</span>Printed ${fmtDate(today())}</div></header>`;
   if (!its.length) h += `<p class="muted" style="padding:24px 0">No selections have been made in this category yet.</p>`;
@@ -2284,7 +2297,7 @@ function sheetHtml() {
   let h = `<div style="height:14px"></div>`;
   if (!ro && !isLocked() && S.items.length) h += `<p class="banner">Allowances aren’t locked yet. You can add choices now, but allowances may still change.</p>`;
   const td0 = S.settings.tierDates || {};
-  if (!ro && S.items.length && !(td0[1] || td0[2] || td0[3])) h += `<p class="banner">Deadlines come from the three selection tiers. Add this project’s tier dates from the pipeline, then assign each selection a tier. <button class="btn small" data-act="settings" style="margin-left:8px">Add tier dates</button></p>`;
+  if (!ro && S.items.length && !(td0[1] || td0[2] || td0[3])) h += `<p class="banner">Deadlines come from the three selection tiers. This project has no tier dates in the Pipeline yet; once they are set there they show here. <a class="btn small" href="${PIPELINE_URL}" target="_blank" rel="noopener" style="margin-left:8px">Open the Pipeline</a></p>`;
   if (!S.items.length) return h + (ro ? `<div class="empty"><h3>Your selections will gather here</h3><p>As you make decisions with your designer, each one is recorded on this page.</p></div>` : `<div class="empty"><h3>No selections yet</h3><p>Selections come from the budget tracker. Build it first, then come back here to add choices.</p><button class="btn" data-act="view" data-v="tracker">Go to the budget tracker</button></div>`);
   if (!list.length) return h + `<div class="empty"><p>Nothing matches this filter.</p></div>`;
   const groups = groupItems(list, S.sheetGroup);
@@ -2801,28 +2814,26 @@ function openDlg(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d
 function closeDlg() { const d = $("#dlg"); if (d.open) d.close(); }
 
 function settingsDlg() {
-  const s = S.settings;
+  const s = S.settings, td = s.tierDates || {}, ad = window.spAddress;
+  const tierLine = n => `<div class="field"><span class="f">Tier ${n}</span><div class="s-ro">${td[n] ? esc(fmtDate(td[n])) : `<span class="muted">Not set in the Pipeline</span>`}</div></div>`;
   openDlg(`<div class="d-in"><div class="d-head"><div><h2>Project settings</h2></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">
-    <div class="field" style="margin-top:16px"><label class="f">Logo</label><div class="upload"><div class="thumb" id="s-logoprev" style="width:110px;height:64px">${logoSrc(s.logo) ? `<img src="${esc(logoSrc(s.logo))}" alt="">` : `<span class="muted" style="font-size:12px">None</span>`}</div><input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" data-upload-logo aria-label="Upload logo">${logoSrc(s.logo) ? `<button class="btn small quiet" type="button" data-act="logo-del">Use the Bellweather wordmark</button>` : ""}</div><p class="muted" style="font-size:13px;margin:6px 0 0">The Bellweather wordmark is used by default. Upload a file here only to replace it, for example with a co-branded mark. A transparent PNG or SVG works best, and it saves as soon as it uploads.</p></div>
     <div class="field" style="margin-top:16px"><label class="f" for="s-name">Project name</label><input class="input" id="s-name" value="${esc(s.projectName || "")}" placeholder="Project name"></div>
     <div class="grid2"><div class="field"><label class="f" for="s-sub">Project type</label><input class="input" id="s-sub" value="${esc(s.subtitle || "")}" placeholder="Whole Home Renovation"></div>
-    <div class="field"><label class="f" for="s-addr">Address</label><input class="input" id="s-addr" value="${esc(s.address || "")}"></div></div>
+    <div class="field">${ad ? `<span class="f">Address <span class="muted" style="font-weight:400">(from Projects Manager)</span></span><div class="s-ro">${esc(ad)}</div>` : `<label class="f" for="s-addr">Address <span class="muted" style="font-weight:400">(not in Projects Manager yet)</span></label><input class="input" id="s-addr" value="${esc(s.address || "")}">`}</div></div>
     <div class="field"><label class="f" for="s-insp">Inspiration board link</label><input class="input" id="s-insp" value="${esc(s.inspirationUrl || "")}" placeholder="https://www.pinterest.com/…"><p class="muted" style="font-size:13px;margin:4px 0 0">Shows as an Inspiration board button at the top of the page, for the team and the client.</p></div>
-    <div class="field"><label class="f" for="s-target">Target material budget ($)</label><input class="input" id="s-target" inputmode="decimal" value="${esc(dollars(s.targetBudgetCents) ?? "")}" style="max-width:220px"></div>
-    <h3 style="font-size:15px;margin:22px 0 4px">Selection tiers</h3>
-    <p class="muted" style="font-size:14px;margin:0 0 12px">Copy each tier’s date from the project pipeline once its milestones are set.${safeUrl(s.pipelineUrl) ? ` <a href="${esc(safeUrl(s.pipelineUrl))}" target="_blank" rel="noopener">Open the pipeline</a>` : ""}</p>
-    <div class="grid3"><div class="field"><label class="f" for="s-t1">T1</label><input class="input" type="date" id="s-t1" value="${esc((s.tierDates || {})[1] || "")}" ${window.spTierSource && window.spTierSource.dates[1] ? 'disabled data-tip="Set in the Pipeline"' : ""}></div>
-    <div class="field"><label class="f" for="s-t2">T2</label><input class="input" type="date" id="s-t2" value="${esc((s.tierDates || {})[2] || "")}" ${window.spTierSource && window.spTierSource.dates[2] ? 'disabled data-tip="Set in the Pipeline"' : ""}></div>
-    <div class="field"><label class="f" for="s-t3">T3</label><input class="input" type="date" id="s-t3" value="${esc((s.tierDates || {})[3] || "")}" ${window.spTierSource && window.spTierSource.dates[3] ? 'disabled data-tip="Set in the Pipeline"' : ""}></div></div>
-    ${window.spTierSource ? `<p class="muted" style="font-size:12px;margin:4px 0 0">Tier dates come from the Pipeline (${esc(window.spTierSource.project)}). Change them there.</p>` : ""}
-    <div class="field"><label class="f" for="s-pipe">Pipeline link</label><input class="input" id="s-pipe" value="${esc(s.pipelineUrl || "")}" placeholder="https://"></div>
-    <h3 style="font-size:15px;margin:22px 0 4px">Default tier by category</h3>
-    <p class="muted" style="font-size:14px;margin:0 0 12px">Every line in a category takes this tier automatically, including lines added later. You can still change a single line on the selection sheet.</p>
-    <div class="grid2">${DIVS.map((n, i) => { const v = Number((s.tierByCategory || {})[i + 1]); return `<div class="field" style="margin-bottom:8px"><label class="f" for="s-cat-${i + 1}">${String(i + 1).padStart(2, "0")} ${esc(n)}</label><select class="input" id="s-cat-${i + 1}"><option value="">No default</option>${[1, 2, 3].map(t => `<option value="${t}" ${v === t ? "selected" : ""}>T${t}</option>`).join("")}</select></div>`; }).join("")}</div>
+    <h3 style="font-size:15px;margin:22px 0 4px">Tier dates from the Pipeline</h3>
+    <p class="muted" style="font-size:14px;margin:0 0 12px">Read from the Pipeline each time the project opens: change a date there and it changes here. <a href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the Pipeline</a></p>
+    <div class="grid3">${[1, 2, 3].map(tierLine).join("")}</div>
+    <h3 style="font-size:15px;margin:22px 0 4px">Tier by category</h3>
+    <p class="muted" style="font-size:14px;margin:0 0 12px">Every category starts on Bellweather’s standard tier. Change one here for this project; a single line can still be changed on the selection sheet.</p>
+    <div class="grid2">${DIVS.map((n, i) => { const k = i + 1, o = Number((s.tierByCategory || {})[k]), std = TIER_STANDARD[k]; return `<div class="field" style="margin-bottom:8px"><label class="f" for="s-cat-${k}">${String(k).padStart(2, "0")} ${esc(n)}</label><select class="input" id="s-cat-${k}"><option value="">${std ? `Standard (T${std})` : "Standard (none)"}</option>${[1, 2, 3].map(t => `<option value="${t}" ${[1, 2, 3].includes(o) && o === t ? "selected" : ""}>T${t}</option>`).join("")}</select></div>`; }).join("")}</div>
   </div><div class="d-foot"><button class="btn quiet" data-act="close-dlg">Cancel</button><button class="btn primary" data-act="save-settings">Save settings</button></div></div>`);
 }
 async function saveSettings() {
-  const data = Object.assign({}, S.settings, { inspirationUrl: safeUrl($("#s-insp").value) || "", projectName: $("#s-name").value.trim(), subtitle: $("#s-sub").value.trim(), address: $("#s-addr").value.trim(), targetBudgetCents: toCents(num($("#s-target").value)), tierDates: { "1": $("#s-t1").value || null, "2": $("#s-t2").value || null, "3": $("#s-t3").value || null }, pipelineUrl: safeUrl($("#s-pipe").value), tierByCategory: Object.fromEntries(DIVS.map((_, i) => [String(i + 1), num($("#s-cat-" + (i + 1)).value)]).filter(e => e[1])) });
+  const tbc = Object.fromEntries(DIVS.map((_, i) => [String(i + 1), num($("#s-cat-" + (i + 1)).value)]).filter(e => e[1] && e[1] !== TIER_STANDARD[e[0]]));   // only what differs from the standard
+  const data = Object.assign({}, S.settings, { inspirationUrl: safeUrl($("#s-insp").value) || "", projectName: $("#s-name").value.trim(), subtitle: $("#s-sub").value.trim(), tierByCategory: tbc });
+  const ai = $("#s-addr"); if (ai) data.address = ai.value.trim();
+  for (const k of ["logo", "pipelineUrl"]) delete data[k];   // retired: logo (Byron), the Pipeline link (fixed now). Tier dates and the Projects Manager address stay in memory; persistDoc never saves them
   try { await setDoc("portal/settings", data); closeDlg(); toast("Settings saved."); } catch (_) {}
 }
 
@@ -3641,7 +3652,7 @@ function cvThumbs(root) {
     const u = await ((S.thumbP || (S.thumbP = {}))[id] || (S.thumbP[id] = S.files.thumb(id))); if (u && el.isConnected) el.outerHTML = `<img src="${esc(u)}" alt="">`; });
 }
 function cvMast() {
-  const s = S.settings || {}, lu = safeUrl(s.logo && s.logo.url), insp = safeUrl(s.inspirationUrl), v = S.view === "recaps" ? "recaps" : "selections";
+  const s = S.settings || {}, lu = "", insp = safeUrl(s.inspirationUrl), v = S.view === "recaps" ? "recaps" : "selections";
   const mark = lu ? `<img class="cv-logo" src="${esc(lu)}" alt="Bellweather Design-Build">` : `<svg class="cv-word" role="img" aria-label="Bellweather"><use href="#bw-wordmark"/></svg>`;
   return `<header class="cv-mast"><div class="cv-in">${mark}<nav class="cv-nav" aria-label="Sections">
     <button type="button" data-act="view" data-v="selections" aria-current="${v === "selections" ? "page" : "false"}">Selections</button>
