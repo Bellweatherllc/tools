@@ -329,7 +329,8 @@ Give a category a default tier and every line in it takes that tier automaticall
 The client view has:
 
 - **Selections**: progress ("Decisions made"), the total of the allowances, what's been selected so far and whether that is over or under the allowances; your welcome note and the cover photo if you've added them; a **Still to choose** list with the date each is needed by, and the next meeting if one is planned; then a section for each room with its note, its pictures (renderings, room photos), its mood board, decided items as cards with prices, and what's still to choose. Clicking a decided item shows its details.
-- **Rooms grouped by type**: a project with more than 8 rooms groups them (Whole house, Kitchen & dining, Living spaces, Bathrooms, Bedrooms & closets, Utility, Other rooms). The bar under the cover lists the groups; a second row lists the rooms in the group you're looking at. The bar follows the page as you scroll.
+- **Rooms grouped by type**: a project with more than 8 rooms groups them (Whole house, Kitchen & dining, Living spaces, Bathrooms, Bedrooms & closets, Utility, Other rooms). The bar under the cover lists the groups; a second row lists the rooms in the group you're looking at. The bar follows the page as you scroll. A group with more than one room has a small down arrow; the open group points down into a shaded row of its rooms.
+- **Search**: the magnifier at the right end of the bar opens a search box. Type a room, an item, a maker or a finish: every word must match. Results replace the rooms until you click Close or press Escape. Clients can search too, and only find what they can see.
 - **Meeting recaps**: every confirmed meeting and what was decided.
 - **Contact**: the project's designer and project manager, from the Pipeline.
 
