@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-11-28
+Last updated: 2026-11-30
 
 ## Live tools
 
@@ -26,14 +26,14 @@ Last updated: 2026-11-28
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v13 |
-| Selections · Design | `selections/design.html` | v23 |
+| Selections · Design | `selections/design.html` | v24 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v17 |
 | Selections · Field Mechanic | `selections/field-view.html` | v20 |
 | Selections · Warehouse | `selections/warehouse.html` | v10 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v2 |
-| Selections (home) | `selections/index.html` | v5 |
-| Selections · Sales | `selections/sales.html` | v3 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v3 |
+| Selections (home) | `selections/index.html` | v6 |
+| Selections · Sales | `selections/sales.html` | v4 |
 | Selections · Trades | `selections/trades.html` | v2 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -84,6 +84,13 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — BW Tool Index v27 → v28: Sales and Device Viewer descriptions mention the client link.
+- **2026-11-30** — Selections: **the client link on Design and Sales, a client Device Viewer, and a Home card for it** (Byron's agreed list, 2026-11-29).
+  - **Design v23 → v24:** once a project has a client link, a slim line under the project name shows it with **Copy**, **Open**, **See on devices** and **Turn off** (two clicks). Team only: hidden in Preview client view and for clients. Re-read after Make / Make a new link / Turn off / Save address.
+  - **Sales v3 → v4:** the same line on a project's page, for the same link (one per job: `CORE_SelectionDesignDocs`, Job `_links`, Collection `clientLinks`, DocId = code). Sales can **Make a link**, Copy, Open, See on devices, Turn off. Read fresh each time a project opens. The `CORE_Config` ClientViewUrl lookup mirrors `linkApi` in `design.html`; setup of the address stays on Design. Success messages no longer show in red; a tooltip no longer sticks after a redraw.
+  - **Device Viewer v2 → v3:** new **Client** screen: a project's live client link (`client.html#k=…&f=…`) framed as the client opens it, no sign-in, read only. **Project** picker lists projects with a client link (names from the Pipeline). iPhone by default; opened in **Safari**, **Email app** (in-app browser: Done bar and toolbar) or **Edge**. `?tool=client&job=<job>` opens it on a project (the **See on devices** links).
+  - **Selections (home) v5 → v6:** the Client link card moves out of Design into one **To the client** row under Sales and Design ("what Sales and Design send"), with **See on devices** and Manual. Device Viewer card mentions the client screen.
+  - Manuals: Design (the link line, Sales shares the link, check on an iPhone), Sales (new "The client link" section), Device Viewer (Client screen, Project, Email app).
 - **2026-11-29** — Selections · **Clients placeholder retired**, per Byron: clients see one view, the client link (`client.html`); the Clients screen had no defined job. `clients.html` and its manual moved to `archive/`. Selections home v4 → v5 and BW Tool Index v26 → v27 drop the tile. The `clients.html` redirect URI on the Azure app registration can be removed (harmless if left).
 
 - **2026-11-29** — Selections: a **Help manual for every screen**, opened from a **Help** link in each screen's top bar (new tab) and from each card on the Selections home page. Same format as the Design manual: a fixed `.html` shell that renders a `.md` file.

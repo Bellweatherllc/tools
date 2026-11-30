@@ -66,6 +66,18 @@ From top to bottom:
 - **Recent choices**: the eight newest approved choices that landed above or below allowance.
 - **Selections**: every selection, with its state, allowance, chosen price, Over/Under, when it was chosen and by whom.
 
+### The client link
+
+Under the project name is the project's **client link**: the private address that opens the client's selections without a sign-in. It is the same link the Design screen shows: one link per project, so either screen can make it and both always show the same one.
+
+- **Make a link**: shown when the project has none yet.
+- **Copy**: copies the link to paste into an email or text to the client.
+- **Open**: opens what the client sees, in a new tab.
+- **See on devices**: opens the link in the Device Viewer, inside an iPhone, iPad or laptop. Most clients open links on an iPhone, so check it there first.
+- **Turn off** (click it twice): the link stops working. Make a new one here or on the Design screen.
+
+If it says client links aren't set up yet, that is a company-wide setting: tell Byron. More about client links is in the Design manual.
+
 Filter the selections with **Client not told**, **Above allowance**, **Below allowance**, **Not approved** or **No allowance**, and group them by **Tier**, **Room** or **Category**.
 
 ### Recording that the client was told
@@ -93,7 +105,7 @@ For anyone checking a figure. No action needed.
 
 The screen reads the selections lists on the BWCore SharePoint site (selections, choices, allowances, and each project's design settings) and the Project Pipeline (project names, tier dates and the CA milestone). It keeps nothing in the browser; reload to see the latest.
 
-Stars and "Client told" are saved in the selections design-data list, one row per person for stars and one row per selection for "Client told".
+Stars and "Client told" are saved in the selections design-data list, one row per person for stars and one row per selection for "Client told". The client link is a row in the same list, shared with the Design screen.
 
 ### Rules, the same as on the Design screen
 

@@ -341,9 +341,13 @@ The client can only look. They can't change anything, and they never see team no
 3. Click **Make a link** the first time. After that, the link is already there.
 4. Click **Copy link**, then paste it into your email or text to the client.
 
+Once a project has a link, it also shows in a slim line under the project name, so you don't need the dialog again: the link, then **Copy**, **Open** (opens it in a new tab), **See on devices** and **Turn off** (click it twice). The line is for the team only; clients and **Preview client view** never show it.
+
+The Sales screen shows the same link for the same project. One link per project: whoever makes, replaces or turns it off, on either screen, changes it for both.
+
 That's it: about ten seconds, once per project. The link keeps working and always shows the latest selections, so you never need to send a new one after making changes.
 
-> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. Use it before you send the link.
+> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. **See on devices** opens the link itself in the Device Viewer, inside an iPhone, iPad or laptop. Most clients open links on an iPhone, in Safari or in their email app's browser, so check the iPhone before you send it.
 
 #### Turning a link off, or replacing it
 
