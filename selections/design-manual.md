@@ -343,7 +343,7 @@ The client can only look. They can't change anything, and they never see team no
 
 Once a project has a link, it also shows in a slim line under the project name, so you don't need the dialog again: the link, then **Copy**, **Open** (opens it in a new tab), **See on devices** and **Turn off** (click it twice). The line is for the team only; clients and **Preview client view** never show it.
 
-The Sales screen shows the same link for the same project. One link per project: whoever makes, replaces or turns it off, on either screen, changes it for both.
+Only designers make, send, replace and turn off the link. The Sales screen shows whether a project has one and can open it to look, but can't make, copy or turn it off.
 
 That's it: about ten seconds, once per project. The link keeps working and always shows the latest selections, so you never need to send a new one after making changes.
 

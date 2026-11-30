@@ -21,7 +21,7 @@ Click **Sign in** with your Bellweather Microsoft account. The screens inside th
 ### The controls
 
 - **Screen**: **LC**, **Warehouse**, **FM** (Field Mechanic) or **Client**. Each opens on the device it is designed for: a 15-inch laptop, a Surface Pro tablet turned sideways, an iPhone (FM and Client).
-- **Project** (Client only): the projects that have a client link. Make a link on the Design or Sales screen first. **See on devices** on either screen opens the viewer here, on that project.
+- **Project** (Client only): the projects that have a client link. A designer makes the link on the Design screen first. **See on devices** on the Design or Sales screen opens the viewer here, on that project.
 - **Device**: pick another tablet, laptop or phone from the list.
 - **Rotate**: turn the device between portrait and landscape.
 - **Size**: **Fit** shrinks the device to fit your window; **1:1** shows one page pixel per screen pixel, the way the device itself draws it.

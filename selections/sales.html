@@ -63,12 +63,10 @@ button,input,select{font:inherit;color:inherit}
 
 h1.page{font:400 clamp(34px,5vw,52px)/1.05 var(--serif);margin:28px 0 0;text-wrap:balance}
 .lede{color:var(--muted);margin:8px 0 0;max-width:72ch}
-/* Client link line under the project name (same link as the Design screen) */
+/* Client link line under the project name (read only; designers manage the link on the Design screen) */
 .link-line{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin:10px 0 0;font-size:13px;color:var(--muted)}
-.link-line .ll-url{color:var(--ink);max-width:min(52ch,62vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
 .link-line .ll-b{appearance:none;border:0;background:none;padding:2px;font:inherit;font-weight:500;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.link-line .ll-b.danger{color:var(--over)}
-.link-line .ll-b[disabled]{opacity:.5;cursor:default}
+.link-line .ll-note{color:var(--muted)}
 .bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:18px 0}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
 .seg button{border:0;background:var(--surface);padding:7px 12px;font-weight:500;font-size:13px;color:var(--muted);cursor:pointer}
@@ -165,10 +163,9 @@ const CORE_VERSION = 'v4';
 })();
 
 /* ---------- SharePoint (BWCore). SharePoint is the source of truth; nothing is cached in the browser. ----------
-   Reads: CORE_SelectionJobs, CORE_Projects (name, GanttData: tier weeks + CA milestone), CORE_Selections,
-          CORE_SelectionChoices, CORE_SelectionAllowances, CORE_SelectionDesignDocs (portal/settings per job).
+   Reads: CORE_Config (ClientViewUrl), CORE_SelectionJobs, CORE_Projects (name, GanttData: tier weeks + CA milestone), CORE_Selections,
+          CORE_SelectionChoices, CORE_SelectionAllowances, CORE_SelectionDesignDocs (portal/settings per job; the job's client link, Job '_links' / clientLinks).
    Writes (CORE_SelectionDesignDocs only):
-     Job '_links', Collection 'clientLinks', DocId = link code → Data {job, active, by, at}   (the Design screen's client link; one per job)
      Job '_prefs', Collection 'salesStars', DocId = sign-in → Data: JSON array of starred jobs
      Job <job>,    Collection 'salesTold',  DocId = CORE_Selections item id → Data: {told,on,by,note,ouCents,price}  */
 const GRAPH='https://graph.microsoft.com/v1.0';
@@ -190,7 +187,7 @@ const docsIn=coll=>gAll(`${LISTS}/CORE_SelectionDesignDocs/items?$filter=fields/
 const parseJ=s=>{ try{ const v=JSON.parse(s||'{}'); return v&&typeof v==='object'?v:{}; }catch(e){ return {}; } };
 function conn(state,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); d.classList.toggle('on',state==='ok'); d.classList.toggle('bad',state==='bad'); l.textContent=label; }
 
-/* ---------- Client link: one per job, the same rows the Design screen reads and writes (mirror of linkApi in design.html; change both).
+/* ---------- Client link: read only. One per job, made by designers on the Design screen (mirror of linkApi in design.html; change both).
    Rows in CORE_SelectionDesignDocs: Job '_links', Collection 'clientLinks', DocId = the code (43 random characters), Data {job, active, by, at}.
    The function address is the ClientViewUrl item in CORE_Config. Setting that address up is done on the Design screen only. ---------- */
 const FN_RX=/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.azurewebsites\.net\/api\/clientView(?![a-z0-9])/i;
@@ -224,32 +221,16 @@ async function linkRead(job){
   catch(e){ console.warn('Client link: read failed',e); LINKS.set(job,{fn:LINK_FN,url:null,err:true}); }
   if(location.hash==='#job-'+encodeURIComponent(job)) paintLink(job);
 }
-async function linkRevoke(job){ for(const r of await linkRows(job)) await g(`${LISTS}/CORE_SelectionDesignDocs/items/${r.id}`,{method:'DELETE',raw:true}); }
-async function linkCreate(job){
-  const fn=await linkEndpoint(); if(!fn) throw Object.assign(new Error('Client links aren\u2019t set up yet.'),{code:'no_endpoint'});
-  await linkRevoke(job);
-  const b=new Uint8Array(32); crypto.getRandomValues(b); const code=btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:'clientLinks/'+job,Job:'_links',Collection:'clientLinks',DocId:code,Data:JSON.stringify({job,active:true,by:ME,at:new Date().toISOString()})}})});
-}
+/* Sales only looks: designers make, send and turn off the client link (Byron, 2026-11-30). No Make, Copy or Turn off here. */
 function linkHtml(job){
   const L=LINKS.get(job);
   if(!L||L.busy) return '<span>Client link: checking…</span>';
   if(L.err) return '<span>Client link couldn’t be read.</span><button type="button" class="ll-b" data-link="retry">Try again</button>';
-  if(!L.fn) return '<span>Client links aren’t set up yet (an administrator finishes the setup from the Design screen’s Client link).</span>';
-  if(!L.url) return '<span>No client link yet.</span><button type="button" class="ll-b" data-link="make" data-tip="Makes the link that opens this project’s selections for the client, without a sign-in. The Design screen shows the same link.">Make a link</button>';
-  return `<span>Client link</span><a class="ll-url" href="${esc(L.url)}" target="_blank" rel="noopener" data-tip="Opens what the client sees, in a new tab">${esc(L.url)}</a><button type="button" class="ll-b" data-link="copy">Copy</button><a class="ll-b" href="${esc(L.url)}" target="_blank" rel="noopener">Open</a><a class="ll-b" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(job)}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop, before you send it">See on devices</a><button type="button" class="ll-b danger" data-link="off" data-tip="The link stops opening. Make a new one here or on the Design screen.">Turn off</button>`;
+  if(!L.fn) return '<span>Client links aren’t set up yet.</span>';
+  if(!L.url) return '<span>No client link yet. The designer makes and sends it from the Design screen.</span>';
+  return `<span>Client link is on${L.at?' · made '+fmtD(L.at):''}</span><a class="ll-b" href="${esc(L.url)}" target="_blank" rel="noopener" data-tip="What the client sees, in a new tab">Open</a><a class="ll-b" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(job)}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop">See on devices</a><span class="ll-note">The designer sends it and turns it off.</span>`;
 }
 function paintLink(job){ const el=document.getElementById('linkLine'); if(el&&el.dataset.job===job) el.innerHTML=linkHtml(job); }
-async function linkAct(b){
-  const el=b.closest('#linkLine'), job=el&&el.dataset.job, act=b.dataset.link; if(!job) return;
-  if(act==='retry'){ linkRead(job); paintLink(job); return; }
-  if(act==='copy'){ const L=LINKS.get(job); try{ await navigator.clipboard.writeText(L.url); flash('Client link copied.',true); }catch(e){ flash('Couldn’t copy. Select the link and press Ctrl+C or ⌘C.'); } return; }
-  if(act==='off'&&b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to turn off'; setTimeout(()=>{ if(b.isConnected&&b.dataset.armed==='1'){ b.dataset.armed=''; b.textContent='Turn off'; } },4000); return; }
-  b.disabled=true;
-  try{ if(act==='make'){ await linkCreate(job); flashMsg='Link made. Copy it and send it to the client.'; } else { await linkRevoke(job); flashMsg='Link turned off. The old link no longer opens.'; } flashOk=true; }
-  catch(e){ console.error(e); flashOk=false; flashMsg=e&&e.code==='no_endpoint'?'Client links aren’t set up yet.':act==='make'?'The link couldn’t be made. Try again.':'The link couldn’t be turned off. Try again.'; }
-  await linkRead(job); route();
-}
 
 /* ---------- formatting; all money is integer cents ---------- */
 const $=s=>document.querySelector(s);
@@ -373,8 +354,8 @@ function saveTold(s,data){ const cur=TOLD.get(s.id); TOLD.set(s.id,{row:cur&&cur
     else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesTold/'+s.id).slice(0,255),Job:s.job,Collection:'salesTold',DocId:s.id,Data}})}); t.row=String(r.id); }
     conn('ok','SharePoint'); }catch(e){ console.error(e); if(cur) TOLD.set(s.id,cur); else TOLD.delete(s.id); conn('bad','Not saved'); flash('"Client told" was not saved to SharePoint. Reload and try again.'); route(); } }); }
 const told=s=>{ const t=TOLD.get(s.id); return t&&t.data&&t.data.told?t.data:null; };
-let flashMsg='', flashOk=false;
-function flash(m,ok){ flashMsg=m; flashOk=!!ok; route(); }
+let flashMsg='';
+function flash(m){ flashMsg=m; route(); }
 
 /* ---------- views ---------- */
 function ringsSvg(tiers,size,key){
@@ -388,7 +369,7 @@ function ringsSvg(tiers,size,key){
 }
 const starBtn=job=>{const on=STARS.includes(job);return `<button class="star" data-star="${esc(job)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(byJob[job].name)}" data-tip="${on?'Starred: shown first':'Star to show first'}">${on?'★':'☆'}</button>`;};
 const untold=j=>j.sels.filter(s=>s.approved&&s.dollar&&s.ouNow>0&&!told(s));
-const msgHtml=()=>flashMsg?`<div class="msg${flashOk?'':' bad'}">${esc(flashMsg)}</div>`:'';
+const msgHtml=()=>flashMsg?`<div class="msg bad">${esc(flashMsg)}</div>`:'';
 
 let pSort='ca';
 function viewProjects(){
@@ -515,7 +496,7 @@ document.addEventListener('click',e=>{
   const st=e.target.closest('[data-star]');
   if(st){ e.stopPropagation(); const j=st.dataset.star; STARS=STARS.includes(j)?STARS.filter(x=>x!==j):STARS.concat(j); flashMsg=''; route(); saveStars(); return; }
   const b=e.target.closest('button');
-  if(b&&b.dataset.link){ linkAct(b); return; }
+  if(b&&b.dataset.link==='retry'){ const j=b.closest('#linkLine').dataset.job; linkRead(j); paintLink(j); return; }
   if(b&&b.dataset.sort){ pSort=b.dataset.sort; route(); return; }
   if(b&&b.dataset.filter){ jFilter=b.dataset.filter; route(); return; }
   if(e.target.closest('label.told,input')) return;
