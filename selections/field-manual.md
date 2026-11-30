@@ -35,6 +35,8 @@ Your stars are saved to your account, so they follow you to another phone or com
 
 Next time you open the screen, it opens the project you used last on this phone. The first time, it opens your first starred project.
 
+**Opened from an office screen:** when someone on Sales, Design or LC opens a project here from their screen menu, the screen opens on that project (the live screen, not practice) and the top bar has a **← Back** button to their screen. Opened directly, there is no Back button.
+
 ### Searching
 
 The search box looks in the open project only. It searches item names, rooms, trades, where things are, order details, notes, and the chosen options and their descriptions.

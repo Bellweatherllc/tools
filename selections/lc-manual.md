@@ -16,46 +16,36 @@ The top bar shows your name, the version number, and a dot. A **green dot** next
 
 **Help** in the top bar opens this manual in a new tab.
 
-### The home page: My projects
+### Choosing a project
 
-The home page opens on **My projects**: every project where you're listed as LC 1 or LC 2 on the Pipeline. You don't build this list yourself. It follows the Pipeline, so when someone puts you on a project there, it shows up here.
+Sales, Design and LC choose projects the same way.
 
-From top to bottom, the home page shows:
+- **The title is a menu.** Click it (for example **My projects** with the arrow) to pick a list:
+  - **All projects**: every project active on the Pipeline, plus every job that already has selections.
+  - **My projects**: every project whose team in Projects Manager names you, in any role (Sales, Designer, Designer 2, PM, LC 1, LC 2). You don't build it; when someone puts you on a team there, the project shows up here. If you're on no team, the screen opens on All projects.
+  - **Each person's projects** (for example "Sam's projects"), under **People**. This screen's role comes first; the others are under **Other people**.
+  - **Lists**: your own under **My lists**, other people's under **Everyone's lists**.
+- **Keys:** **M** for My projects, **A** for All projects (when you're not typing in a box).
+- **Make a list:** title menu, **+ New list**, give it a name, then star the projects that belong in it and click **Done**. **Edit** (beside the title) stars or unstars projects later, **Rename**s it or **Delete list** (click twice). Only the owner can change a list. On someone else's list, **Copy to my lists** makes your own copy. Lists are shared by Sales, Design and LC: a list made on one screen is on the other two.
+- **Switch project:** on a project, click its name. Your current list comes first, then every other project. Type to search by name, address or anyone on the team. Each project says your role on it ("You: Designer").
+- **The screen menu** beside the title shows the screen you're on (for example **LC**). Pick **Sales**, **Design** or **LC** to see the same project, or the same list, on that screen. Your department's screen is marked. Under **On site**, **Warehouse** and **Field Mechanic** open the project as the warehouse or a field mechanic sees it, live; those screens have only a **← Back** button to return.
+- The screen remembers your list in this browser.
 
-- **Coming up** — timeline stages starting in the next two weeks across your projects (Today, Tomorrow, then dates). Click one to open that project.
+### The home page
+
+From top to bottom, the home page shows the list you picked (it opens on **My projects**):
+
+- **Coming up** — timeline stages starting in the next two weeks across the list's projects (Today, Tomorrow, then dates). Click one to open that project.
 - **Needs attention** — a short list of things to deal with. Click the heading to open or close it. See *Needs attention* below.
-- **Your project cards** — one card per project, soonest next stage first. Each card shows a ring with how much is already in (received, on site, owner or electrician supplied, or installed), the next stage and its date, and how many items are on order and still to order. Click a card to open the project.
+- **Project cards** — one card per project, soonest next stage first. Each card shows a ring with how much is already in (received, on site, owner or electrician supplied, or installed), the next stage and its date, and how many items are on order and still to order. Click a card to open the project. **All projects** shows a plain list instead, with archived projects under **Show archived**.
 
 Under each card are three small icons: the **Plans folder**, the **Map**, and the **Matterport** scan. A solid icon opens the link. A faded icon means the link is missing; see *Project links* in Part VI.
 
 > **A project with no selections yet** still shows up if it's active on the Pipeline. Its card says "No selections yet" until its selections are loaded from Buildertrend.
 
-### All projects
+### Opening a project
 
-Click the view title (**My projects** with the arrow) to open the views menu, and pick **All Projects** at the top. All Projects is a plain list of every active project, with its address, LC, next stage and a bar showing how much is in. Archived projects are tucked under **Show archived** at the bottom of this list.
-
-Keyboard shortcuts, when you're not typing in a box:
-
-- **M** — jump to My projects
-- **A** — jump to All Projects
-
-### Saved views
-
-A view is a named list of projects you pick yourself, for example when you're covering for someone.
-
-- **Make one:** open the views menu and click **+ New view**. Give it a name, then star the projects you want in it.
-- **Change which projects are in it:** open the view and click **Edit**. Click a project to star or unstar it. Click **Done** when finished.
-- **Rename or delete it:** click **Edit**, then **Rename** or **Delete view** at the bottom. A deleted view can be brought back with **Undo** for a few seconds.
-
-Everyone can open everyone's views. The views menu lists yours under **My views** and other people's under **Everyone's views**, including each LC's own projects (shown as their first name, for example "Sam's projects"). Only the owner can change a view. To make your own version of someone else's, open it and click **Copy to my views**.
-
-> **My projects can't be edited by hand.** It always comes from the Pipeline's LC fields. If a project is missing, fix the LC on the Pipeline, or make a saved view.
-
-### Opening a project, and switching between projects
-
-Click a project card to open it. Across the top are the project's pages: **Overview**, **Receive**, **Pull for site** and **Trade kit**. The button at the far left (for example **← My projects**) takes you back to the home page.
-
-To switch to another project without going home, click the project's name in the big heading. A list opens with the projects in your current view first and **Other projects** below. Type to search by name, address, client or LC.
+Click a project card to open it. Across the top are the project's pages: **Overview**, **Receive**, **Pull for site** and **Trade kit**. The button at the far left (for example **← My projects**) takes you back to the home page. Click the project's name to switch project.
 
 ### Needs attention
 
