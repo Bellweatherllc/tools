@@ -76,10 +76,13 @@ On the Selection sheet the Status column is shorter: **Selected**, **Decided**, 
 How a selection moves along:
 
 - Adding the first option moves it from **Needs choices** to **Choices ready**.
+- **Mark considering** (beside the status in the details panel) marks a **Choices ready** selection as **Considering** when the client is weighing it up. Considering selections are ticked for you when you plan the next meeting. **Back to Choices ready** undoes it.
 - Picking an option in a meeting makes it **Decided**.
 - **Finalize selection** in the details panel turns **Decided** into **Selected**.
 - **Record as selected** in the details panel, or **Choose** on the Gather tab, makes it **Selected** straight away.
 - **Reset selection** (details panel) or **Unchoose** (Gather) takes it back to **Choices ready**.
+
+Where BuilderTrend selected two choices on one selection (for example a toilet and its seat), both count: the final price is their total, as on the Sales screen. Choosing an option on this screen replaces that pair with your one choice.
 
 ### Budget tracker
 
@@ -125,7 +128,7 @@ Click any selection to open its details. It has these sections.
 - Click a choice to show or hide its details.
 - Each choice has **Edit**, **Record as selected** (or **Reset selection** on the chosen one), **Save to library** and **Remove** (click twice).
 
-The choice form holds: name, product link, spec sheet link (each with an **Open** button), manufacturer or supplier, model or SKU, finish or color, size, install notes, a **Selection description** that the client can read, and **Internal notes** for the team only.
+The choice form holds: pictures (drop, paste or browse; they show "Adds on save" and go into the selection's Pictures & manuals, tagged to this choice, when you click **Save choice**), name, product link, spec sheet link (each with an **Open** button), manufacturer or supplier, model or SKU, finish or color, size, install notes, a **Selection description** that the client can read, and **Internal notes** for the team only.
 
 The **Pricing** table works out the client price for you. Enter a unit cost, quantity, unit and markup percentage and it fills in the builder cost and client price, or type the client price and it works out the markup. The margin is shown as you go. **Only the client price is ever shown to clients.**
 
@@ -147,7 +150,7 @@ Every selection's details panel has a **Pictures & manuals** section. Files adde
 What the kind decides:
 
 - Field staff see pictures, manuals and cut sheets. **Quote files are never shown to them**, because they carry prices. Any file with prices in it should be a Quote.
-- Pictures can also appear on the client's view of a decided selection.
+- Pictures tagged to a choice are that choice's picture everywhere: the details panel, mood boards, meetings, schedules and the client's view. The newest one is used, and a cut-out (see Gather) is preferred.
 
 Good to know:
 
@@ -214,13 +217,13 @@ On a picture you've pasted, or on a saved option's picture, **Remove background*
 - On a pasted picture, **Undo** puts the original back.
 - On a saved option, the cut-out is saved as a new picture and the original is kept. **Undo background removal** shows the original again; **Use the cut-out** switches back.
 
-Each option with a picture also has two tick boxes, **Use for renderings** and **Show on schedule**, which are saved with the option.
+Each option with a picture also has a **Show on schedule** tick box. Untick it to leave the picture off the trade schedule (on screen and in the PDF).
 
 #### The Inbox
 
-**Inbox: ideas not yet placed** is for products you find before you know where they belong. Add them the same way and click **Save to Inbox**. Later, use **Move to…** on the idea to put it on a selection.
+**Inbox: ideas not yet placed** is for products you find before you know where they belong. Add them the same way and click **Save to Inbox**. Its pictures are saved to the project's files library (tagged to the job only), so they are still there after a reload. Later, use **Move to…** on the idea to put it on a selection; its pictures move with it.
 
-> **Move Inbox ideas before you close the page.** The idea itself is saved, but pictures attached to an Inbox idea are only kept while the page stays open. They are saved properly once the idea is moved to a selection.
+Removing an Inbox idea leaves its pictures in the files library (nothing is deleted from there).
 
 ### Library
 
@@ -228,6 +231,7 @@ The Library tab is the master list of templates and go-to products, shared by ev
 
 - Search it, or filter by category.
 - **New product** or **New template** adds an entry. Click any entry to edit it.
+- **Product** is a specific item you reuse (a faucet, a pendant). **Template** is a standard write-up for a kind of choice with no specific product yet, for example your usual wording and pricing for "Tile, prefab supply and install". Both can be added from a selection's details panel (**From library**); Gather's Library lists products only.
 - Each entry has a type (Product or Template), a category, the selection it belongs to (for example "Undermount Sink"), pictures, links, manufacturer, model, finish, size, install notes, pricing and a description.
 - **Save to library** saves; **Delete from library** (click twice) removes it.
 
@@ -306,6 +310,7 @@ Click **Project settings** at the top right.
 - **Selection tiers**: the T1, T2 and T3 dates. See below.
 - **Pipeline link**: a link to the project in the Pipeline, shown in this dialog.
 - **Default tier by category**: see below.
+- **Logo**: leave it empty to use the Bellweather wordmark. Choose a PNG, JPEG, WebP or SVG only to replace it, for example with a co-branded mark. It is stored with the project's settings, so a large picture is shrunk to fit; a very detailed one may be refused. It saves as soon as you choose it. **Use the Bellweather wordmark** removes it.
 
 Click **Save settings**.
 

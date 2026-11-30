@@ -892,7 +892,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v27';
+const CORE_VERSION = 'v28';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -967,7 +967,7 @@ const CORE_VERSION = 'v27';
     const sel=live.filter(x=>x.c.fields.ChoiceStatus==='Selected');
     const item={allowanceType:'amount',...dd,id,Title:f.Title||'',Location:f.Location||'',Category:catNum(f.Category),
       AllowanceCents:alw?(alw.fields.AllowanceCents??0):0,Choices:opts,DesignStatus:f.DesignStatus||(sel.length?'selected':'open')};
-    if(!('approval' in dd)&&sel.length) item.approval={optionId:sel[0].c.fields.DesignKey||('sp-'+sel[0].c.id)};
+    if(!('approval' in dd)&&sel.length){ const k=x=>x.c.fields.DesignKey||('sp-'+x.c.id); item.approval={optionId:k(sel[0])}; if(sel.length>1) item.approval.also=sel.slice(1).map(k); }   // BuilderTrend can select two choices on one selection (toilet + seat): both count, as on Sales
     meta.set(id,{spId:String(s.id),allowId:f.AllowanceLookupId!=null?String(f.AllowanceLookupId):null,allowCents:alw?(alw.fields.AllowanceCents??0):null,
       allowEdited:alw?edSet(alw.fields.CoreEditedFields):new Set(),canon:{Title:f.Title||'',Location:f.Location||'',Category:f.Category||''},
       edited:edSet(f.CoreEditedFields),importTitle:f.ImportTitle||'',designStatus:f.DesignStatus||'',designData:f.DesignData||'',
@@ -1300,6 +1300,20 @@ const CORE_VERSION = 'v27';
       const it=await addLibraryFile(file,{job:JOB,selId:m.spId,choiceId:ch&&ch.spId,kind,hold},onPct);
       libCache.delete(JOB); return it;
     },
+    /* Gather Inbox pictures: saved to the job's folder with Job and Kind only (no Selection yet), so they survive a reload.
+       place() tags one to a selection and option when the idea is moved there. Returns the library row id. */
+    async addLoose(file){
+      if(file.size>FILE_MAX) throw Object.assign(new Error('too large'),{code:'too_large'});
+      const it=await putLibraryFile(file,JOB); await tagLibraryFile(it.id,{Job:JOB,Kind:'Image'});
+      const li=await g(`${GRAPH}/drives/${await filesDrive()}/items/${it.id}/listItem?$select=id`);
+      libCache.delete(JOB); return String(li.id);
+    },
+    async place(rowId,itemId,choiceId){
+      const m=meta.get(itemId); if(!m) throw Object.assign(new Error('unsaved'),{code:'unsaved'});
+      const ch=choiceId&&m.choices&&m.choices.get(choiceId);
+      const f={SelectionLookupId:String(m.spId)}; if(ch) f.ChoiceLookupId=String(ch.spId);
+      await patch('CORE_SelectionFiles',rowId,f); libCache.delete(JOB);
+    },
   };
   /* Client links: one active link per job. Rows in CORE_SelectionDesignDocs: Job '_links', Collection 'clientLinks',
      DocId = the code (43 random characters), Data {job, active, by, at}. The function address comes from CORE_Config (Title ClientViewUrl). */
@@ -1401,6 +1415,25 @@ const fmtDate = s => { if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})$/.
 const nowIso = () => new Date().toISOString();
 const rid = p => p + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const safeUrl = u => { u = String(u || "").trim(); return /^https?:\/\//i.test(u) || u.startsWith("/_blob/") ? u : ""; };
+/* Project logo: a small picture kept inside the project settings as a data address (PNG, JPEG, WebP or SVG), so it shows to clients
+   without a sign-in. Older settings may hold a web address. Shown only in <img>, where an SVG's scripts never run. */
+const logoSrc = l => { const u = String(l && l.url || ""); return /^data:image\/(png|jpeg|webp|svg\+xml);base64,[a-z0-9+/=]+$/i.test(u) ? u : safeUrl(u); };
+const LOGO_MAX = 60000;   // characters; the settings row is one text column
+function logoData(f) {
+  return new Promise((res, rej) => {
+    const rd = new FileReader(); rd.onerror = () => rej(new Error("read"));
+    if (f.type === "image/svg+xml") { rd.onload = () => { const u = String(rd.result || ""); u.length <= LOGO_MAX ? res(u) : rej(Object.assign(new Error("big"), { code: "too_large" })); }; rd.readAsDataURL(f); return; }
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { rej(Object.assign(new Error("type"), { code: "unsupported_type" })); return; }
+    rd.onload = () => { const im = new Image(); im.onerror = () => rej(new Error("decode")); im.onload = () => {
+      for (const box of [600, 400, 260]) {   // shrink until it fits; PNG keeps transparency
+        const k = Math.min(1, box / Math.max(im.width, im.height)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        const u = c.toDataURL("image/png"); if (u.length <= LOGO_MAX) { res(u); return; }
+      }
+      rej(Object.assign(new Error("big"), { code: "too_large" })); }; im.src = String(rd.result); };
+    rd.readAsDataURL(f);
+  });
+}
 const initials = s => String(s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
 
 let toastT;
@@ -1463,7 +1496,11 @@ function rangeOf(items) {
   return t;
 }
 const dCls = v => v < 0 ? "overtext" : v > 0 ? "oktext" : "";
-function remaining(it) { if (!isDollar(it)) return null; const c = chosen(it); if (!c || num(c.PriceCents) == null) return null; return (num(it.AllowanceCents) || 0) - num(c.PriceCents); }
+/* The chosen option, plus any others BuilderTrend selected alongside it (approval.also, set on import only; a choice made on this screen replaces it). */
+const alsoChosen = it => { const a = it && it.approval; if (!a || !Array.isArray(a.also) || !chosen(it)) return []; return a.also.map(id => (it.Choices || []).find(o => o.id === id)).filter(Boolean); };
+function chosenCents(it) { const c = chosen(it); if (!c || num(c.PriceCents) == null) return null; return [c].concat(alsoChosen(it)).reduce((t, o) => t + (num(o.PriceCents) || 0), 0); }
+const chosenTitle = it => [chosen(it)].concat(alsoChosen(it)).filter(Boolean).map(o => o.Title).join(" + ");
+function remaining(it) { if (!isDollar(it)) return null; const p = chosenCents(it); return p == null ? null : (num(it.AllowanceCents) || 0) - p; }
 function vsAllow(allowance, allowanceType, price) {
   if (allowanceType && allowanceType !== "amount") return "";
   if (num(price) == null) return "";
@@ -1504,6 +1541,64 @@ const grpLabel = g => g.mode === "category" ? `<span class="grp-code">${divCode(
 const rooms = () => [...roomOrder().entries()].sort((a, b) => a[1] - b[1]).map(e => e[0]);
 const nextOrder = room => { const inRoom = S.items.filter(i => (i.Location || "") === room); const all = S.items.map(i => num(i.order) || 0); if (inRoom.length) return Math.max(...inRoom.map(i => num(i.order) || 0)) + 0.01; return (all.length ? Math.max(...all) : 0) + 1; };
 function imgOrMono(src, name) { const u = safeUrl(src); return u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="mono" aria-hidden="true">${esc(initials(name))}</span>`; }
+/* An option's picture, wherever it is shown (sheet, details, mood boards, meetings, schedules, client view).
+   The option's own image wins, unless a cut-out was saved for it in the files library; otherwise the newest library picture
+   tagged to that option (Gather, Pictures & manuals, the choice form). Rows and thumbnail addresses load on first use, then repaint. */
+const PIC = { rows: {}, url: {}, t: null };
+const isImgRow = f => f.kind === "Image" || (!f.kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(f.name || ""));
+function picRows(it) {
+  if (!S.files || !it || String(it.id).startsWith("_")) return null;
+  const v = PIC.rows[it.id];
+  if (v === undefined) { PIC.rows[it.id] = null; S.files.list(it.id).then(rows => { PIC.rows[it.id] = (rows || []).filter(isImgRow); if (PIC.rows[it.id].length) picSoon(); }).catch(() => { PIC.rows[it.id] = []; }); }
+  return v || null;
+}
+function picUrl(it, o, cut) {   // cut: a mood board piece, which prefers the option's own cut-out slot
+  if (!o) return "";
+  if (PEND.url[o.id]) return PEND.url[o.id];
+  if (cut && safeUrl(o.cutout && o.cutout.url)) return safeUrl(o.cutout.url);
+  const rows = picRows(it), r = rows ? pickPicRow(rows, o) : null, own = safeUrl(o.image && o.image.url);
+  if (own && !(r && isCutout(r) && !o.cutoutOff)) return own;
+  if (!r) return own;
+  const u = PIC.url[r.id];
+  if (u === undefined) { PIC.url[r.id] = null; S.files.thumb(r.id).then(x => { PIC.url[r.id] = x || ""; if (x) picSoon(); }).catch(() => { PIC.url[r.id] = ""; }); }
+  return u || own;
+}
+async function picUrlAsync(it, o) {   // for the schedule PDF: waits for the library instead of repainting
+  if (!o) return "";
+  if (S.files && it && PIC.rows[it.id] == null) { try { PIC.rows[it.id] = (await S.files.list(it.id) || []).filter(isImgRow); } catch (_) { PIC.rows[it.id] = []; } }
+  const r = pickPicRow(PIC.rows[it.id] || [], o), own = safeUrl(o.image && o.image.url);
+  if (own && !(r && isCutout(r) && !o.cutoutOff)) return own;
+  if (!r) return own;
+  if (PIC.url[r.id] == null) { try { PIC.url[r.id] = (await S.files.thumb(r.id)) || ""; } catch (_) { PIC.url[r.id] = ""; } }
+  return PIC.url[r.id] || own;
+}
+/* Pictures added in the choice form or a meeting's "+ Add option" wait here with a local preview until the option is saved,
+   then go into the files library tagged to that option (Kind Image). A local address is never saved. */
+const PEND = { url: {} };   // option id -> local preview while its picture uploads
+async function pendFlush(it, oid, files) {
+  files = (files || []).filter(f => f && /^image\//.test(f.type)); if (!files.length || !S.files || !it) return;
+  if (!PEND.url[oid]) PEND.url[oid] = URL.createObjectURL(files[0]);
+  let bad = 0;
+  for (const f of files) { try { await S.files.add(it.id, f, { kind: "Image", choiceId: oid }); } catch (e) { bad++; } }
+  if (bad) toast(bad === 1 ? "One picture didn\u2019t upload. Add it again from the selection\u2019s Pictures & manuals." : bad + " pictures didn\u2019t upload. Add them again from the selection\u2019s Pictures & manuals.");
+  if (S.fileRows) S.fileRows[it.id] = undefined;
+  try { PIC.rows[it.id] = ((await S.files.list(it.id)) || []).filter(isImgRow); } catch (_) { delete PIC.rows[it.id]; }
+  if (bad < files.length) { const r = pickPicRow(PIC.rows[it.id] || [], { id: oid }); if (r && PIC.url[r.id] == null) { try { PIC.url[r.id] = (await S.files.thumb(r.id)) || ""; } catch (_) { PIC.url[r.id] = ""; } } }
+  delete PEND.url[oid]; picSoon();
+}
+const schedPic = o => !(o && o.imgUse && o.imgUse.schedule === false);   // Gather's "Show on schedule"
+const picHtml = (it, o, name) => { const u = picUrl(it, o); return u ? `<img src="${esc(u)}" alt="" loading="lazy">` : imgOrMono("", name != null ? name : o && o.Title); };   // picUrl only returns checked or Graph addresses
+function picSoon() {
+  clearTimeout(PIC.t);
+  PIC.t = setTimeout(() => {
+    if (!S.loaded) return;
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file") { picSoon(); return; }   // never repaint under someone typing
+    if (S.meetingId) renderMeetingSafe();
+    else if (S.view !== "gather") renderContent();
+    renderDrawerSafe();
+  }, 200);
+}
 function matches(it) { const q = S.search.trim().toLowerCase(); if (!q) return true; return `${it.Title || ""} ${it.Location || ""} ${divName(it.Category)} ${(chosen(it) || {}).Title || ""}`.toLowerCase().includes(q); }
 
 async function fillNames(root) {
@@ -1530,7 +1625,7 @@ function renderHeader() {
   $("#projScr").innerHTML = pk && pj ? SelProjects.screenButtonHtml(pj) : "";
   $("#projSub").textContent = [s.subtitle, s.address].filter(Boolean).join(", ");
   document.title = (s.projectName ? s.projectName + " | " : "") + "Bellweather Selections";
-  const lg = $("#logo"), lu = safeUrl(s.logo && s.logo.url);
+  const lg = $("#logo"), lu = logoSrc(s.logo);
   if (lu) { if (lg.getAttribute("src") !== lu) lg.setAttribute("src", lu); lg.hidden = false; } else lg.hidden = true;
   $("#previewBar").hidden = !(S.team && S.preview);
   if (S.team && S.preview) {   // the preview bar: Client link, See on devices (the live link in phone, tablet and laptop frames), Exit preview
@@ -1628,7 +1723,7 @@ const VISUAL = [2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15];
 const roomKey = r => "r-" + (String(r || "room").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "room");
 const mbEdit = () => S.team && !S.preview;
 const isSwatchItem = it => [6, 15].includes(divNum(it.Category)) || /countertop|quartz|stone|marble|capping|flooring|tile/i.test(it.Title || "");
-const pieceImg = c => c ? safeUrl((c.cutout && c.cutout.url) || (c.image && c.image.url)) : "";
+const pieceImg = (it, c) => c ? picUrl(it, c, true) : "";
 function boardPieces(room, ov) {
   const saved = ((S.boards[roomKey(room)] || {}).pieces) || {};
   const list = [];
@@ -1637,7 +1732,7 @@ function boardPieces(room, ov) {
     const c = isOv && ov.option ? ov.option : chosen(it), decided = isOv ? !!ov.option : isChosen(it), sv = saved[it.id] || {};
     if (!decided && (ov ? !isOv : !mbEdit())) return;
     const kind = sv.kind || (isSwatchItem(it) ? "swatch" : "object");
-    const img = decided ? pieceImg(c) : "";
+    const img = decided ? pieceImg(it, c) : "";
     let hidden = sv.hidden;
     if (hidden == null) hidden = decided ? (!img && kind !== "swatch") : !VISUAL.includes(divNum(it.Category));
     if (isOv) hidden = false;
@@ -1812,7 +1907,7 @@ async function schedPdf() {
     const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
     const title = schedTitle(d), revTxt = li ? `Rev ${li.rev}, issued ${fmtDate(li.at)}` : "Draft, not yet issued";
     const thumbs = {};
-    for (const it of its) { const c = chosen(it), u = c && safeUrl(c.image && c.image.url); if (u) thumbs[it.id] = await thumbData(u, 120); }
+    for (const it of its) { const c = chosen(it), u = c && schedPic(c) ? await picUrlAsync(it, c) : ""; if (u) thumbs[it.id] = await thumbData(u, 120); }
     let y = 66;
     if (!its.length) { pdf.setFontSize(10); pdf.text("No selections have been made in this category yet.", 36, 80); }
     for (const g of groupItems(its, "room")) {
@@ -1852,9 +1947,9 @@ async function schedPdf() {
 }
 const optImgs = o => [o && o.image].concat((o && o.images) || []).filter(x => x && x.url);
 function optImgsHtml(o) {
-  const all = optImgs(o);
-  if (!all.length) return "";
-  return all.map((im, i) => `<div class="imgt"><div class="thumb"><img src="${esc(safeUrl(im.url))}" alt=""></div>${i === 0 ? `<span class="tag" style="margin:2px 0 0">Main</span>` : `<button class="btn small quiet" type="button" data-act="img-main" data-i="${i}">Make main</button>`}<button class="btn small quiet danger" type="button" data-act="img-del" data-i="${i}">Remove</button></div>`).join("");
+  const all = optImgs(o), nw = (o && o._newPics) || [];
+  if (!all.length && !nw.length) return "";
+  return nw.map((x, i) => `<div class="imgt"><div class="thumb"><img src="${esc(x.url)}" alt=""></div><span class="tag" style="margin:2px 0 0" data-tip="Saved to the files library when you save the choice">Adds on save</span><button class="btn small quiet danger" type="button" data-act="newpic-del" data-i="${i}">Remove</button></div>`).join("") + all.map((im, i) => `<div class="imgt"><div class="thumb"><img src="${esc(safeUrl(im.url))}" alt=""></div>${i === 0 ? `<span class="tag" style="margin:2px 0 0">Main</span>` : `<button class="btn small quiet" type="button" data-act="img-main" data-i="${i}">Make main</button>`}<button class="btn small quiet danger" type="button" data-act="img-del" data-i="${i}">Remove</button></div>`).join("");
 }
 function galleryHtml(c) {
   const all = optImgs(c);
@@ -1885,7 +1980,7 @@ function schedulesHtml() {
     for (const it of g.items) {
       const c = chosen(it), changed = !!(c && li && li.rows && li.rows[it.id] !== schedSig(it));
       const spec = c && (safeUrl(c.specUrl) || (c.spec && safeUrl(c.spec.url)));
-      h += `<tr><td><div class="thumb">${c ? imgOrMono(c.image && c.image.url, c.Title) : ""}</div></td>
+      h += `<tr><td><div class="thumb">${c ? (schedPic(c) ? picHtml(it, c) : imgOrMono("", c.Title)) : ""}</div></td>
         <td><b>${esc(it.Title)}</b>${changed ? `<div class="chg">${li.rows[it.id] ? "Changed" : "New"} since Rev ${li.rev}</div>` : ""}</td>
         <td>${c ? esc(c.Title) : `<span class="muted">Selection pending</span>`}</td><td>${esc(c ? c.maker : "")}</td><td>${esc(c ? c.model : "")}</td><td>${esc(c ? c.finish : "")}</td><td>${esc(c ? c.size : "")}</td><td>${esc(it.qty ?? "")}</td>
         <td>${esc(c ? c.install : "")}${spec ? `<div><a href="${esc(spec)}" target="_blank" rel="noopener">Spec sheet</a></div>` : ""}</td></tr>`;
@@ -2083,10 +2178,10 @@ function sheetHtml() {
   h += `<div class="scroll"><table class="sheet"><thead><tr><th>Selection</th><th>${S.sheetGroup === "category" ? "Location" : "Category"}</th><th class="num">Allowance</th><th class="num">Final price</th><th class="num">Delta</th><th>Deadline</th><th>Status</th></tr></thead><tbody>`;
   for (const g of groups) {
     const sel = g.items.filter(i => ro ? isChosen(i) : statusOf(i) === "selected").length, dcd = ro ? 0 : g.items.filter(i => statusOf(i) === "decided").length;
-    const gA = g.items.filter(isDollar).reduce((t, it) => t + (num(it.AllowanceCents) || 0), 0), gPr = g.items.map(chosen).filter(c => c && num(c.PriceCents) != null);
+    const gA = g.items.filter(isDollar).reduce((t, it) => t + (num(it.AllowanceCents) || 0), 0), gPr = g.items.map(chosenCents).filter(p => p != null);
     const gDs = g.items.map(remaining).filter(r => r != null), gD = gDs.reduce((t, r) => t + r, 0), gR = rangeOf(g.items);
     h += `<tr class="grp"><td colspan="2"><span class="grp-title">${grpLabel(g)}</span><span class="grp-meta">${sel} of ${g.items.length} selected${dcd ? `, ${dcd} decided` : ""}</span></td>
-      <td class="num grp-num">${money(gA)}</td><td class="num grp-num">${gPr.length ? money(gPr.reduce((t, c) => t + num(c.PriceCents), 0)) : `<span class="muted">—</span>`}</td>
+      <td class="num grp-num">${money(gA)}</td><td class="num grp-num">${gPr.length ? money(gPr.reduce((t, p) => t + p, 0)) : `<span class="muted">—</span>`}</td>
       <td class="num grp-num ${gDs.length ? dCls(gD) : ""}">${gDs.length ? money(gD) : `<span class="muted">—</span>`}</td>
       <td colspan="2" class="grp-rng">${rangeCell(gR)}</td></tr>`;
     for (const it of g.items) {
@@ -2097,7 +2192,7 @@ function sheetHtml() {
         <td class="${dh ? "has-dh" : ""}">${dh ? `<span class="dh" draggable="true" data-drag="${esc(it.id)}" data-tip="Drag to reorder" aria-hidden="true">⠿</span>` : ""}<div class="t-title">${esc(it.Title || "Untitled")}${!ro && it.followUp && st !== "selected" ? ` <span class="tag" data-tip="${esc(it.followUp.note || "")}">Find elsewhere</span>` : ""}</div>${!ro && it.Choices && it.Choices.length && st !== "selected" && st !== "decided" ? `<div class="t-sub">${it.Choices.length} ${it.Choices.length === 1 ? "choice" : "choices"}</div>` : ""}</td>
         <td class="muted">${S.sheetGroup === "category" ? esc(it.Location || "") : `${divCode(it.Category)} ${esc(divName(it.Category))}`}</td>
         <td class="num">${isDollar(it) ? money(it.AllowanceCents || 0) : `<span class="muted">${esc(allowText(it))}</span>`}</td>
-        <td class="num">${c && num(c.PriceCents) != null ? money(c.PriceCents) : `<span class="muted">—</span>`}</td>
+        <td class="num">${chosenCents(it) != null ? money(chosenCents(it)) : `<span class="muted">—</span>`}</td>
         <td class="num ${r == null ? "" : r < 0 ? "overtext" : "oktext"}">${r == null ? `<span class="muted">—</span>` : money(r)}</td>
         <td style="white-space:nowrap">${ro ? `<span class="${late ? "overtext" : ""}">${td ? fmtDate(td) : `<span class="muted">—</span>`}</span>` : `<select class="input tier-sel ${late ? "overtext" : ""}" data-tier="${esc(it.id)}" aria-label="Deadline for ${esc(it.Title || "selection")}">${deadlineOptions(it)}</select>`}</td>
         <td>${st === "selected" || (ro && st === "decided") ? `<span class="pill selected">Selected</span>` : st === "decided" ? `<span class="pill decided" data-tip="The client decided. Add the final details, then finalize.">Decided</span>` : `<span class="pill">Pending</span>`}</td></tr>`;
@@ -2105,8 +2200,8 @@ function sheetHtml() {
   }
   h += `</tbody>`;
   const tA = list.filter(isDollar).reduce((t, it) => t + (num(it.AllowanceCents) || 0), 0);
-  const priced = list.map(chosen).filter(c => c && num(c.PriceCents) != null);
-  const tP = priced.reduce((t, c) => t + num(c.PriceCents), 0);
+  const priced = list.map(chosenCents).filter(p => p != null);
+  const tP = priced.reduce((t, p) => t + p, 0);
   const ds = list.map(remaining).filter(r => r != null), tD = ds.reduce((t, r) => t + r, 0), tR = rangeOf(list);
   const sum = `<div class="sheet-sum" role="region" aria-label="Total"><div class="ss-t"><span class="grp-title">Total</span><span class="t-sub">${list.length} ${list.length === 1 ? "selection" : "selections"}${S.filter !== "all" || S.search.trim() ? " shown" : ""}, ${priced.length} with a final price</span></div>
     <div class="ss-k"><span>Allowance</span><b>${money(tA)}</b></div><div class="ss-k"><span>Final price</span><b>${priced.length ? money(tP) : "—"}</b></div>
@@ -2154,14 +2249,14 @@ function clientSelectionsHtml() {
     const left = g.items.length - sel.length;
     h += `<section class="room"><h2>${esc(g.key)}</h2>`;
     h += `<p class="later">${sel.length ? `${sel.length} ${sel.length === 1 ? "selection" : "selections"} made` : "Nothing decided yet"}${left ? `, ${left} still to come` : ""}</p>`;
-    if (sel.length) h += `<div class="cards">${sel.map(it => { const c = chosen(it); return `<button class="ccard" data-act="open" data-id="${esc(it.id)}"><div class="ph">${imgOrMono(c.image && c.image.url, c.Title)}</div><div class="k">${esc(it.Title)}</div><div class="n">${esc(c.Title)}</div><div class="d">${esc([c.maker, c.finish].filter(Boolean).join(", "))}</div></button>`; }).join("")}</div>`;
+    if (sel.length) h += `<div class="cards">${sel.map(it => { const c = chosen(it); return `<button class="ccard" data-act="open" data-id="${esc(it.id)}"><div class="ph">${picHtml(it, c)}</div><div class="k">${esc(it.Title)}</div><div class="n">${esc(c.Title)}</div><div class="d">${esc([c.maker, c.finish].filter(Boolean).join(", "))}</div></button>`; }).join("")}</div>`;
     h += `</section>`;
   }
   return h + `<div style="height:56px"></div>`;
 }
 
 function recapLines(m) {
-  return decisionsOf(m).map(([id, d]) => `<div class="rline"><div class="thumb">${imgOrMono(d.image, d.ChoiceTitle)}</div>
+  return decisionsOf(m).map(([id, d]) => `<div class="rline"><div class="thumb">${imgOrMono(safeUrl(d.image) || (byId(id) ? picUrl(byId(id), (byId(id).Choices || []).find(o => o.id === d.optionId)) : ""), d.ChoiceTitle)}</div>
     <div><div class="muted" style="font-size:13px">${esc(d.Location || "")}: ${esc(d.Title || "")}</div><div>${esc(d.ChoiceTitle || "")}</div><div class="muted" style="font-size:13px">${esc([d.maker, d.finish].filter(Boolean).join(", "))}</div></div>
     <div style="text-align:right">${num(d.PriceCents) != null ? money(d.PriceCents) : ""}<div class="muted" style="font-size:13px">${esc(vsAllow(d.AllowanceCents, d.allowanceType, d.PriceCents))}</div></div></div>`).join("");
 }
@@ -2207,7 +2302,7 @@ function clientDrawerHtml(it) {
   let body;
   if (c) {
     const specs = [["Manufacturer", c.maker], ["Model", c.model], ["Finish", c.finish], ["Size", c.size], ["Quantity", it.qty]].filter(r => r[1]);
-    body = `<div class="big-choice"><div><div class="ph" id="galMain">${imgOrMono(c.image && c.image.url, c.Title)}</div>${galleryHtml(c)}</div><div>
+    body = `<div class="big-choice"><div><div class="ph" id="galMain">${picHtml(it, c)}</div>${galleryHtml(c)}</div><div>
       <h3 style="font-family:var(--serif);font-weight:400;font-size:26px;margin:0">${esc(c.Title)}</h3>
       ${c.desc ? `<p>${esc(c.desc)}</p>` : ""}
       <dl class="spec">${specs.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}
@@ -2231,7 +2326,7 @@ function teamDrawerHtml(it) {
   const c = chosen(it);
   const note = (S.internal[it.id] || {}).note || "";
   const roomOpts = rooms().map(r => `<option value="${esc(r)}">`).join("");
-  let h = `<div class="d-in"><div class="d-head"><div><div class="d-kicker">${esc(it.Location || "No room")}, ${divCode(it.Category)} ${esc(divName(it.Category))}</div><h2>${esc(it.Title || "Untitled")}</h2><div style="margin-top:6px"><span class="pill ${st}">${STATUS_LABEL[st]}</span></div></div><button class="btn quiet" data-act="close-drawer" aria-label="Close">Close</button></div><div class="d-body">`;
+  let h = `<div class="d-in"><div class="d-head"><div><div class="d-kicker">${esc(it.Location || "No room")}, ${divCode(it.Category)} ${esc(divName(it.Category))}</div><h2>${esc(it.Title || "Untitled")}</h2><div style="margin-top:6px"><span class="pill ${st}">${STATUS_LABEL[st]}</span>${st === "open" ? ` <button class="btn small quiet" data-act="set-considering" data-on="1" data-tip="The client is weighing these choices. Considering selections go on the next meeting\u2019s agenda.">Mark considering</button>` : st === "considering" ? ` <button class="btn small quiet" data-act="set-considering" data-on="">Back to Choices ready</button>` : ""}</div></div><button class="btn quiet" data-act="close-drawer" aria-label="Close">Close</button></div><div class="d-body">`;
 
   // Details
   h += `<section class="d-sec"><h3>Budget details</h3>${isLocked() ? `<p class="muted" style="font-size:13px;margin:-4px 0 12px">Quantity and allowance are locked. Unlock them on the Budget tracker to make changes.</p>` : ""}
@@ -2253,7 +2348,7 @@ function teamDrawerHtml(it) {
   h += `<div class="opts">${opts.map((o, i) => {
     const isSel = c && c.id === o.id;
     const meta = [o.maker, o.model, o.finish, o.size].filter(Boolean).join(", ");
-    return `<div class="opt-row ${isSel ? "sel" : ""} ${S.optOpen === o.id ? "open" : ""}" data-act="opt-toggle" data-oid="${esc(o.id)}" data-tip="${S.optOpen === o.id ? "Hide details" : "Show details"}"><div class="thumb">${imgOrMono(o.image && o.image.url, o.Title)}</div>
+    return `<div class="opt-row ${isSel ? "sel" : ""} ${S.optOpen === o.id ? "open" : ""}" data-act="opt-toggle" data-oid="${esc(o.id)}" data-tip="${S.optOpen === o.id ? "Hide details" : "Show details"}"><div class="thumb">${picHtml(it, o)}</div>
       <div><div class="nm">${esc(o.Title)}${o.recommended ? `<span class="tag">Recommended</span>` : ""}${isSel ? (statusOf(it) === "decided" ? `<span class="pill decided" style="margin-left:8px;vertical-align:1px">Decided</span>` : `<span class="pill selected" style="margin-left:8px;vertical-align:1px">Selected</span>`) : ""}<span class="opt-chev" aria-hidden="true">${S.optOpen === o.id ? "▾" : "▸"}</span></div>
       ${meta ? `<div class="meta">${esc(meta)}</div>` : ""}
       <div class="meta">${num(o.PriceCents) != null ? money(o.PriceCents) : "No price"}${vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents) ? `, ${esc(vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents))}` : ""}${o.LeadTime ? `. Lead time ${esc(o.LeadTime)}` : ""}${o.sample ? `. Sample ${esc(o.sample)}` : ""}</div>
@@ -2286,10 +2381,10 @@ function teamDrawerHtml(it) {
 function optFormHtml() {
   const o = S.optDraft;
   const v = k => esc(o[k] ?? "");
-  const canUp = !!S.assets;
+  const canUp = !!S.files && !clientUI();
   const instOpen = ["maker", "model", "finish", "size", "install"].some(k => String(o[k] || "").trim());
   return `<div class="optform"><h4>${o._index != null ? "Edit choice" : "New choice"}</h4>
-    ${canUp ? `<label class="odrop" data-drop="images"><input type="file" accept="image/*" multiple data-upload="image" hidden><span>Drop, paste, or <u>browse</u> for images</span></label>` : `<p class="muted" style="font-size:13px">Only project Editors can upload images.</p>`}
+    ${canUp ? `<label class="odrop" data-drop="images"><input type="file" accept="image/*" multiple data-upload="image" hidden><span>Drop, paste, or <u>browse</u> for images</span></label>` : `<p class="muted" style="font-size:13px">Pictures can\u2019t be added in this view.</p>`}
     <div class="imgs" id="o-imgs">${optImgsHtml(o)}</div>
     <div class="field"><label class="f" for="o-name">Name</label><input class="input" id="o-name" data-od="Title" value="${v("Title")}" placeholder="Visual Comfort Hicks Pendant"></div>
     <div class="grid2"><div class="field"><label class="f" for="o-link">Product link</label><div class="linkrow"><input class="input" id="o-link" data-od="link" value="${v("link")}" placeholder="https://"><button class="btn small" type="button" data-act="open-url" data-for="o-link">Open</button></div></div>
@@ -2482,13 +2577,10 @@ async function fqRun(id) {
 }
 const uploadErr = (err, f) => { const c = err && err.code; return c === "too_large" ? `${f.name} is too large. Keep files under 20 MB.` : c === "unsupported_type" ? `${f.name} is a format that can\u2019t be added here.` : `${f.name} didn\u2019t upload. Try again.`; };
 async function addOptImages(files) {
-  if (!S.optDraft || !S.assets) return;
+  if (!S.optDraft || !S.files || clientUI()) return;
   const fs = [...(files || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return;
-  for (const f of fs) {
-    try { const r = await S.assets.upload(f); const im = { url: r.url, id: r.id }; if (!S.optDraft) return; if (!S.optDraft.image) S.optDraft.image = im; else S.optDraft.images = (S.optDraft.images || []).concat([im]); }
-    catch (err) { toast(uploadErr(err, f)); }
-    const box = $("#o-imgs"); if (box && S.optDraft) box.innerHTML = optImgsHtml(S.optDraft);
-  }
+  S.optDraft._newPics = (S.optDraft._newPics || []).concat(fs.map(f => ({ file: f, url: URL.createObjectURL(f) })));
+  const box = $("#o-imgs"); if (box) box.innerHTML = optImgsHtml(S.optDraft);
   S.drawerDirty = true;
 }
 function refreshOptFiles() { const b = $("#o-files"); if (!b || !S.optDraft) return; b.innerHTML = optFilesHtml(S.optDraft) + (S.assets ? `<label class="odrop small" data-drop="files"><input type="file" multiple data-upload="files" hidden>+ Add files</label>` : ""); }
@@ -2559,7 +2651,9 @@ async function saveOpt() {
     const pc = draftPriceCalc(o);
     iop[clean.id] = { costCents: pc.bc, unitCostCents: toCents(num(o._unitCostDollars)), qty: num(o._qty) ?? 1, unit: o._unit || "", markupPct: num(o._markupPct), files: (o._files || []).filter(x => x && x.url), notes: String(o._notes || "") };
     try { await setDoc("internal/" + it.id, Object.assign({}, prev, { opts: iop, at: nowIso(), by: S.myId })); S.internal[it.id] = Object.assign({}, prev, { opts: iop }); } catch (_) {}
+    const pics = (o._newPics || []).map(x => x.file);
     S.optDraft = null; S.drawerDirty = false; toast("Choice saved."); renderDrawer();
+    if (pics.length) pendFlush(it, clean.id, pics);
   } catch (_) {}
 }
 
@@ -2596,7 +2690,7 @@ function closeDlg() { const d = $("#dlg"); if (d.open) d.close(); }
 function settingsDlg() {
   const s = S.settings;
   openDlg(`<div class="d-in"><div class="d-head"><div><h2>Project settings</h2></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">
-    <div class="field" style="margin-top:16px"><label class="f">Logo</label><div class="upload"><div class="thumb" id="s-logoprev" style="width:110px;height:64px">${safeUrl(s.logo && s.logo.url) ? `<img src="${esc(safeUrl(s.logo.url))}" alt="">` : `<span class="muted" style="font-size:12px">None</span>`}</div>${S.assets ? `<input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" data-upload-logo aria-label="Upload logo">` : `<span class="muted" style="font-size:13px">Only project Editors can upload a logo.</span>`}</div><p class="muted" style="font-size:13px;margin:6px 0 0">The Bellweather wordmark is used by default. Upload a file here only to replace it, for example with a co-branded mark. A transparent PNG or SVG works best, and it saves as soon as it uploads.</p></div>
+    <div class="field" style="margin-top:16px"><label class="f">Logo</label><div class="upload"><div class="thumb" id="s-logoprev" style="width:110px;height:64px">${logoSrc(s.logo) ? `<img src="${esc(logoSrc(s.logo))}" alt="">` : `<span class="muted" style="font-size:12px">None</span>`}</div><input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" data-upload-logo aria-label="Upload logo">${logoSrc(s.logo) ? `<button class="btn small quiet" type="button" data-act="logo-del">Use the Bellweather wordmark</button>` : ""}</div><p class="muted" style="font-size:13px;margin:6px 0 0">The Bellweather wordmark is used by default. Upload a file here only to replace it, for example with a co-branded mark. A transparent PNG or SVG works best, and it saves as soon as it uploads.</p></div>
     <div class="field" style="margin-top:16px"><label class="f" for="s-name">Project name</label><input class="input" id="s-name" value="${esc(s.projectName || "")}" placeholder="Project name"></div>
     <div class="grid2"><div class="field"><label class="f" for="s-sub">Project type</label><input class="input" id="s-sub" value="${esc(s.subtitle || "")}" placeholder="Whole Home Renovation"></div>
     <div class="field"><label class="f" for="s-addr">Address</label><input class="input" id="s-addr" value="${esc(s.address || "")}"></div></div>
@@ -2715,7 +2809,7 @@ function prepHtml() {
     h += `<div class="prep-row"><div class="prep-info"><div class="muted" style="font-size:12px">${esc(it.Location || "")}</div><div class="prep-t">${esc(it.Title)}</div>
       <div class="prep-k">${isDollar(it) ? `Allowance <b>${money(it.AllowanceCents || 0)}</b>` : esc(allowText(it))}</div><div class="prep-k">Quantity <b>${esc(it.qty ?? "1")}</b></div></div>
       <div class="prep-slots">${opts.map(o => { const vs = vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents); return `<div class="prep-card"><button class="trk-x" style="opacity:1;position:absolute;top:2px;right:2px" data-act="prep-del" data-id="${esc(it.id)}" data-oid="${esc(o.id)}" data-confirm="Remove?" aria-label="Remove ${esc(o.Title)}">\u00d7</button>
-        <div class="prep-img">${imgOrMono(o.image && o.image.url, o.Title)}</div><div class="prep-n">${esc(o.Title)}</div><div class="prep-p">${priceLine(o, it)}</div>${vs ? `<div class="${/over/.test(vs) ? "overtext" : "oktext"}" style="font-size:12px">${esc(vs)}</div>` : ""}${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener" style="font-size:12px">Product page</a>` : ""}</div>`; }).join("")}
+        <div class="prep-img">${picHtml(it, o)}</div><div class="prep-n">${esc(o.Title)}</div><div class="prep-p">${priceLine(o, it)}</div>${vs ? `<div class="${/over/.test(vs) ? "overtext" : "oktext"}" style="font-size:12px">${esc(vs)}</div>` : ""}${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener" style="font-size:12px">Product page</a>` : ""}</div>`; }).join("")}
       ${S.prepDraft && S.prepDraft.itemId === it.id ? quickFormHtml(it) : `<div class="prep-add"><button class="btn small" data-act="prep-add" data-id="${esc(it.id)}">+ Add option</button><button class="btn small quiet" data-act="prep-lib" data-id="${esc(it.id)}">From library</button></div>`}</div></div>`;
   }
   return h + `<div style="height:48px"></div>`;
@@ -2723,7 +2817,7 @@ function prepHtml() {
 function quickFormHtml(it) {
   const d = S.prepDraft, q = qtyOf(it), e = toCents(parseNum(d._eachDollars));
   return `<div class="prep-card prep-form" data-qf>
-    <label class="odrop" data-drop="quick" style="min-height:96px;margin:0 0 6px">${d.image ? `<img src="${esc(safeUrl(d.image.url))}" alt="" style="max-height:88px;max-width:100%;object-fit:contain">` : `<span>Paste or drop the image<br><u>or browse</u></span>`}<input type="file" accept="image/*" data-quickimg hidden></label>
+    <label class="odrop" data-drop="quick" style="min-height:96px;margin:0 0 6px">${d._pic ? `<img src="${esc(d._pic.url)}" alt="" style="max-height:88px;max-width:100%;object-fit:contain">` : `<span>Paste or drop the image<br><u>or browse</u></span>`}<input type="file" accept="image/*" data-quickimg hidden></label>
     <input class="input" data-qd="link" placeholder="Product link" value="${esc(d.link || "")}">
     <input class="input" data-qd="Title" placeholder="Name" value="${esc(d.Title || "")}">
     <div style="display:flex;gap:6px;align-items:center"><input class="input" data-qd="_eachDollars" inputmode="decimal" placeholder="Price each" value="${esc(d._eachDollars ?? "")}" style="flex:1"><span class="muted" style="font-size:12px;white-space:nowrap" data-qtotal>${e != null && q > 1 ? `\u00d7 ${q} = ${money(e * q)}` : ""}</span></div>
@@ -2735,12 +2829,12 @@ async function quickSave() {
   const e = toCents(parseNum(d._eachDollars)), q = qtyOf(it), link = safeUrl(d.link) || "";
   let name = String(d.Title || "").trim();
   if (!name && link) { try { name = decodeURIComponent(new URL(link).pathname.split("/").filter(Boolean).pop() || "").replace(/[-_]+/g, " ").replace(/\.\w+$/, "").slice(0, 80); } catch (_) {} }
-  const o = { id: rid("o"), Title: name || "Option", eachCents: e, PriceCents: e != null ? Math.round(e * q) : null, qtyAt: q, link, image: d.image || null, images: [], desc: "", why: "", recommended: false, maker: "", model: "", finish: "", size: "", LeadTime: "", sample: "", install: "", spec: null, specUrl: "" };
-  try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([o]) }); S.prepDraft = null; if (S.meetingId) renderMeeting(); else renderContent(); } catch (_) {}
+  const o = { id: rid("o"), Title: name || "Option", eachCents: e, PriceCents: e != null ? Math.round(e * q) : null, qtyAt: q, link, image: null, images: [], desc: "", why: "", recommended: false, maker: "", model: "", finish: "", size: "", LeadTime: "", sample: "", install: "", spec: null, specUrl: "" };
+  try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([o]) }); S.prepDraft = null; if (S.meetingId) renderMeeting(); else renderContent(); if (d._pic) pendFlush(it, o.id, [d._pic.file]); } catch (_) {}
 }
 async function quickImage(files) {
-  const f = [...(files || [])].find(x => /^image\//.test(x.type)); if (!f || !S.prepDraft || !S.assets) return;
-  try { const r = await S.assets.upload(f); S.prepDraft.image = { url: r.url, id: r.id }; if (S.meetingId) renderMeeting(); else renderContent(); } catch (err) { toast(uploadErr(err, f)); }
+  const f = [...(files || [])].find(x => /^image\//.test(x.type)); if (!f || !S.prepDraft || !S.files) return;
+  S.prepDraft._pic = { file: f, url: URL.createObjectURL(f) }; if (S.meetingId) renderMeeting(); else renderContent();
 }
 async function summaryPdf(m) {
   const dl = await window.claude.use("downloads"); if (!dl) { toast("Downloading files isn\u2019t available in this view."); return; }
@@ -2810,7 +2904,7 @@ function renderMeeting() {
         const vs = vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents);
         return `<button class="m-opt ${sel ? "sel" : ""}" data-act="m-pick" data-oid="${esc(o.id)}" ${locked ? "disabled" : ""} aria-pressed="${!!sel}">
           ${i < 9 ? `<span class="m-key" aria-hidden="true">${i + 1}</span>` : ""}${sel ? `<span class="m-chosen">Decided</span>` : ""}
-          <div class="m-img">${imgOrMono(o.image && o.image.url, o.Title)}</div>
+          <div class="m-img">${picHtml(it, o)}</div>
           <div class="m-info"><div class="m-name">${esc(o.Title)}</div>
           ${[o.maker, o.finish].filter(Boolean).length ? `<div class="m-meta">${esc([o.maker, o.finish].filter(Boolean).join(", "))}</div>` : ""}
           ${num(o.PriceCents) != null ? `<div class="m-price">${priceLine(o, it)}</div>` : ""}
@@ -2832,7 +2926,7 @@ function renderMeeting() {
       ${els.length ? `<h3 class="m-sumh">To find elsewhere</h3>${els.map(([id, e]) => { const it = byId(id); return `<div class="rline" style="grid-template-columns:1fr"><div><div class="muted" style="font-size:13px">${esc((it && it.Location) || "")}</div><div>${esc((it && it.Title) || e.Title || "")}</div>${e.note ? `<div class="muted" style="font-size:14px;font-style:italic">${esc(e.note)}</div>` : ""}</div></div>`; }).join("")}` : ""}
       ${open.length ? `<h3 class="m-sumh">Not decided</h3><p class="m-allow" style="margin:0">${open.map(i => esc(i.Title)).join(", ")}</p>` : ""}
       ${m.confirmed ? `<p class="m-allow" style="margin-top:3vh">Confirmed with initials ${esc(m.confirmed.initials)} on ${fmtDate(m.confirmed.at)}.</p>`
-        : decs.length ? `<div class="m-confirm"><div><label class="f" for="m-init">Client initials (optional)</label><input class="input" id="m-init" maxlength="6" autocomplete="off"></div><button class="btn" data-act="m-confirm">Confirm selections</button></div>` : ""}
+        : decs.length ? `<div class="m-confirm"><div><label class="f" for="m-init">Client initials</label><input class="input" id="m-init" maxlength="6" autocomplete="off"></div><button class="btn" data-act="m-confirm">Confirm selections</button></div>` : ""}
       </div></div>`;
     foot = `<div class="m-foot"><button class="btn" data-act="m-prev" ${total === 0 ? "disabled" : ""}>Back to selections</button><button class="btn" data-act="m-pdf">Download PDF</button><button class="btn primary" data-act="m-finish">${m.finished ? "Close" : "Finish meeting"}</button></div>`;
   }
@@ -2854,7 +2948,7 @@ function boardRowHtml(m, it, i) {
   const opts = it.Choices || [], d = (m.decisions || {})[it.id], e = (m.elsewhere || {})[it.id], locked = !!m.confirmed;
   return `<div class="m-brow"><div class="m-binfo"><button type="button" class="m-bname" data-act="m-jump" data-i="${i}">${esc(it.Title)}</button><div class="muted">${esc(it.Location || "")}</div>
     <div class="m-bk">${isDollar(it) ? `Allowance <b>${money(it.AllowanceCents || 0)}</b>` : esc(allowText(it))}${it.qty ? ` \u00b7 Qty <b>${esc(it.qty)}</b>` : ""}</div>${d ? `<span class="pill decided">Decided</span>` : e ? `<span class="pill">Find elsewhere</span>` : ""}</div>
-    <div class="m-bopts">${opts.length ? opts.map(o => { const sel = d && d.optionId === o.id, vs = vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents); return `<button type="button" class="m-opt m-bopt ${sel ? "sel" : ""}" data-act="m-pick" data-oid="${esc(o.id)}" data-iid="${esc(it.id)}" ${locked ? "disabled" : ""} aria-pressed="${!!sel}">${sel ? `<span class="m-chosen">Decided</span>` : ""}<div class="m-img">${imgOrMono(o.image && o.image.url, o.Title)}</div><div class="m-info"><div class="m-name">${esc(o.Title)}</div>${num(o.PriceCents) != null ? `<div class="m-price">${priceLine(o, it)}</div>` : ""}${vs ? `<div class="m-vs ${/over/.test(vs) ? "overtext" : "muted"}">${esc(vs)}</div>` : ""}</div></button>`; }).join("") : `<div class="muted" style="align-self:center">No options yet. <button type="button" class="btn small" data-act="m-jump" data-i="${i}">Open</button></div>`}</div></div>`;
+    <div class="m-bopts">${opts.length ? opts.map(o => { const sel = d && d.optionId === o.id, vs = vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents); return `<button type="button" class="m-opt m-bopt ${sel ? "sel" : ""}" data-act="m-pick" data-oid="${esc(o.id)}" data-iid="${esc(it.id)}" ${locked ? "disabled" : ""} aria-pressed="${!!sel}">${sel ? `<span class="m-chosen">Decided</span>` : ""}<div class="m-img">${picHtml(it, o)}</div><div class="m-info"><div class="m-name">${esc(o.Title)}</div>${num(o.PriceCents) != null ? `<div class="m-price">${priceLine(o, it)}</div>` : ""}${vs ? `<div class="m-vs ${/over/.test(vs) ? "overtext" : "muted"}">${esc(vs)}</div>` : ""}</div></button>`; }).join("") : `<div class="muted" style="align-self:center">No options yet. <button type="button" class="btn small" data-act="m-jump" data-i="${i}">Open</button></div>`}</div></div>`;
 }
 async function meetingPick(oid, iid) {
   const m = curMeeting(); if (!m || m.confirmed) return;
@@ -3024,6 +3118,8 @@ const actions = {
   },
   "cancel-opt": () => { S.optDraft = null; S.drawerDirty = false; renderDrawer(); },
   "save-opt": () => saveOpt(),
+  "newpic-del": a => { if (!S.optDraft) return; const n = (S.optDraft._newPics || []).slice(); n.splice(+a.dataset.i, 1); S.optDraft._newPics = n; const box = $("#o-imgs"); if (box) box.innerHTML = optImgsHtml(S.optDraft); },
+  "logo-del": async () => { try { const s = Object.assign({}, S.settings); delete s.logo; await setDoc("portal/settings", s); const p = $("#s-logoprev"); if (p) p.innerHTML = `<span class="muted" style="font-size:12px">None</span>`; toast("Logo removed. The Bellweather wordmark is used."); } catch (_) {} },
   "file-del": a => { if (!S.optDraft) return; const fs = (S.optDraft._files || []).slice(); fs.splice(+a.dataset.i, 1); S.optDraft._files = fs; S.drawerDirty = true; refreshOptFiles(); },
   "open-url": a => { const el = $("#" + a.dataset.for); const u = el && safeUrl(el.value.trim()); if (!u) { toast("Add a full web address first, starting with https://"); return; } window.open(u, "_blank", "noopener"); },
   "remove-opt": async a => { if (!armConfirm(a)) return; const it = byId(S.drawerId); const opts = (it.Choices || []).slice(); const [gone] = opts.splice(+a.dataset.i, 1); const data = { Choices: opts }; if (gone && it.approval && it.approval.optionId === gone.id) { data.approval = null; data.DesignStatus = "open"; } try { await upd("items/" + it.id, data); renderDrawer(); } catch (_) {} },
@@ -3033,6 +3129,7 @@ const actions = {
     if (a.dataset.confirm && !armConfirm(a)) return;
     try { await upd("items/" + it.id, { DesignStatus: "selected", approval: Object.assign({}, it.approval, { finalizedAt: nowIso(), finalizedBy: S.myId }) }); toast("Selection finalized."); renderDrawer(); } catch (_) {}
   },
+  "set-considering": async a => { const it = byId(S.drawerId); if (!it) return; try { await upd("items/" + it.id, { DesignStatus: a.dataset.on ? "considering" : "open" }); toast(a.dataset.on ? "Marked considering." : "Back to Choices ready."); renderDrawer(); } catch (_) {} },
   "clear-sel": async () => { const it = byId(S.drawerId); try { await recordSelection(it, null); renderDrawer(); } catch (_) {} },
   "save-note": async () => { const id = S.drawerId; try { await setDoc("internal/" + id, { note: $("#f-note").value, at: nowIso(), by: S.myId }); S.drawerDirty = false; toast("Note saved."); } catch (_) {} },
   "new-meeting": () => meetingDlg(null),
@@ -3158,14 +3255,14 @@ function gxForm(d, it, mode) {
 function gxCard(o, it) {
   if (GX.editing === o.id) return gxForm(Object.assign(gxFields(o), { _o: o }), it, "edit");
   const ch = it && chosen(it) && chosen(it).id === o.id, meta = [o.maker, o.model, o.finish, o.size].filter(Boolean).join(" · "), use = o.imgUse || {};
-  const hasPic = !!(GX.local[o.id] || (o.image && o.image.url) || (it && (GX.rows[it.id] || []).some(f => f.choiceId === o.id)) || (gxIsInbox() && (GX.inboxPics[o.id] || []).length));
+  const hasPic = !!(GX.local[o.id] || (o.image && o.image.url) || (it && (GX.rows[it.id] || []).some(f => f.choiceId === o.id)) || (gxIsInbox() && ((GX.inboxPics[o.id] || []).length || (o.pics || []).length)));
   const moveTo = gxIsInbox() ? `<select class="input gx-move" data-gxmove="${esc(o.id)}" aria-label="Move ${esc(o.Title)} to a selection"><option value="">Move to…</option>${rooms().map(r => `<optgroup label="${esc(r)}">${S.items.filter(i => (i.Location || "Unassigned") === r).map(i => `<option value="${esc(i.id)}">${esc(i.Title)}</option>`).join("")}</optgroup>`).join("")}</select>` : "";
-  return `<article class="gx-card${ch ? " chosen" : ""}"><div class="gx-ph">${gxIsInbox() ? ((GX.inboxPics[o.id] || [])[0] ? `<img src="${esc(GX.inboxPics[o.id][0].url)}" alt="">` : `<span class="gx-none">No picture</span>`) : gxPic(it, o)}${ch ? `<span class="gx-pill">Chosen</span>` : ""}</div>
+  return `<article class="gx-card${ch ? " chosen" : ""}"><div class="gx-ph">${gxIsInbox() ? ((GX.inboxPics[o.id] || [])[0] ? `<img src="${esc(GX.inboxPics[o.id][0].url)}" alt="">` : (o.pics || [])[0] ? `<span class="gx-th" data-gxth="${esc(o.pics[0])}"></span>` : `<span class="gx-none">No picture</span>`) : gxPic(it, o)}${ch ? `<span class="gx-pill">Chosen</span>` : ""}</div>
     <div class="gx-cb"><div class="gx-ti">${esc(o.Title)}</div>${meta ? `<div class="gx-meta">${esc(meta)}</div>` : ""}
       <div class="gx-price">${num(o.eachCents) != null ? `${money(o.eachCents)} ${esc(o.unit || "ea")}${num(o.qtyAt) > 1 ? ` × ${esc(o.qtyAt)} = <b>${money(o.PriceCents)}</b>` : ""}` : num(o.PriceCents) != null ? money(o.PriceCents) : `<span class="gx-meta">No price yet</span>`}</div>
       ${gxVs(it, num(o.PriceCents))}${o.LeadTime ? `<div class="gx-meta">Lead time ${esc(o.LeadTime)}</div>` : ""}${o.companions ? `<div class="gx-meta">Also needs: ${esc(o.companions)}</div>` : ""}
       <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>
-      ${hasPic && !gxIsInbox() ? `<div class="gx-uses">${gxBgCtl(it, o)}<label><input type="checkbox" data-gxuse="render" data-oid="${esc(o.id)}" ${use.render !== false ? "checked" : ""}> Use for renderings</label><label><input type="checkbox" data-gxuse="schedule" data-oid="${esc(o.id)}" ${use.schedule !== false ? "checked" : ""}> Show on schedule</label></div>` : ""}</div>
+      ${hasPic && !gxIsInbox() ? `<div class="gx-uses">${gxBgCtl(it, o)}<label><input type="checkbox" data-gxuse="schedule" data-oid="${esc(o.id)}" ${use.schedule !== false ? "checked" : ""}> Show on schedule</label></div>` : ""}</div>
     <div class="gx-acts">${gxIsInbox() ? moveTo : `<button class="btn small ${ch ? "" : "primary"}" data-act="gx-choose" data-oid="${esc(o.id)}">${ch ? "Unchoose" : "Choose"}</button>`}<button class="btn small quiet" data-act="gx-edit" data-oid="${esc(o.id)}">Edit</button><span class="spacer"></span>${gxIsInbox() ? "" : `<button class="btn small quiet" data-act="gx-tolib" data-oid="${esc(o.id)}">Save to library</button>`}<button class="btn small quiet" data-act="gx-rm" data-oid="${esc(o.id)}" data-confirm="Click again to remove" aria-label="Remove ${esc(o.Title)}">Remove</button></div></article>`;
 }
 function gxBgCtl(it, o) {
@@ -3218,7 +3315,7 @@ function gxLibHtml(it) {
 /* completion rings, as on the Sales screen: outer Tier 1, middle Tier 2, inner Tier 3.
    Gathered closes when every selection in the tier has at least one option; Approved when every one has a chosen, priced option. */
 function gxTiers() {
-  const approved = it => { if (!isChosen(it)) return false; const c = chosen(it); return !isDollar(it) || !!(c && num(c.PriceCents) > 0); };   // as on Sales: a chosen option with a price (BuilderTrend's $0 choices are not decided)
+  const approved = it => { if (!isChosen(it)) return false; return !isDollar(it) || chosenCents(it) > 0; };   // as on Sales: a chosen option with a price (BuilderTrend's $0 choices are not decided)
   return [1, 2, 3].map(t => { const ss = S.items.filter(it => tierOf(it) === t), g = ss.filter(it => (it.Choices || []).length || isChosen(it)).length, a = ss.filter(approved).length;
     return { t, n: ss.length, g, a, gp: ss.length ? g / ss.length : 0, ap: ss.length ? a / ss.length : 0, date: ((S.settings || {}).tierDates || {})[t] || "" }; });
 }
@@ -3262,6 +3359,15 @@ async function gxUpload(it, oid, imgs) {
   if (S.fileRows) S.fileRows[it.id] = undefined;
   await gxLoadRows(it.id);
 }
+async function gxInboxUpload(oid) {   // Inbox pictures go to the files library (job only), so they come back after a reload
+  const imgs = GX.inboxPics[oid] || []; if (!S.files || !S.files.addLoose || !imgs.length) return;
+  let bad = 0;
+  for (const x of imgs) { if (x.row) continue; try { x.row = await S.files.addLoose(x.file); } catch (_) { bad++; } }
+  const o = GX.inbox.find(y => y.id === oid); if (!o) return;
+  o.pics = imgs.filter(x => x.row).map(x => x.row);
+  if (bad) toast(bad === 1 ? "One picture didn\u2019t save. It shows here until you reload." : bad + " pictures didn\u2019t save. They show here until you reload.");
+  await gxSaveInbox();
+}
 async function gxSaveInbox() { try { await setDoc("gather/inbox", { items: GX.inbox.map(o => Object.assign({}, o)), at: nowIso(), by: S.myId }); } catch (_) {} }
 function gxReadForm() { const d = {}; document.querySelectorAll("#gx [data-gxf]").forEach(i => { d[i.dataset.gxf] = i.value.trim(); }); return d; }
 Object.assign(actions, {
@@ -3278,7 +3384,7 @@ Object.assign(actions, {
   "gx-save": async a => {
     const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; }
     if (gxIsInbox()) {
-      if (a.dataset.mode === "new") { const o = gxOption(d, null); GX.inbox.unshift(o); GX.inboxPics[o.id] = GX.capImgs.slice(); GX.capText = ""; GX.capImgs = []; GX.draft = null; }
+      if (a.dataset.mode === "new") { const o = gxOption(d, null); GX.inbox.unshift(o); GX.inboxPics[o.id] = GX.capImgs.slice(); GX.capText = ""; GX.capImgs = []; GX.draft = null; gxPaint(); gxSaveInbox().then(() => gxInboxUpload(o.id)); return; }
       else { const i = GX.inbox.findIndex(x => x.id === GX.editing); if (i >= 0) GX.inbox[i] = gxOption(d, null, GX.inbox[i]); GX.editing = null; }
       gxPaint(); gxSaveInbox(); return;
     }
@@ -3358,8 +3464,12 @@ document.addEventListener("change", async e => { const t = e.target;
   if (t.id === "gxF") gxTakeImgs(t.files);
   if (t.dataset && t.dataset.gxuse) { const it = byId(GX.sel); if (!it) return; const opts = (it.Choices || []).map(o => o.id === t.dataset.oid ? Object.assign({}, o, { imgUse: Object.assign({ render: true, schedule: true }, o.imgUse || {}, { [t.dataset.gxuse]: t.checked }) }) : o); try { await upd("items/" + it.id, { Choices: opts }); } catch (_) {} }
   if (t.dataset && t.dataset.gxmove && t.value) { const o = GX.inbox.find(x => x.id === t.dataset.gxmove), it = byId(t.value); if (!o || !it) return;
-    const moved = gxOption(gxFields(o), it, Object.assign({}, o, { id: rid("o") })), imgs = GX.inboxPics[o.id] || [];
-    try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([moved]) }); GX.inbox = GX.inbox.filter(x => x.id !== o.id); delete GX.inboxPics[o.id]; gxSaveInbox(); toast("Moved to " + it.Title + "."); gxPaint(); await gxUpload(it, moved.id, imgs); } catch (_) {} } });
+    const moved = gxOption(gxFields(o), it, Object.assign({}, o, { id: rid("o") })), imgs = GX.inboxPics[o.id] || [], rows = (o.pics || []).slice(); delete moved.pics;
+    try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([moved]) }); GX.inbox = GX.inbox.filter(x => x.id !== o.id); delete GX.inboxPics[o.id]; gxSaveInbox(); toast("Moved to " + it.Title + "."); gxPaint();
+      let bad = 0; for (const r of rows) { try { await S.files.place(r, it.id, moved.id); } catch (_) { bad++; } }
+      if (bad) toast("A picture couldn\u2019t be moved with it. Add it again from the selection\u2019s Pictures & manuals.");
+      const left = imgs.filter(x => !x.row || !rows.includes(x.row));
+      if (left.length) await gxUpload(it, moved.id, left); else if (rows.length) { if (S.fileRows) S.fileRows[it.id] = undefined; delete PIC.rows[it.id]; await gxLoadRows(it.id); picSoon(); } } catch (_) {} } });
 document.addEventListener("dragover", e => { const z = e.target.closest && e.target.closest("#gxCap"); if (!z) return; e.preventDefault(); z.classList.add("over"); });
 document.addEventListener("dragleave", e => { const z = e.target.closest && e.target.closest("#gxCap"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
 document.addEventListener("drop", e => { const z = e.target.closest && e.target.closest("#gxCap"); if (!z) return; e.preventDefault(); z.classList.remove("over");
@@ -3372,7 +3482,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && GX.lib) { 
    The website's look, from the Client mockup: header, cover with progress and prices, Still to choose with the next meeting,
    a sticky room bar, one section per room (mood board, decided items as cards, what's still open), Meeting recaps, contacts.
    Full prices (Byron, 2026-11-28): each price and how it compares with its allowance, in words. */
-const CV = { rows: {}, last: null, obs: null, t: null };
+const CV = { rows: PIC.rows, last: null, obs: null, t: null };
 const cvRe = s => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const cvMono = s => (String(s || "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase()) || "·";
 /* specs a client may see: from the option's own fields, else the safe "Label: value" lines of the description (never its notes) */
@@ -3386,8 +3496,9 @@ function cvSpec(c) {
 }
 const cvItem = it => String(it.Title || "").replace(new RegExp("^" + cvRe(it.Location) + "\\s*:\\s*", "i"), "") || it.Title || "Selection";
 function cvVs(it, c) {
-  if (!c || num(c.PriceCents) == null || !isDollar(it)) return "";
-  const d = num(c.PriceCents) - (num(it.AllowanceCents) || 0);
+  const p = c && c === chosen(it) ? chosenCents(it) : c ? num(c.PriceCents) : null;
+  if (p == null || !isDollar(it)) return "";
+  const d = p - (num(it.AllowanceCents) || 0);
   return d === 0 ? "Right at the allowance" : d > 0 ? `<span class="o">${money(d)} over the allowance</span>` : `${money(-d)} under the allowance`;
 }
 function cvRow(it, c) {
@@ -3403,7 +3514,7 @@ function cvPic(it, c) {
 function cvLoadRows() {
   if (!S.files) return;
   S.items.filter(isChosen).forEach(it => { if (CV.rows[it.id] !== undefined) return; CV.rows[it.id] = null;
-    S.files.list(it.id).then(rows => { CV.rows[it.id] = (rows || []).filter(f => f.kind === "Image" || (!f.kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(f.name || ""))); if (CV.rows[it.id].length) cvSoon(); }).catch(() => { CV.rows[it.id] = []; }); });
+    S.files.list(it.id).then(rows => { CV.rows[it.id] = (rows || []).filter(isImgRow); if (CV.rows[it.id].length) cvSoon(); }).catch(() => { CV.rows[it.id] = []; }); });
 }
 function cvSoon() { clearTimeout(CV.t); CV.t = setTimeout(() => { if (clientUI() && S.loaded) { renderContent(); renderDrawerSafe(); } }, 150); }
 function cvThumbs(root) {
@@ -3434,8 +3545,8 @@ function cvSelections() {
   const s = S.settings || {}, items = S.items, dec = items.filter(isChosen), open = items.filter(it => !isChosen(it));
   if (!items.length) return `<section class="cv-hero"><div class="cv-in cv-center"><h1 class="cv-caps">Selections <i>for</i> ${esc(s.projectName || "your home")}</h1><p class="cv-lede">Your selections will gather here. As you make decisions with your designer, each one is recorded on this page.</p></div></section>`;
   const dollar = dec.filter(isDollar), allowT = items.filter(isDollar).reduce((t, it) => t + (num(it.AllowanceCents) || 0), 0);
-  const selT = dec.reduce((t, it) => { const c = chosen(it); return t + (c && num(c.PriceCents) != null ? num(c.PriceCents) : 0); }, 0);
-  const diff = dollar.reduce((t, it) => { const c = chosen(it); return t + (c && num(c.PriceCents) != null ? num(c.PriceCents) - (num(it.AllowanceCents) || 0) : 0); }, 0);
+  const selT = dec.reduce((t, it) => t + (chosenCents(it) || 0), 0);
+  const diff = dollar.reduce((t, it) => { const p = chosenCents(it); return t + (p != null ? p - (num(it.AllowanceCents) || 0) : 0); }, 0);
   const lede = [s.subtitle, s.address].filter(Boolean).join(", ");
   let h = `<section class="cv-hero"><div class="cv-in cv-center">
       <h1 class="cv-caps">Selections <i>for</i> ${esc(s.projectName || "your home")}</h1>
@@ -3459,8 +3570,8 @@ function cvSelections() {
     const vis = boardPieces(r).filter(p => !p.hidden), board = vis.some(p => p.img) ? `<div class="cv-board"><div class="cv-label">Mood board</div><div class="mb-canvas">${vis.map(p => pieceHtml(p, false)).join("")}</div></div>` : "";
     h += `<section class="cv-room${k % 2 === 0 ? " alt" : ""}" id="cv-room-${k}"><div class="cv-in">
       <div class="cv-rhead"><h2 class="cv-caps">${esc(r)}</h2><p class="count">${d.length} of ${its.length} decided${t.length ? `, ${t.length} still to choose` : ""}</p></div>${board}
-      ${d.length ? `<div class="cv-grid">${d.map(it => { const c = chosen(it), pr = c && num(c.PriceCents) != null ? num(c.PriceCents) : null, vs = cvVs(it, c);
-        return `<button type="button" class="cv-card" data-act="open" data-id="${esc(it.id)}"><span class="cv-pic">${cvPic(it, c)}</span><span class="k">${esc(cvItem(it))}</span><span class="n">${esc(c ? c.Title : "")}</span>${(() => { const sp = c ? cvSpec(c) : {}; const mf = [sp.maker, sp.finish].filter(Boolean).join(", "); return mf ? `<span class="m">${esc(mf)}</span>` : ""; })()}<span class="p">${pr != null ? money(pr) : isDollar(it) ? "" : esc(allowText(it))}${vs ? `<br>${vs}` : ""}</span></button>`; }).join("")}</div>` : `<p class="count" style="color:var(--stone)">Nothing decided in this room yet.</p>`}
+      ${d.length ? `<div class="cv-grid">${d.map(it => { const c = chosen(it), pr = chosenCents(it), vs = cvVs(it, c);
+        return `<button type="button" class="cv-card" data-act="open" data-id="${esc(it.id)}"><span class="cv-pic">${cvPic(it, c)}</span><span class="k">${esc(cvItem(it))}</span><span class="n">${esc(c ? chosenTitle(it) : "")}</span>${(() => { const sp = c ? cvSpec(c) : {}; const mf = [sp.maker, sp.finish].filter(Boolean).join(", "); return mf ? `<span class="m">${esc(mf)}</span>` : ""; })()}<span class="p">${pr != null ? money(pr) : isDollar(it) ? "" : esc(allowText(it))}${vs ? `<br>${vs}` : ""}</span></button>`; }).join("")}</div>` : `<p class="count" style="color:var(--stone)">Nothing decided in this room yet.</p>`}
       ${t.length ? `<div class="cv-later"><span class="cv-label">Still to choose</span>${t.map(i => { const td = tierDate(i); return `<span class="i">${esc(cvItem(i))}${td ? `<small>by ${esc(fmtDate(td))}</small>` : ""}</span>`; }).join("")}</div>` : ""}
     </div></section>`;
   });
@@ -3473,7 +3584,7 @@ function cvRecaps() {
   h += ms.map(m => { const cons = consideringOf(m).map(byId).filter(Boolean), lines = decisionsOf(m);
     const yr = String(m.date || "").slice(0, 4), md = m.date ? fmtDate(m.date).replace(/,\s*\d{4}$/, "") : "";
     return `<article class="cv-rc"><div class="date">${esc(md)}<span class="cv-label">${esc(yr)}</span></div><div><h3>${esc(m.title || "Selection meeting")}</h3>
-      ${lines.length ? `<ul>${lines.map(([id, d]) => { const it = byId(id), u = safeUrl(d.image); return `<li><span class="cv-pic">${u ? `<img src="${esc(u)}" alt="">` : `<span class="mono" aria-hidden="true">${esc(cvMono(d.ChoiceTitle))}</span>`}</span><div><div class="k">${esc(d.Location || (it && it.Location) || "")}, ${esc(String((it ? cvItem(it) : d.Title) || "").toLowerCase())}</div>${esc(d.ChoiceTitle || "")}</div><div class="v">${num(d.PriceCents) != null ? money(d.PriceCents) : ""}</div></li>`; }).join("")}</ul>` : `<p class="conf">No decisions were recorded in this meeting.</p>`}
+      ${lines.length ? `<ul>${lines.map(([id, d]) => { const it = byId(id), u = safeUrl(d.image) || (it ? picUrl(it, (it.Choices || []).find(o => o.id === d.optionId)) : ""); return `<li><span class="cv-pic">${u ? `<img src="${esc(u)}" alt="">` : `<span class="mono" aria-hidden="true">${esc(cvMono(d.ChoiceTitle))}</span>`}</span><div><div class="k">${esc(d.Location || (it && it.Location) || "")}, ${esc(String((it ? cvItem(it) : d.Title) || "").toLowerCase())}</div>${esc(d.ChoiceTitle || "")}</div><div class="v">${num(d.PriceCents) != null ? money(d.PriceCents) : ""}</div></li>`; }).join("")}</ul>` : `<p class="conf">No decisions were recorded in this meeting.</p>`}
       ${cons.length ? `<p class="conf">Still considering: ${cons.map(i => esc(cvItem(i))).join(", ")}.</p>` : ""}
       <p class="conf">Confirmed with your initials, ${esc(m.confirmed.initials || "")}${m.confirmed.at ? `, on ${esc(fmtDate(String(m.confirmed.at).slice(0, 10)))}` : ""}.</p></div></article>`; }).join("");
   return h + `</div></section>`;
@@ -3492,12 +3603,12 @@ function cvDetailHtml(it) {
   if (!c) return head + `<h2>${esc(cvItem(it))}</h2><p class="maker">Not decided yet.${td ? ` Needed by ${esc(fmtDate(td))}.` : ""} Your designer will bring options for it.</p><button type="button" class="cv-btn" data-act="cv-contact">Ask about this selection</button></div></div>`;
   const imgs = optImgs(c).map(x => safeUrl(x.url)).filter(Boolean), rows = (CV.rows[it.id] || []).filter(f => f.choiceId === c.id || !f.choiceId);
   const gal = imgs.length + rows.length > 1 ? `<div class="cv-gal">${imgs.map(u => `<button type="button" data-act="cv-gal" data-url="${esc(u)}" aria-label="Show this picture"><img src="${esc(u)}" alt=""></button>`).join("")}${rows.map(r => `<button type="button" data-act="cv-gal" data-row="${esc(r.id)}" aria-label="Show this picture"><span data-cvth="${esc(r.id)}"></span></button>`).join("")}</div>` : "";
-  const pr = num(c.PriceCents), vs = cvVs(it, c), sp = cvSpec(c);
+  const pr = c === chosen(it) ? chosenCents(it) : num(c.PriceCents), vs = cvVs(it, c), sp = cvSpec(c);
   const spec = [["Room", esc(it.Location || "")], ["Manufacturer", esc(sp.maker)], ["Model", esc(sp.model)], ["Finish", esc(sp.finish)], ["Size", esc(sp.size)], ["Quantity", it.qty ? esc(it.qty) : ""],
     ["Allowance", isDollar(it) ? money(it.AllowanceCents || 0) : esc(allowText(it))], ["Your selection", pr != null ? money(pr) + (vs ? `<br><span style="font-size:14.5px">${vs}</span>` : "") : ""], ["Lead time", esc(c.LeadTime || "")]].filter(r => r[1]);
   const spu = sp.spec, lnk = sp.link;
   return head + `<div class="cv-pic" id="cvMain">${cvPic(it, c)}</div>${gal}
-    <h2>${esc(c.Title)}</h2>${sp.maker ? `<p class="maker">${esc(sp.maker)}</p>` : ""}${c.why ? `<p class="why">${esc(c.why)}</p>` : ""}
+    <h2>${esc(c === chosen(it) ? chosenTitle(it) : c.Title)}</h2>${sp.maker ? `<p class="maker">${esc(sp.maker)}</p>` : ""}${c.why ? `<p class="why">${esc(c.why)}</p>` : ""}
     <dl class="cv-spec">${spec.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
     ${lnk || spu ? `<p class="links">${lnk ? `<a href="${esc(lnk)}" target="_blank" rel="noopener">Product page</a>` : ""}${spu ? `<a href="${esc(spu)}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</p>` : ""}
     <p class="dec">${(it.approval || {}).at ? `Decided ${esc(fmtDate(String(it.approval.at).slice(0, 10)))}.` : "Decided."}</p>
@@ -3573,9 +3684,9 @@ document.addEventListener("change", async e => {
   if (t.id === "f-ckind") { const k = t.value; $("#calcBox").hidden = k === "none"; $("#calcUnit").hidden = k !== "unit"; $("#calcSf").hidden = k !== "sf"; updateCalcOut(); return; }
   if (t.name === "f-atype") { const a = $("#f-allow"); if (a) { const d = t.value === "amount"; a.disabled = !d || isLocked(); if (!d) a.value = ""; else if (!a.value) { const it = byId(S.drawerId); a.value = String((it && isDollar(it) ? dollars(it.AllowanceCents) : 0) ?? 0); } } return; }
   if (t.matches("[data-upload-logo]")) {
-    const f = t.files && t.files[0]; if (!f || !S.assets) return; t.disabled = true;
-    try { const r = await S.assets.upload(f); await setDoc("portal/settings", Object.assign({}, S.settings, { logo: { url: r.url, id: r.id } })); const p = $("#s-logoprev"); if (p) p.innerHTML = `<img src="${esc(r.url)}" alt="">`; toast("Logo saved."); }
-    catch (err) { toast(err && err.code === "unsupported_type" ? "That file type isn’t supported here. Try a PNG or SVG." : "The logo didn’t upload. Try again."); }
+    const f = t.files && t.files[0]; if (!f) return; t.disabled = true;
+    try { const u = await logoData(f); await setDoc("portal/settings", Object.assign({}, S.settings, { logo: { url: u } })); const p = $("#s-logoprev"); if (p) p.innerHTML = `<img src="${esc(u)}" alt="">`; toast("Logo saved."); }
+    catch (err) { toast(err && err.code === "unsupported_type" ? "That file type isn\u2019t supported here. Try a PNG or SVG." : err && err.code === "too_large" ? "That logo is too detailed to store. Try a simpler PNG or SVG." : "The logo didn\u2019t save. Try again."); }
     finally { t.disabled = false; }
     return;
   }
@@ -3750,6 +3861,7 @@ async function init() {
   const [db, user, assets] = await Promise.all([window.claude.use("db"), window.claude.use("user"), window.claude.use("assets")]);
   S.db = db; S.user = user; S.assets = assets;
   try { S.files = await window.claude.use("files"); } catch (_) { S.files = null; }
+  if (S.files && S.files.add) { const add0 = S.files.add.bind(S.files); S.files.add = async (id, ...a) => { const r = await add0(id, ...a); delete PIC.rows[id]; picSoon(); return r; }; }   // a new picture shows everywhere
   if (!db) { fatal("Sign in with your Bellweather account to open a job."); return; }
   if (user) {
     try { S.myId = await user.id(); } catch (_) {}
