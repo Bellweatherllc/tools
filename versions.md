@@ -26,14 +26,14 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v34 |
+| Selections · Design | `selections/design.html` | v35 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v21 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
 | Selections (home) | `selections/index.html` | v7 |
-| Selections · Sales | `selections/sales.html` | v8 |
+| Selections · Sales | `selections/sales.html` | v9 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — Selections (Byron): **Design v34 → v35:** no *Projects* button in the top bar (the project name is the switcher). **Sales v8 → v9:** no light / dark switch; Sales is always light. **Shared project picker** (`lib/selections-projects.js`, Sales, Design and LC): everyone active in `CORE_TeamMembers` whose Department is Sales or Design is listed under People (Salespeople / Designers) even with no signed project yet; before, a salesperson whose projects were all Leads was missing.
 - **2026-11-30** — **Design v33 → v34: Project settings (Byron).** No logo (the Bellweather wordmark always; a logo saved earlier no longer shows). **Address from Projects Manager** (`CORE_Projects.Address`, read on every load, not saved with the settings; a box only when Projects Manager has none). **No target material budget** in the dialog (it stays on the Budget tracker, where it is typed). **Tier dates from the Pipeline**, read only, read on every load; dates typed in earlier are no longer used. **No Pipeline link field:** a fixed *Open the Pipeline* link (`project-pipeline.html?focus=design`), also on the selection sheet's no-tier-dates banner. **Standard tiers by category:** every category starts on Bellweather's standard (T1 01–06, T2 07–09, T3 10–15, none for 16), a project changes a category, a line can still be changed; only changes from the standard are saved (`tierByCategory`). Function `clientView`: sends the Projects Manager address with the project.
 - **2026-11-30** — Levels of Development v82 → v83: per Byron, Ryan Stiffney now sorts before Ryan Eubanks in Requested Assessors' pinned-first ordering (both previously tied under the generic "Ryan" pin and fell back to alphabetical, which put Eubanks first). `LOD_ASSESSOR_PRIORITY` now lists both full names explicitly ahead of the bare `ryan` fallback, which still catches any future third Ryan. Manual updated.
 - **2026-11-30** — **Design v32 → v33:** the project picker opens as the Design screen itself (Byron): under the navy top bar, on the page background, headed **Pick a project** in the project-name style, projects in columns. Opened from **Projects** while a project is open it reads **Switch project**, with Close. The top bar shows SharePoint (connected) while you pick instead of "Connecting…".
