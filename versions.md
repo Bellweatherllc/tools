@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v32 |
+| Selections · Design | `selections/design.html` | v33 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v20 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — **Design v32 → v33:** the project picker opens as the Design screen itself (Byron): under the navy top bar, on the page background, headed **Pick a project** in the project-name style, projects in columns. Opened from **Projects** while a project is open it reads **Switch project**, with Close. The top bar shows SharePoint (connected) while you pick instead of "Connecting…".
 - **2026-11-30** — **Design v31 → v32 (client view):** the decided counts are back on the room-group buttons (Byron). To fit them, the room bar (groups, room row, search row) spans the window instead of the page column; it fits at 1300 px wide, and when it still has more to scroll its right edge fades.
 - **2026-11-30** — Selections manuals, per Byron: **short.** Field, LC, Sales, Warehouse, Device Viewer and Trades manuals are now one line on what the screen is, then a few points that aren't obvious from using it (no sign-in, top bar or step-by-step). The manual pages drop the contents column when a manual has one section. Design manual unchanged for now (another chat is working on Design).
 - **2026-11-30** — **Design v30 → v31 (client view):** the open room group **points down into its rooms**: groups with more than one room carry a down chevron, the open one has a notch in the room row's colour, and the room row has its own light background (`--sub-tint` `#ECE7E0`). Group buttons no longer carry counts (the tooltip, the group heading and the room row still do), to make room. **Search**: a magnifier at the end of the room bar opens a search row; every word must match an item, its room or group, the chosen option, its maker, model, finish, size or description; results (cards naming their room, and open items) replace the rooms until the search is closed (Close or Escape). Only what the client can see; nothing is saved.

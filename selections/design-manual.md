@@ -23,7 +23,7 @@ The client never sees this screen. They see a simpler client view of the same pr
 
 ### Signing in and choosing a project
 
-Sign in with your Bellweather Microsoft account. The project list opens (on **My projects** the first time). Click a project to open it. To come back to the list later, click **Projects** in the dark bar at the top of the page.
+Sign in with your Bellweather Microsoft account. The screen opens on **Pick a project**, with your projects listed (on **My projects** the first time). Click a project to open it. To come back to the list later, click **Projects** in the dark bar at the top of the page.
 
 The dark bar also shows your name, and a dot that turns green with the word "SharePoint" once the page is connected. The red number on the right is the screen's version.
 
