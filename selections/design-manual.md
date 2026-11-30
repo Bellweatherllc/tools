@@ -330,6 +330,8 @@ The client view has:
 
 The client never sees team notes, internal notes, builder costs or markups, quote files, or anything on the other tabs.
 
+While the client screen is being developed, its version number (for example *v29*) shows in red at the top right of the client's page, so you can tell which version you and the client are looking at.
+
 ### Edit client view
 
 In Preview client view, click **Edit client view** in the bar. The page stays as the client sees it, with small blue controls added. Click **Done editing** to see the result.
