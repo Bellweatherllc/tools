@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v26 |
+| Selections · Design | `selections/design.html` | v27 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v19 |
 | Selections · Field Mechanic | `selections/field-view.html` | v22 |
@@ -50,7 +50,7 @@ Last updated: 2026-11-30
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v29 |
+| BW Tool Index | `bw-tool-index.html` | v30 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — **Design v26 → v27:** **See on devices** in the Preview client view bar (the Device Viewer's Client screen on this project's live link; before a link exists it says to make one) and in the Client link dialog beside Copy link. **BW Tool Index v29 → v30:** the *Selections · Client View* tile opened the Design screen (a project list, not what clients see); it now opens the Device Viewer's Client screen (`selections/device-viewer.html?tool=client`).
 - **2026-11-30** — Selections: **"View" names** and **a Back that stays**. Top bars read *Selections Design View*, *LC View*, *Sales View*, *Warehouse View*, *Field Mechanic View*, *Trades View*. The view menu (`lib/selections-projects.js`) shows "LC View" and its rows "Sales View", "Design View"… in the top bar's lettering (Swear Text italic). Warehouse and Field Mechanic: the back button ("← LC View", a pill in the top bar) is remembered for the browser tab (sessionStorage `sel-from`), so a reload or a sign-in redirect, which drops `?from=`, no longer strands an office user there. Versions: Design v26, LC v19, Sales v6, Warehouse v12, Field Mechanic v22, Trades v3. Manuals updated.
 - **2026-11-30** — Selections: **one project picker on Sales, Design and LC** (`lib/selections-projects.js`, new shared file, like `lib/sherpa-auth.js`).
   - **My projects** = every project whose team in Projects Manager names you (`CORE_Projects` SalesPerson, DesignerName, SecondaryDesigner, PMName, LogisticsCoordinator1/2), found by sign-in email in `CORE_TeamMembers`. No one on a team opens on All projects.

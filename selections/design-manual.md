@@ -350,7 +350,7 @@ Only designers make, send, replace and turn off the link. The Sales screen shows
 
 That's it: about ten seconds, once per project. The link keeps working and always shows the latest selections, so you never need to send a new one after making changes.
 
-> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. **See on devices** opens the link itself in the Device Viewer, inside an iPhone, iPad or laptop. Most clients open links on an iPhone, in Safari or in their email app's browser, so check the iPhone before you send it.
+> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. **See on devices** (on the link line, in the Client link dialog, and in the bar at the top of Preview client view) opens the link itself in the Device Viewer, inside an iPhone, iPad or laptop. Most clients open links on an iPhone, in Safari or in their email app's browser, so check the iPhone before you send it.
 
 #### Turning a link off, or replacing it
 
