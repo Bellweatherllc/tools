@@ -34,7 +34,7 @@ Down the left side (or along the bottom, on a tablet held upright or a phone) ar
 - **Returns & flags**: anything with a problem. A red number means something needs looking at.
 - **Tools & supplies**: shop tools and supplies kept in the bays. A red number means supplies are running low.
 
-**Opened from an office screen:** when someone on Sales, Design or LC opens a project here from their screen menu, the screen starts on that job and the top bar has a **← Back** button to their screen. Opened directly, there is no Back button.
+**Opened from an office screen:** when someone on Sales, Design or LC opens a project here from their view menu, the screen starts on that job and the top bar has a button back to their view (for example **← LC View**). It stays for that browser tab, even after a reload. Opened directly, there is no Back button.
 
 Along the top are the **job buttons**. Tap a job to see only that job, or **All jobs** to see everything. Jobs show by project name, each with its own colour dot; the same colour marks that job's items everywhere on the screen.
 

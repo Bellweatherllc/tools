@@ -26,15 +26,15 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v25 |
+| Selections · Design | `selections/design.html` | v26 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v18 |
-| Selections · Field Mechanic | `selections/field-view.html` | v21 |
-| Selections · Warehouse | `selections/warehouse.html` | v11 |
+| Selections · LC | `selections/lc-portal.html` | v19 |
+| Selections · Field Mechanic | `selections/field-view.html` | v22 |
+| Selections · Warehouse | `selections/warehouse.html` | v12 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v3 |
 | Selections (home) | `selections/index.html` | v7 |
-| Selections · Sales | `selections/sales.html` | v5 |
-| Selections · Trades | `selections/trades.html` | v2 |
+| Selections · Sales | `selections/sales.html` | v6 |
+| Selections · Trades | `selections/trades.html` | v3 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
 | **Analyzers** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — Selections: **"View" names** and **a Back that stays**. Top bars read *Selections Design View*, *LC View*, *Sales View*, *Warehouse View*, *Field Mechanic View*, *Trades View*. The view menu (`lib/selections-projects.js`) shows "LC View" and its rows "Sales View", "Design View"… in the top bar's lettering (Swear Text italic). Warehouse and Field Mechanic: the back button ("← LC View", a pill in the top bar) is remembered for the browser tab (sessionStorage `sel-from`), so a reload or a sign-in redirect, which drops `?from=`, no longer strands an office user there. Versions: Design v26, LC v19, Sales v6, Warehouse v12, Field Mechanic v22, Trades v3. Manuals updated.
 - **2026-11-30** — Selections: **one project picker on Sales, Design and LC** (`lib/selections-projects.js`, new shared file, like `lib/sherpa-auth.js`).
   - **My projects** = every project whose team in Projects Manager names you (`CORE_Projects` SalesPerson, DesignerName, SecondaryDesigner, PMName, LogisticsCoordinator1/2), found by sign-in email in `CORE_TeamMembers`. No one on a team opens on All projects.
   - The title is the list menu: **All projects** (active on the Pipeline plus every job with selections), **My projects**, your lists, **People** (each person's projects; this screen's role first, other roles folded), **Everyone's lists**. Lists live in `CORE_ProjectViews`, shared by all three screens; anyone makes one, only the owner changes it, anyone copies it. **M** / **A** keys.
