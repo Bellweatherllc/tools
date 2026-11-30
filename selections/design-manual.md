@@ -323,11 +323,27 @@ Give a category a default tier and every line in it takes that tier automaticall
 
 The client view has:
 
-- **Selections**: progress ("Decisions made"), the total of the allowances, what's been selected so far and whether that is over or under the allowances; a **Still to choose** list with the date each is needed by, and the next meeting if one is planned; then a section for each room with its mood board, decided items as cards with prices, and what's still to choose. Clicking a decided item shows its details.
+- **Selections**: progress ("Decisions made"), the total of the allowances, what's been selected so far and whether that is over or under the allowances; your welcome note and the cover photo if you've added them; a **Still to choose** list with the date each is needed by, and the next meeting if one is planned; then a section for each room with its note, its pictures (renderings, room photos), its mood board, decided items as cards with prices, and what's still to choose. Clicking a decided item shows its details.
+- **Rooms grouped by type**: a project with more than 8 rooms groups them (Whole house, Kitchen & dining, Living spaces, Bathrooms, Bedrooms & closets, Utility, Other rooms). The bar under the cover lists the groups; a second row lists the rooms in the group you're looking at. The bar follows the page as you scroll.
 - **Meeting recaps**: every confirmed meeting and what was decided.
 - **Contact**: the project's designer and project manager, from the Pipeline.
 
 The client never sees team notes, internal notes, builder costs or markups, quote files, or anything on the other tabs.
+
+### Edit client view
+
+In Preview client view, click **Edit client view** in the bar. The page stays as the client sees it, with small blue controls added. Click **Done editing** to see the result.
+
+- **Hide** on a card (or on a "Still to choose" item) hides that selection from the client. It stays on your screen, faded, with **Hidden · Show** to bring it back. Hidden selections don't count in the client's progress or totals.
+- **Hide room** beside a room's name hides the whole room: its cards, pictures, mood board and note. **Show room to client** brings it back.
+- **Welcome note** (under the title) and **Note for this room** (under each room's name): type, then click **Save**. Leave the box empty and save to remove a note.
+- **Cover photo**: **Add cover photo** or **Replace cover photo** in the band under the cover; **Remove** (two clicks) takes it off. A wide photo works best; the band is short.
+- **Room pictures**: drag renderings or room photos onto the dashed box in a room, or click **choose pictures**. They show at the top of the room, the first one large. **Remove** (two clicks) takes one off.
+- **Picture** on a card: choose a picture, or drag one onto the card. It becomes that item's picture for the client, and is attached to the selection and its chosen option, so the LC and Field screens have it too.
+- **Group** beside a room's name (projects with more than 8 rooms): move the room to another group.
+- **Description your client reads**: open a decided card; the box under its name is the option's description (the same field as *Description (the client sees this)* in the details panel). Click **Save**.
+
+Hide and Show, Group and pictures save at once; notes save when you click **Save**. Removing a cover or room picture never deletes the file: it stays in the project's folder in the files library. Prices, allowances and which option was chosen are changed on the selection sheet and in meetings, not here.
 
 ### Sending the client their link
 
@@ -379,7 +395,9 @@ The Design screen and the client's browser never share a Microsoft sign-in. Inst
 
 1. **Make a link** stores a long random code for that project in SharePoint (`CORE_SelectionDesignDocs`, Job `_links`).
 2. The client's link carries that code and the address of a small server program, the **clientView function**, which runs in the company's Azure Function App (`bellweather-core-proxy`).
-3. When the client opens the link, the function checks the code, reads that one project from SharePoint with its own read-only permission, removes everything the client shouldn't see, and sends back the rest.
+3. When the client opens the link, the function checks the code, reads that one project from SharePoint with its own read-only permission, removes everything the client shouldn't see, and sends back the rest. Selections and rooms a designer hid in Edit client view are removed here, on the server, so they never reach the client's browser.
+
+Cover photos and room pictures are ordinary pictures in `CORE_SelectionFiles` (the project's folder, Kind *Image*, Selection left empty); the project's settings (`CORE_SelectionDesignDocs`, Collection `portal`, DocId `settings`) list which file is the cover and which belong to each room. Nothing needs adding to the library for them.
 
 Turning a link off deletes its code, so the function refuses it from then on.
 

@@ -14,6 +14,10 @@ const { app } = require('@azure/functions');
 //   schedules, other jobs, or anything on the shared library. Contacts: Designer 1 and PM names from the Pipeline, emails from Team Members.
 //   Upcoming meetings: date and title only (never the agenda or notes).
 // - Graph thumbnail links expire (about an hour); they are fetched fresh on every request and never stored.
+// - Edit client view (Design v28): a selection a designer hid (DesignData.clientHidden) or one in a hidden room (portal settings
+//   hiddenRooms, room keys) is dropped HERE, with its choices, allowance and pictures, so it never reaches the client.
+//   The cover photo (portal settings cover.fileId) and room pictures (roomPics {roomKey: [ids]}, renderings and room photos) are sent
+//   only if each is a picture in this job's files, and never for a hidden room.
 //
 // App settings (Function App > Configuration), never in code:
 //   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
@@ -29,7 +33,9 @@ const SEL = {
 const CODE = /^[A-Za-z0-9_-]{32,64}$/;
 const CLIENT_DOCS = new Set(['portal', 'boards', 'meetings']);
 const TEAM_ONLY_ITEM = ['followUp', 'basis', 'calc'];          // never shown to clients (team notes, follow-ups, quantity calculators)
-const TEAM_ONLY_SETTINGS = ['pipelineUrl', 'targetBudgetCents'];
+const TEAM_ONLY_SETTINGS = ['pipelineUrl', 'targetBudgetCents', 'hiddenRooms', 'cover'];
+// the same room key as design.html roomKey(): mood boards, room notes and hidden rooms are keyed by it
+const roomKey = r => 'r-' + (String(r || 'room').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'room');
 
 let _tok = null;
 async function appToken() {
@@ -88,10 +94,20 @@ app.http('clientView', {
         gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
       ]);
-      const sels = S.filter(s => s.fields.DesignStatus !== 'removed').map(s => ({ id: s.id, fields: { ...s.fields, DesignData: strip(s.fields.DesignData, TEAM_ONLY_ITEM) } }));
+      const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
+      const settings = parseJ(setRow && setRow.fields.Data);
+      const hiddenRooms = new Set((Array.isArray(settings.hiddenRooms) ? settings.hiddenRooms : []).map(String));
+      const shown = s => !parseJ(s.fields.DesignData).clientHidden && !hiddenRooms.has(roomKey(s.fields.Location || 'Unassigned'));
+      const sels = S.filter(s => s.fields.DesignStatus !== 'removed' && shown(s)).map(s => ({ id: s.id, fields: { ...s.fields, DesignData: strip(s.fields.DesignData, TEAM_ONLY_ITEM) } }));
+      const selIds = new Set(sels.map(s => String(s.id)));
+      const allowIds = new Set(sels.map(s => s.fields.AllowanceLookupId).filter(v => v != null).map(String));
+      const coverId = settings.cover && settings.cover.fileId != null ? String(settings.cover.fileId) : '';
       const today = new Date().toISOString().slice(0, 10);
       const docs = D.filter(d => CLIENT_DOCS.has(d.fields.Collection)).map(d => {
-        if (d.fields.Collection === 'portal') return { id: d.id, fields: { ...d.fields, Data: strip(d.fields.Data, TEAM_ONLY_SETTINGS) } };
+        if (d.fields.Collection === 'portal') { const o = parseJ(d.fields.Data); for (const k of TEAM_ONLY_SETTINGS) delete o[k];
+          for (const m of ['roomNotes', 'roomPics']) if (o[m] && typeof o[m] === 'object') for (const k of Object.keys(o[m])) if (hiddenRooms.has(k)) delete o[m][k];
+          return { id: d.id, fields: { ...d.fields, Data: JSON.stringify(o) } }; }
+        if (d.fields.Collection === 'boards' && hiddenRooms.has(String(d.fields.DocId))) return null;   // a hidden room's mood board
         if (d.fields.Collection !== 'meetings') return { id: d.id, fields: d.fields };
         const m = parseJ(d.fields.Data);
         if (m.confirmed) return { id: d.id, fields: d.fields };                                   // a confirmed recap, as the client initialled it
@@ -107,14 +123,24 @@ app.http('clientView', {
         const mail = n => { const t = team.find(f => nz(f.EmployeeName || f.Title) === nz(n)); return t ? String(t.email || '').split(/[;,]/)[0].trim() : ''; };
         contacts = [['Your designer', pr.fields.DesignerName], ['Your project manager', pr.fields.PMName]].map(([role, n]) => ({ role, name: String(n || '').trim(), email: mail(n) })).filter(c => c.name);
       }
-      const pics = F.filter(x => x.fields && (x.fields.Kind === 'Image' || (!x.fields.Kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(x.fields.FileLeafRef || '')))).slice(0, 300);
+      const isPic = x => x.fields && (x.fields.Kind === 'Image' || (!x.fields.Kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(x.fields.FileLeafRef || '')));
+      const pics = F.filter(x => isPic(x) && selIds.has(String(x.fields.SelectionLookupId || ''))).slice(0, 300);
+      // wide pictures: the cover and each shown room's pictures, at most 60
+      const rp = settings.roomPics && typeof settings.roomPics === 'object' ? settings.roomPics : {};
+      const wideIds = [...new Set([coverId, ...Object.entries(rp).filter(([k]) => !hiddenRooms.has(k)).flatMap(([, v]) => Array.isArray(v) ? v.map(String) : [])].filter(Boolean))]
+        .filter(id => F.some(x => String(x.id) === id && isPic(x))).slice(0, 60);
+      const wideThumb = async id => { for (const sz of ['c1800x1800', 'large']) { try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${id}/driveItem/thumbnails?$select=${sz}`); const u = t.value && t.value[0] && t.value[0][sz] && t.value[0][sz].url; if (u) return u; } catch (e) {} } return ''; };
+      const wide = {};
+      (await pool(wideIds, 6, async id => [id, await wideThumb(id)])).forEach(([id, u]) => { if (u) wide[id] = u; });
+      const cover = coverId && wide[coverId] ? { id: coverId, thumb: wide[coverId] } : null;
       const files = (await pool(pics, 8, async x => {
         try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${x.id}/driveItem/thumbnails?$select=medium,large`); const s = t.value && t.value[0];
           return { id: x.id, sel: String(x.fields.SelectionLookupId || ''), choice: x.fields.ChoiceLookupId != null ? String(x.fields.ChoiceLookupId) : '', kind: 'Image', name: (x.driveItem && x.driveItem.name) || x.fields.FileLeafRef || '', thumb: (s && ((s.large && s.large.url) || (s.medium && s.medium.url))) || '' };
         } catch (e) { return null; } })).filter(Boolean);
       context.log(`clientView: ${job} opened`);
-      const choices = C.map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description) } }));
-      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A, D: docs, project, contacts, files } };
+      const choices = C.filter(c => selIds.has(String(c.fields.SelectionLookupId))).map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description) } }));
+      const allows = A.filter(a => allowIds.has(String(a.id)));
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide } };
     } catch (e) {
       context.error('clientView failed:', e.message);
       return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
