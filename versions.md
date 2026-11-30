@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v21 |
 | Selections · Warehouse | `selections/warehouse.html` | v11 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v3 |
-| Selections (home) | `selections/index.html` | v6 |
+| Selections (home) | `selections/index.html` | v7 |
 | Selections · Sales | `selections/sales.html` | v5 |
 | Selections · Trades | `selections/trades.html` | v2 |
 | **Operations** | | |
@@ -94,6 +94,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
   - **Warehouse v10 → v11, Field Mechanic v20 → v21:** `?job=` opens that job; `&from=sales|design|lc` adds a **← Back** button in the top bar. No list or screen menu (one way, Byron). Field opened this way is live, not practice.
   - **Selections Setup v13 → v14:** CORE_ProjectViews description only.
   - Manuals: LC, Design, Sales (Choosing a project), Warehouse and Field (Back button).
+  - **Selections (home) v6 → v7:** **Open my screen** button: signs in (only when clicked; the page itself still opens without sign-in), finds the signed-in email in `CORE_TeamMembers` and opens the screen for its `Department` (Sales → Sales, Design → Design, Production → LC, Operations → Sales); otherwise says why and links the three screens. Needs the home page address as an SPA redirect URI on the Azure app registration: both `https://bellweatherllc.github.io/tools/selections/index.html` and `https://bellweatherllc.github.io/tools/selections/`.
 - **2026-11-30** — BW Tool Index v27 → v28: Sales and Device Viewer descriptions mention the client link.
 - **2026-11-30** — Selections: **the client link on Design and Sales, a client Device Viewer, and a Home card for it** (Byron's agreed list, 2026-11-29).
   - **Design v23 → v24:** once a project has a client link, a slim line under the project name shows it with **Copy**, **Open**, **See on devices** and **Turn off** (two clicks). Team only: hidden in Preview client view and for clients. Re-read after Make / Make a new link / Turn off / Save address.
