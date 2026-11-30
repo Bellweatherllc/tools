@@ -393,7 +393,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
-  const CORE_VERSION = 'v27';
+  const CORE_VERSION = 'v28';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -442,6 +442,7 @@
       'selections-field':         { id:'selections-field',         sec:'s-selections', label:'Selections · Field Mechanic', url:'selections/field-view.html', desc:'Phone view for field mechanics: My projects, by room, ready to install, where it is' },
       'selections-lc':            { id:'selections-lc',            sec:'s-selections', label:'Selections · LC',          url:'selections/lc-portal.html',    desc:'Logistics Coordinator view: My projects and saved views, receive, pull for site, costs' },
       'selections-viewer':        { id:'selections-viewer',        sec:'s-selections', label:'Selections · Device Viewer', url:'selections/device-viewer.html', desc:'The live LC, Warehouse and Field Mechanic screens inside true-size tablet, laptop and phone frames' },
+      'selections-client':        { id:'selections-client',        sec:'s-selections', label:'Selections · Client View', url:'selections/design.html',       desc:'What clients see. Open a project in Design and choose Preview client view; clients get it read-only through a Client link the designer sends' },
       'selections-sales':         { id:'selections-sales',         sec:'s-selections', label:'Selections · Sales',       url:'selections/sales.html',        desc:'Allowance Over/Under per project and tier, tier rings, client-told tracking' },
       'selections-trades':        { id:'selections-trades',        sec:'s-selections', label:'Selections · Trades',      url:'selections/trades.html',       desc:'Phone, tablet and laptop view for trades (placeholder: layout only, content not defined yet)' },
       'selections-setup':         { id:'selections-setup',         sec:'s-selections', label:'Selections List Setup',    url:'selections/selections-setup.html', desc:'Creates and checks the selections lists on BWCore' },
@@ -466,7 +467,7 @@
       's-pm':         ['pm-workbook','pm-budget-planner','change-order-estimator'],
       's-finance':    ['revenue-tracker','wip-tracker'],
       's-permits':    ['permit-zoning-tracker'],
-      's-selections': ['selections-home','selections-design','selections-warehouse','selections-field','selections-lc','selections-sales','selections-trades','selections-viewer','selections-setup'],
+      's-selections': ['selections-home','selections-design','selections-client','selections-warehouse','selections-field','selections-lc','selections-sales','selections-trades','selections-viewer','selections-setup'],
       's-ops':        ['fleet-tracker'],
       's-analyzers':  ['project-hours-analyzer','people-analyzer'],
       's-process':    ['cp-process-scoring','fba-matrix'],
@@ -486,11 +487,78 @@
   // ════════════════════════════════════════════════════════════════
 
   function loadState() {
+    let s = null;
     try {
-      const s = localStorage.getItem(SK);
-      if (s) return JSON.parse(s);
+      const raw = localStorage.getItem(SK);
+      if (raw) s = JSON.parse(raw);
     } catch(e) {}
-    return deepClone(DEFAULTS);
+    if (!s || !s.tiles || !s.order || !s.sections) s = deepClone(DEFAULTS);
+    return mergeDefaults(s);
+  }
+
+  // A saved layout is a snapshot, so tiles added to DEFAULTS later would never
+  // reach a browser that already has one. Merge on every load instead:
+  //  · default tiles/sections this browser hasn't seen yet are added, in their
+  //    default position (seenDefaults records which ones it has seen, so a tile
+  //    someone removed in admin mode stays removed);
+  //  · default tiles/sections no longer in DEFAULTS (retired) are dropped;
+  //    custom ones (ids 'tile-…' / 'sec-…', made in admin mode) are never touched;
+  //  · label, URL and description follow DEFAULTS unless the tile was edited here.
+  function mergeDefaults(s) {
+    const isCustom = id => /^(tile|sec)-\d+$/.test(id);
+    const seen = new Set(s.seenDefaults || Object.keys(s.tiles).concat(s.sections.map(x => x.id)));
+
+    // Retired defaults
+    Object.keys(s.tiles).forEach(id => {
+      if (isCustom(id) || DEFAULTS.tiles[id]) return;
+      const sec = s.tiles[id].sec;
+      if (s.order[sec]) s.order[sec] = s.order[sec].filter(x => x !== id);
+      delete s.tiles[id];
+    });
+    s.sections = s.sections.filter(sec => {
+      if (isCustom(sec.id) || DEFAULTS.sections.some(d => d.id === sec.id) || (s.order[sec.id] || []).length) return true;
+      delete s.order[sec.id];
+      return false;
+    });
+
+    // New default sections
+    DEFAULTS.sections.forEach((sec, i) => {
+      if (seen.has(sec.id) || s.sections.some(x => x.id === sec.id)) return;
+      let at = s.sections.length;
+      for (let j = i - 1; j >= 0; j--) {
+        const k = s.sections.findIndex(x => x.id === DEFAULTS.sections[j].id);
+        if (k > -1) { at = k + 1; break; }
+      }
+      s.sections.splice(at, 0, { id: sec.id, title: sec.title });
+      if (!s.order[sec.id]) s.order[sec.id] = [];
+    });
+
+    // New default tiles
+    Object.values(DEFAULTS.tiles).forEach(t => {
+      if (seen.has(t.id) || s.tiles[t.id]) return;
+      if (!s.sections.some(x => x.id === t.sec)) {
+        const d = DEFAULTS.sections.find(x => x.id === t.sec);
+        s.sections.push({ id: t.sec, title: d ? d.title : t.sec });
+      }
+      const ord = s.order[t.sec] || (s.order[t.sec] = []);
+      const dOrd = DEFAULTS.order[t.sec] || [];
+      let at = ord.length;
+      for (let j = dOrd.indexOf(t.id) - 1; j >= 0; j--) {
+        const k = ord.indexOf(dOrd[j]);
+        if (k > -1) { at = k + 1; break; }
+      }
+      ord.splice(at, 0, t.id);
+      s.tiles[t.id] = deepClone(t);
+    });
+
+    // Default wording follows DEFAULTS unless edited here
+    Object.values(DEFAULTS.tiles).forEach(t => {
+      const st = s.tiles[t.id];
+      if (st && !st.edited) { st.label = t.label; st.url = t.url; st.desc = t.desc; }
+    });
+
+    s.seenDefaults = Object.keys(DEFAULTS.tiles).concat(DEFAULTS.sections.map(x => x.id));
+    return s;
   }
 
   function save() {
@@ -503,7 +571,7 @@
 
   async function resetToDefaults() {
     if (!await askConfirm('Reset to defaults?', 'All edits, custom tiles, and section changes in this browser will be lost.', 'Reset')) return;
-    state = deepClone(DEFAULTS);
+    state = mergeDefaults(deepClone(DEFAULTS));
     save();
     render();
   }
@@ -802,6 +870,7 @@
       t.label = label;
       t.url   = url;
       t.desc  = desc;
+      t.edited = true;
       if (oldSec !== secId) {
         // Move section
         const src = state.order[oldSec] || [];

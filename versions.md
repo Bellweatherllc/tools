@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-11-28
+Last updated: 2026-11-30
 
 ## Live tools
 
@@ -50,7 +50,7 @@ Last updated: 2026-11-28
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v27 |
+| BW Tool Index | `bw-tool-index.html` | v28 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -151,6 +151,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-11-30** — BW Tool Index v28: saved layouts now merge with the defaults on every load, so new tiles (Selections · Sales, Device Viewer) reach browsers that already had a saved layout, retired tiles drop out, and admin-removed or admin-edited tiles stay as the user left them. New tile Selections · Client View (opens Design; Preview client view shows what clients see).
 - **2026-11-25** — Permit & Zoning Tracker v189 → v190: **AMENDMENTS** — per Byron: "I've added another list called AMENDMENTS. If it gets used, it would be after a permit is approved... If a card lands in it the permit is still approved, but there will be a number of things that a designer will need to do to resolve them... I'd like the permit number to be present, and the zoning and permit timing boxes should be present, but I'd also like there to be a solid color band above the permit number that indicates 'AMENDMENTS' and that carries a direct link to the trello card to dig in for more details. It should probably also say 'link for details'." Prototyped first (static mockup, no code) before building it. The Amendments list carries no zoning/permit prefix — unlike every other tracked list, it's one shared list, not four — so a card sitting there gets its category inferred from its own move history (the last list it resolved through normally) and its rank forced to `approved`, confirmed by Byron: "landing there is 'wholly approved,' it just means there are loose ends to resolve." The approved record view is otherwise unchanged (Zoning/Permitting boxes, Permit #, stat-band still read APPROVED) — a new solid-orange `.amendments-band` (reusing `var(--grad-orange)`, the same color this file already uses for the At Risk tier) sits directly above the Permit # box, reading "AMENDMENTS" / "Link for details", linking straight to the card (`https://trello.com/c/{shortLink}`) via the card's own synced shortLink.
 
 - **2026-11-25** — Permit & Zoning Tracker v188 → v189: per Byron — "We need a different way to show the permit number for zoning when that is complete. The timeline needs to continue for permitting, so splashing the number on the right half of the screen isn't the solution." Prototyped two options as static mockups before writing any code (per his "let's prototype before you make changes"); he picked the collapsed-summary-bar approach, with a follow-up: "Option 1 — though a different font might be more distinctive." On the live (not-yet-wholly-approved) gantt, a sub-track that's fully done AND has its own Trello-synced number now collapses from its real per-stage bars into one completed summary bar reading "Zoning — Approved #2026-00231" (new `collapseIfDoneWithNumber`), in Swear Text rather than the ordinary all-caps TT Norms Pro every stage bar uses (new `FONT_SWEAR` constant) — while the other track's real bars keep rendering live in the same row, uninterrupted. Applies independently to all four sub-tracks (Zoning A/B, Permit A/B), not just Zoning. Companion fix: Permit Number used to be read into one shared `p.permitNumber` field — whichever category's card got processed first (zoning, before permitting) permanently won it, so a numbered zoning card could silently stand in for the whole project's "Permit #" display. Each sub-track now gets its own field (`zoningNumber`/`zoning2Number`/`permitNumber`/`permit2Number`), read from its own card only. Once a project IS wholly approved, each track's own number now shows inline in its own Zoning/Permitting mini-window ("Approved {date} — #{number}") instead of only the generic Permit Band.
