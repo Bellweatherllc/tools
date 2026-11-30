@@ -2,7 +2,7 @@
 
 *How to fill out a review, run one, and fix the usual problems.*
 
-*November 2026 · People Analyzer v26*
+*November 2026 · People Analyzer v28*
 
 ## The basics
 
@@ -42,7 +42,7 @@ Admin is set per person in **Team Members → Access → People Analyzer**.
 3. Staff: you're already picked — this is your self-evaluation. Admins: pick the person you're scoring.
 4. Rate each item, add a comment where it helps, and click **Submit Evaluation**.
 
-In an annual review you'll also rate three parts of the V/TO, and staff answer one eNPS question (0–10). Only the company-wide eNPS is ever shown — never yours by name.
+In an annual review you'll also rate three parts of the V/TO. Staff also answer one eNPS question (0–10) — only the company-wide eNPS is ever shown, never yours by name — and two optional questions: development opportunities you'd like to discuss, and any benefits (salary, PTO, vehicle access, other) you have questions about or would like to change. Your answers go to the admins running your review and show on your summary page.
 
 ## Running a review (admins)
 
