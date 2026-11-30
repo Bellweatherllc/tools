@@ -27,9 +27,24 @@ Open the screen and click **Sign in** with your Bellweather Microsoft account. T
 - A selection with **no allowance** counts its whole price as above allowance: it is scope the estimate didn't include.
 - Selections whose allowance isn't a dollar amount (owner supplied, trade supplied, included) are left out of the money.
 
+### Choosing a project
+
+Sales, Design and LC choose projects the same way.
+
+- **The title is a menu.** Click it (for example **My projects** with the arrow) to pick a list:
+  - **All projects**: every project active on the Pipeline, plus every job that already has selections.
+  - **My projects**: every project whose team in Projects Manager names you, in any role (Sales, Designer, Designer 2, PM, LC 1, LC 2). You don't build it; when someone puts you on a team there, the project shows up here. If you're on no team, the screen opens on All projects.
+  - **Each person's projects** (for example "Sam's projects"), under **People**. This screen's role comes first; the others are under **Other people**.
+  - **Lists**: your own under **My lists**, other people's under **Everyone's lists**.
+- **Keys:** **M** for My projects, **A** for All projects (when you're not typing in a box).
+- **Make a list:** title menu, **+ New list**, give it a name, then star the projects that belong in it and click **Done**. **Edit** (beside the title) stars or unstars projects later, **Rename**s it or **Delete list** (click twice). Only the owner can change a list. On someone else's list, **Copy to my lists** makes your own copy. Lists are shared by Sales, Design and LC: a list made on one screen is on the other two.
+- **Switch project:** on a project, click its name. Your current list comes first, then every other project. Type to search by name, address or anyone on the team. Each project says your role on it ("You: Designer").
+- **The screen menu** beside the title shows the screen you're on (for example **LC**). Pick **Sales**, **Design** or **LC** to see the same project, or the same list, on that screen. Your department's screen is marked. Under **On site**, **Warehouse** and **Field Mechanic** open the project as the warehouse or a field mechanic sees it, live; those screens have only a **← Back** button to return.
+- The screen remembers your list in this browser.
+
 ### The Projects list
 
-One row per active selections project, named as in the Project Pipeline.
+One row per project in the list you picked that has selections, named as in the Project Pipeline. Projects in the list with no selections yet are named under the table.
 
 - **Gathered** and **Approved** rings: see below.
 - **Allowances**: the total of the project's dollar allowances.
@@ -41,10 +56,6 @@ One row per active selections project, named as in the Project Pipeline.
 **Sort** by **Soonest CA** (the default) or **Name**. Projects with no CA date go last.
 
 Click a project's row to open it.
-
-### Stars
-
-Click the star beside a project to keep it at the top of the list. Your stars are yours: they are saved to your Microsoft sign-in, so they follow you to any computer, and nobody else sees them.
 
 ### The rings
 
@@ -65,6 +76,16 @@ From top to bottom:
 - **Room to adjust**: how far below allowance the open selections would need to land, on average, for the project to finish even. If today's Over/Under is already more than all the allowance still open, it says so.
 - **Recent choices**: the eight newest approved choices that landed above or below allowance.
 - **Selections**: every selection, with its state, allowance, chosen price, Over/Under, when it was chosen and by whom.
+
+### The client link
+
+Under the project name is the state of the project's **client link**: the private address that opens the client's selections without a sign-in. Designers make it, send it to the client and turn it off, all from the Design screen. Sales can only look:
+
+- **Client link is on**, with the date it was made, or **No client link yet**.
+- **Open**: what the client sees, in a new tab.
+- **See on devices**: the same, in the Device Viewer, inside an iPhone, iPad or laptop.
+
+To get a link made, replaced or turned off, ask the project's designer. More about client links is in the Design manual.
 
 Filter the selections with **Client not told**, **Above allowance**, **Below allowance**, **Not approved** or **No allowance**, and group them by **Tier**, **Room** or **Category**.
 
@@ -93,7 +114,7 @@ For anyone checking a figure. No action needed.
 
 The screen reads the selections lists on the BWCore SharePoint site (selections, choices, allowances, and each project's design settings) and the Project Pipeline (project names, tier dates and the CA milestone). It keeps nothing in the browser; reload to see the latest.
 
-Stars and "Client told" are saved in the selections design-data list, one row per person for stars and one row per selection for "Client told".
+"Client told" is saved in the selections design-data list, one row per selection. Lists of projects are saved in the shared project-lists list (CORE_ProjectViews), the same one Design and LC use. The client link is a row in the same list, made by the Design screen; Sales only reads it.
 
 ### Rules, the same as on the Design screen
 

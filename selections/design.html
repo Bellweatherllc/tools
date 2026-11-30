@@ -123,6 +123,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media (max-width:640px){.top .brand-row{flex-wrap:wrap;gap:18px}}
 .proj{font-family:var(--serif);font-weight:400;font-size:clamp(34px,5vw,56px);line-height:1.04;letter-spacing:-.012em;margin:6px 0 4px}
 .sub{color:var(--muted);margin:0}
+.proj-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.proj-row .spk-scr{margin-top:6px}
+/* Client link line under the project name (team only, once a link exists) */
+.link-line{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.link-line .ll-url{color:var(--ink);max-width:min(52ch,62vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.link-line .ll-b{appearance:none;border:0;background:none;padding:2px 2px;font:inherit;font-weight:500;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.link-line .ll-b.danger{color:var(--over)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-top:30px;overflow-x:auto}
 .tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 14px;font-weight:500;font-size:14px;color:var(--muted);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
@@ -857,8 +864,9 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 <header class="top"><div class="wrap">
   <div class="top-row">
     <div class="brand-row"><img id="logo" class="logo" alt="Bellweather Design-Build" hidden><div>
-      <h1 class="proj" id="projName">Selections</h1>
+      <div class="proj-row"><h1 class="proj" id="projName">Selections</h1><span id="projScr"></span></div>
       <p class="sub" id="projSub"></p>
+      <p class="link-line" id="linkLine" hidden></p>
     </div></div>
     <div class="actions" id="headActions"></div>
   </div>
@@ -878,11 +886,12 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 <div id="spGate"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
+<script src="../lib/selections-projects.js"></script>
 <script>
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v23';
+const CORE_VERSION = 'v25';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1129,106 +1138,40 @@ const CORE_VERSION = 'v23';
       return hit?String(hit.EmployeeName||hit.Title||'').trim().replace(/\s+/g,' ')||null:null;
     }catch(e){ console.warn('Selections: could not read CORE_TeamMembers; matching Designer fields by the Microsoft account name',e); return null; }
   }
-  async function projectChoices(){
-    const [P,J]=await Promise.all([projects(),gAll(`${LISTS}/${L.J}/items?$expand=fields($select=Title,Job,Archived)&$top=999`).catch(()=>[])]);
-    const by=new Map();
-    for(const r of P){ const f=r.fields||{}, code=String(f.JobCode||'').trim(); if(!code) continue;
-      by.set(code.toUpperCase(),{code,name:String(f.ProjectName||'').trim()||code,stage:String(f.PipelineStage||'').trim(),des:[f.DesignerName,f.SecondaryDesigner].map(x=>String(x||'').trim()).filter(Boolean),sel:false,archived:false}); }
-    for(const r of J){ const f=r.fields||{}, code=String(f.Job||f.Title||'').trim(); if(!code) continue; const k=code.toUpperCase();
-      const o=by.get(k)||{code,name:code,stage:'',des:[]}; o.sel=true; o.archived=!!f.Archived; by.set(k,o); }
-    return [...by.values()].filter(o=>o.sel||ACTIVE_STAGES.has(o.stage)).sort((a,b)=>a.name.localeCompare(b.name));
-  }
-  /* Saved views: a named list of projects, owned by one person, visible to everyone (like the LC screen's views).
-     Stored in CORE_SelectionDesignDocs, one row per view: Job '_prefs', Collection 'designViews', DocId = the view key,
-     Data {name, owner, ownerId (sign-in email), jobs:[job codes]}. "My projects" and "All projects" are never stored. */
-  let VIEWS=null; const viewSp=new Map();
-  async function loadViews(){
-    const rows=await gAll(`${LISTS}/${L.D}/items?$filter=fields/Job eq '_prefs'&$expand=fields($select=${SEL.D})&$top=999`).catch(e=>{ console.warn('Selections: could not read saved views',e); return []; });
-    VIEWS=new Map(); viewSp.clear();
-    for(const r of rows){ const f=r.fields||{}; if(f.Collection!=='designViews'||!f.DocId) continue; const d=parseJ(f.Data);
-      VIEWS.set(f.DocId,{name:String(d.name||'Untitled view'),owner:String(d.owner||''),ownerId:String(d.ownerId||'').toLowerCase(),jobs:Array.isArray(d.jobs)?d.jobs.map(String):[]}); viewSp.set(f.DocId,String(r.id)); }
-    return VIEWS;
-  }
-  async function saveView(id,v){   // v = null deletes
-    const sp=viewSp.get(id);
-    if(!v){ if(sp){ await del(L.D,sp); viewSp.delete(id); } VIEWS.delete(id); return; }
-    const data=JSON.stringify({name:v.name,owner:v.owner,ownerId:v.ownerId,jobs:v.jobs});
-    if(sp) await patch(L.D,sp,{Data:data});
-    else{ const r=await post(L.D,{Title:('designViews/'+id).slice(0,255),Job:'_prefs',Collection:'designViews',DocId:id,Data:data}); viewSp.set(id,String(r.id)); }
-    VIEWS.set(id,v);
+  /* Projects: the shared picker (lib/selections-projects.js), the same on Sales, Design and LC. My projects = projects whose
+     team in Projects Manager names you; lists live in CORE_ProjectViews. Design's older saved views (CORE_SelectionDesignDocs,
+     Job '_prefs', Collection 'designViews') are copied there once as ViewKey 'dv-<DocId>'; the old row is only marked moved. */
+  async function moveDesignViews(){
+    const rows=await gAll(`${LISTS}/${L.D}/items?$filter=fields/Job eq '_prefs'&$expand=fields($select=${SEL.D})&$top=999`).catch(()=>[]);
+    let moved=0;
+    for(const r of rows){ const f=r.fields||{}; if(f.Collection!=='designViews'||!f.DocId) continue; const d=parseJ(f.Data); if(d.moved) continue;
+      const key='dv-'+f.DocId;
+      try{ if(!SelProjects.viewByKey(key)) await SelProjects.saveView({key,name:String(d.name||'Untitled list'),owner:String(d.owner||''),ownerEmail:String(d.ownerId||'').toLowerCase(),jobs:Array.isArray(d.jobs)?d.jobs.map(String):[]});
+        await patch(L.D,r.id,{Data:JSON.stringify({...d,moved:true,movedTo:'CORE_ProjectViews/'+key})}); moved++; }
+      catch(e){ console.warn('Selections: could not move a saved view to CORE_ProjectViews',e); }
+    }
+    if(moved) await SelProjects.reloadViews();
   }
   function pickJob(cancelable){
     if(!cancelable){ const q=new URLSearchParams(location.search).get('job'); if(q) return Promise.resolve(q); }
     let last=''; try{ last=localStorage.getItem('dz-job')||''; }catch(e){}
-    let cur='my'; try{ cur=localStorage.getItem('dz-view')||'my'; }catch(e){}
-    let list=[], editing=false, naming=null, busy=false;
-    const me=[nmz(ME),nmz(ACCT)].filter(Boolean), myId=nmz(MEID);
-    const isMine=o=>o.des.some(d=>me.includes(nmz(d)));
-    const ownView=v=>!!v&&nmz(v.ownerId)===myId;
-    const byCode=c=>list.find(o=>o.code===c);
-    showGate(`<div class="pp"><div class="pp-top"><h2>Projects</h2>${cancelable?'<button class="pp-x" data-pp-close>Close</button>':''}</div><div class="pp-views" id="ppViews" role="tablist" aria-label="Views"></div><div class="pp-vbar" id="ppVbar"></div><input class="pp-q" id="ppQ" type="search" placeholder="Search projects, job codes or designers" aria-label="Search projects" autocomplete="off"><div id="ppList"><p class="pp-empty">Loading projects…</p></div></div>`);
-    gate.classList.add('pp-open');
-    const $g=id=>document.getElementById(id);
-    const viewJobs=id=>id==='all'?list.filter(o=>!o.archived):id==='my'?list.filter(o=>!o.archived&&isMine(o)):((VIEWS.get(id)||{}).jobs||[]).map(byCode).filter(Boolean);
-    const row=(o,star)=>`<button class="pp-row${o.code===JOB||(!JOB&&o.code===last)?' cur':''}" ${star?`data-star="${esc1(o.code)}" aria-pressed="${star==='on'}"`:`data-job="${esc1(o.code)}"`}>${star?`<span class="pp-s" aria-hidden="true">${star==='on'?'★':'☆'}</span>`:''}<span class="pp-n">${esc1(o.name)}</span><span class="pp-c">${o.name!==o.code?esc1(o.code):''}</span><span class="pp-m">${o.des.length?'Designer '+esc1(o.des.join(', ')):'No designer on the Pipeline'}${o.sel?'':' · No selections yet'}${o.archived?' · Archived':''}</span></button>`;
-    function paintViews(){
-      if(!VIEWS.has(cur)&&cur!=='my'&&cur!=='all') cur='my';
-      const chip=(id,label,n)=>`<button class="pp-chip" role="tab" data-view="${esc1(id)}" aria-selected="${id===cur}">${esc1(label)}<span>${n}</span></button>`;
-      const mineV=[...VIEWS].filter(([,v])=>ownView(v)).sort((a,b)=>a[1].name.localeCompare(b[1].name));
-      const others=[...VIEWS].filter(([,v])=>!ownView(v)).sort((a,b)=>(a[1].owner+a[1].name).localeCompare(b[1].owner+b[1].name));
-      $g('ppViews').innerHTML=chip('my','My projects',viewJobs('my').length)+mineV.map(([id,v])=>chip(id,v.name,viewJobs(id).length)).join('')+chip('all','All projects',viewJobs('all').length)
-        +`<button class="pp-chip pp-add" data-pp-new>+ New view</button>`
-        +(others.length?`<div class="pp-oth"><span>Everyone's views</span>${others.map(([id,v])=>chip(id,v.name+' · '+(v.owner.split(' ')[0]||'?'),viewJobs(id).length)).join('')}</div>`:'');
-      const v=VIEWS.get(cur);
-      let bar='';
-      if(naming) bar=`<form class="pp-name" id="ppNameF"><input class="pp-q" id="ppName" maxlength="80" placeholder="Name this view" value="${naming==='rename'&&v?esc1(v.name):''}" aria-label="View name"><button class="pp-x" type="submit">${naming==='new'?'Create':'Save'}</button><button class="pp-lk" type="button" data-pp-cancel>Cancel</button></form>`;
-      else if(cur==='my') bar=`<p class="pp-hint">Projects where you're Designer 1 or 2 on the Pipeline${ME?' ('+esc1(ME)+')':''}.</p>`;
-      else if(cur==='all') bar=`<p class="pp-hint">Every active Pipeline project, plus every job that has selections.</p>`;
-      else if(ownView(v)) bar=`<p class="pp-hint">${editing?'Star the projects that belong in this view.':'Your view.'}</p><span class="pp-acts"><button class="pp-x" data-pp-edit>${editing?'Done':'Edit'}</button>${editing?'':`<button class="pp-lk" data-pp-rename>Rename</button><button class="pp-lk" data-pp-del data-armed="0">Delete view</button>`}</span>`;
-      else if(v) bar=`<p class="pp-hint">${esc1(v.owner||'Someone')}'s view.</p><span class="pp-acts"><button class="pp-x" data-pp-copy>Copy to my views</button></span>`;
-      $g('ppVbar').innerHTML=bar;
-      if(naming) setTimeout(()=>{ const n=$g('ppName'); if(n){ n.focus(); n.select(); } },0);
-    }
-    function paintList(){
-      const q=nmz($g('ppQ').value), hit=o=>!q||nmz([o.name,o.code,...o.des].join(' ')).includes(q);
-      const v=VIEWS.get(cur);
-      if(editing&&ownView(v)){
-        const on=new Set(v.jobs), L=list.filter(o=>!o.archived&&hit(o)).sort((a,b)=>(on.has(b.code)-on.has(a.code))||a.name.localeCompare(b.name));
-        $g('ppList').innerHTML=`<div class="pp-h">${on.size} starred</div>`+(L.map(o=>row(o,on.has(o.code)?'on':'off')).join('')||`<p class="pp-empty">No project matches “${esc1(q)}”.</p>`); return; }
-      const inV=viewJobs(cur).filter(hit), inSet=new Set(inV.map(o=>o.code));
-      let h=inV.length?inV.map(o=>row(o)).join(''):(q?'':cur==='my'?`<p class="pp-empty">No Pipeline project lists ${ME?esc1(ME):'you'} as Designer 1 or 2. Use All projects, or make a view.</p>`:cur==='all'?'<p class="pp-empty">No projects found. Check the Pipeline, or import a job on the setup page.</p>':`<p class="pp-empty">${ownView(v)?'This view is empty. Use Edit to star projects.':'This view is empty.'}</p>`);
-      if(q){ const rest=list.filter(o=>!inSet.has(o.code)&&hit(o)); if(rest.length) h+=`<div class="pp-h">${inV.length?'Other projects':'Not in this view'}</div>`+rest.map(o=>row(o)).join(''); if(!inV.length&&!rest.length) h=`<p class="pp-empty">No project matches “${esc1(q)}”.</p>`; }
-      if(!q&&cur==='all'){ const arch=list.filter(o=>o.archived); if(arch.length) h+=`<div class="pp-h">Archived</div>`+arch.map(o=>row(o)).join(''); }
-      $g('ppList').innerHTML=h;
-    }
-    const paint=()=>{ paintViews(); paintList(); };
-    const setCur=id=>{ cur=id; editing=false; naming=null; try{ localStorage.setItem('dz-view',id); }catch(e){} paint(); };
-    async function act(fn,msg){ if(busy) return; busy=true; try{ await fn(); }catch(e){ console.warn(e); const b=$g('ppVbar'); if(b) b.insertAdjacentHTML('afterbegin',`<p class="pp-err">${esc1(msg)}</p>`); busy=false; return; } busy=false; paint(); }
-    $g('ppQ').oninput=paintList;
-    Promise.all([projectChoices(),loadViews()]).then(([L])=>{ list=L; paint(); })
-      .catch(e=>{ $g('ppList').innerHTML=`<p class="pp-empty">Couldn’t load projects: ${esc1(e&&e.message||e)}</p>`; });
-    setTimeout(()=>{ const q=$g('ppQ'); if(q&&matchMedia('(hover:hover)').matches) q.focus(); },0);
+    const P=SelProjects, isCur=c=>JOB?String(c).toUpperCase()===String(JOB).toUpperCase():c===last;
+    const row=p=>{ const you=P.rolesOf(p.code);
+      return `<button class="pp-row${isCur(p.code)?' cur':''}" data-job="${esc1(p.code)}"><span class="pp-n">${esc1(p.name)}</span><span class="pp-c">${you.length?'You: '+esc1(you.join(', ')):p.archived?'Archived':''}</span><span class="pp-m">${esc1([p.code,p.team.des?'Designer '+p.team.des+(p.team.des2?' and '+p.team.des2:''):'No designer yet'].join(' · '))}</span></button>`; };
+    const paint=()=>{ if(!gate.classList.contains('pp-open')) return;
+      const Lx=P.list(), J=P.jobs(), arch=Lx.kind==='all'?P.archived():[];
+      document.getElementById('ppHead').innerHTML=P.headHtml();
+      document.getElementById('ppList').innerHTML=(J.length?J.map(row).join(''):`<p class="pp-empty">${Lx.kind==='my'?'No project’s team in Projects Manager names '+(ME?esc1(ME):'you')+'. Open All projects from the title above (or press A).':'This list has no projects yet.'}</p>`)
+        +(arch.length?`<div class="pp-h">Archived</div>`+arch.map(row).join(''):''); };
+    window.dzPaintPicker=paint;
+    showGate(`<div class="pp"><div class="pp-top"><div id="ppHead"></div>${cancelable?'<button class="pp-x" data-pp-close>Close</button>':''}</div><div id="ppList"></div></div>`);
+    gate.classList.add('pp-open'); paint();
     return new Promise(res=>{
-      gate.onsubmit=e=>{ if(e.target.id!=='ppNameF') return; e.preventDefault(); const name=($g('ppName').value||'').trim(); if(!name) return;
-        if(naming==='new'){ const id='v'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-          act(async()=>{ await saveView(id,{name,owner:ME,ownerId:MEID,jobs:[]}); cur=id; editing=true; naming=null; try{ localStorage.setItem('dz-view',id); }catch(_){} },'Couldn’t save the view. Try again.'); }
-        else{ const v=VIEWS.get(cur); act(async()=>{ await saveView(cur,{...v,name}); naming=null; },'Couldn’t rename the view. Try again.'); } };
-      gate.onclick=e=>{
-        const t=e.target;
+      gate.onsubmit=null;
+      gate.onclick=e=>{ const t=e.target;
         if(t.closest('[data-pp-close]')){ gate.classList.remove('show','pp-open'); return; }
-        const vb=t.closest('[data-view]'); if(vb){ setCur(vb.dataset.view); return; }
-        if(t.closest('[data-pp-new]')){ naming='new'; paintViews(); return; }
-        if(t.closest('[data-pp-cancel]')){ naming=null; paintViews(); return; }
-        if(t.closest('[data-pp-edit]')){ editing=!editing; paint(); return; }
-        if(t.closest('[data-pp-rename]')){ naming='rename'; paintViews(); return; }
-        const db=t.closest('[data-pp-del]'); if(db){ if(db.dataset.armed!=='1'){ db.dataset.armed='1'; db.textContent='Click again to delete'; return; }
-          act(async()=>{ await saveView(cur,null); cur='my'; try{ localStorage.setItem('dz-view','my'); }catch(_){} },'Couldn’t delete the view. Try again.'); return; }
-        if(t.closest('[data-pp-copy]')){ const v=VIEWS.get(cur); naming=null; const id='v'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-          act(async()=>{ await saveView(id,{name:v.name,owner:ME,ownerId:MEID,jobs:v.jobs.slice()}); cur=id; try{ localStorage.setItem('dz-view',id); }catch(_){} },'Couldn’t copy the view. Try again.'); return; }
-        const sb=t.closest('[data-star]'); if(sb){ const v=VIEWS.get(cur); if(!ownView(v)) return; const c=sb.dataset.star, jobs=new Set(v.jobs); jobs.has(c)?jobs.delete(c):jobs.add(c);
-          act(async()=>{ await saveView(cur,{...v,jobs:[...jobs]}); },'Couldn’t save the change. Try again.'); return; }
-        const b=t.closest('[data-job]'); if(!b) return; const j=b.dataset.job; try{ localStorage.setItem('dz-job',j); }catch(_){}
-        if(cancelable){ if(j!==JOB) location.href='?job='+encodeURIComponent(j); else gate.classList.remove('show','pp-open'); return; }
+        const b=t.closest('.pp-row[data-job]'); if(!b) return; const j=b.dataset.job; try{ localStorage.setItem('dz-job',j); }catch(_){}
+        if(cancelable){ if(!JOB||j.toUpperCase()!==String(JOB).toUpperCase()) location.href='?job='+encodeURIComponent(j); else gate.classList.remove('show','pp-open'); return; }
         history.replaceState(null,'','?job='+encodeURIComponent(j)+location.hash); gate.classList.remove('show','pp-open'); res(j); };
     });
   }
@@ -1246,6 +1189,13 @@ const CORE_VERSION = 'v23';
     const a=SherpaAuth.getAccount(); ACCT=(a&&a.name)||''; MEID=String(a&&a.username||'').toLowerCase(); ME=ACCT||(a&&a.username)||'';
     const tn=await teamName(a&&a.username); if(tn) ME=tn;
     bwSub(ME);
+    try{ await SelProjects.init({screen:'design',
+      onOpen:code=>{ try{ localStorage.setItem('dz-job',code); }catch(_){} if(!JOB||code.toUpperCase()!==String(JOB).toUpperCase()) location.href='?job='+encodeURIComponent(code); },
+      onChange:()=>{ if(window.dzPaintPicker) window.dzPaintPicker(); if(window.dzHeader) window.dzHeader(); },
+      onKey:()=>{ if(JOB&&!gate.classList.contains('pp-open')) pickJob(true); },
+      keys:true, toast:m=>{ if(window.dzToast) window.dzToast(m); }});
+      moveDesignViews(); }
+    catch(e){ console.warn('Selections: project picker could not start',e); }
     const sw=document.getElementById('jobSwitch'); if(sw) sw.onclick=()=>pickJob(true);
     JOB=await pickJob();
     await load();
@@ -1399,7 +1349,7 @@ const CORE_VERSION = 'v23';
       if(!(await this.endpoint())) throw Object.assign(new Error('not saved'),{code:'not_saved'});
       return u;
     },
-    async get(){ const fn=await this.endpoint(); const why=this.why; const r=fn?(await this.rows()).find(x=>parseJ(x.fields.Data).active!==false):null; return {fn,why,code:r?r.fields.DocId:null,url:r&&fn?this.url(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null}; },
+    async get(){ const fn=await this.endpoint(); const why=this.why; const r=fn?(await this.rows()).find(x=>parseJ(x.fields.Data).active!==false):null; return {job:JOB,fn,why,code:r?r.fields.DocId:null,url:r&&fn?this.url(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null}; },
     async revoke(){ for(const r of await this.rows()) await del(L.D,r.id); },
     async create(){ const fn=await this.endpoint(); if(!fn) throw Object.assign(new Error('no endpoint'),{code:'no_endpoint'});
       await this.revoke(); const b=new Uint8Array(32); crypto.getRandomValues(b); const code=btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -1453,6 +1403,8 @@ const safeUrl = u => { u = String(u || "").trim(); return /^https?:\/\//i.test(u
 const initials = s => String(s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
 
 let toastT;
+window.dzHeader = () => { if (S.loaded) renderHeader(); };
+window.dzToast = m => toast(m);
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3600); }
 function errText(e) {
   const c = e && e.code;
@@ -1572,12 +1524,17 @@ function setView(v) { S.view = v; S.search = ""; if (S.libEditing) { S.libEditin
 
 function renderHeader() {
   const s = S.settings || {};
-  $("#projName").textContent = s.projectName || "Selections";
+  const pk = window.SelProjects && SelProjects.ready && S.team && !S.preview && !clientUI(), pj = new URLSearchParams(location.search).get("job");
+  if (pk && pj) $("#projName").innerHTML = SelProjects.projectTitleHtml(pj, s.projectName || (SelProjects.project(pj) || {}).name || pj); else $("#projName").textContent = s.projectName || "Selections";
+  $("#projScr").innerHTML = pk && pj ? SelProjects.screenButtonHtml(pj) : "";
   $("#projSub").textContent = [s.subtitle, s.address].filter(Boolean).join(", ");
   document.title = (s.projectName ? s.projectName + " | " : "") + "Bellweather Selections";
   const lg = $("#logo"), lu = safeUrl(s.logo && s.logo.url);
   if (lu) { if (lg.getAttribute("src") !== lu) lg.setAttribute("src", lu); lg.hidden = false; } else lg.hidden = true;
   $("#previewBar").hidden = !(S.team && S.preview);
+  const ll = $("#linkLine"), lk = S.team && !S.preview && S.link && S.link.url ? S.link : null;
+  ll.hidden = !lk;
+  ll.innerHTML = lk ? `<span>Client link</span><a class="ll-url" href="${esc(lk.url)}" target="_blank" rel="noopener" data-tip="Opens what the client sees, in a new tab">${esc(lk.url)}</a><button type="button" class="ll-b" data-act="ll-copy">Copy</button><a class="ll-b" href="${esc(lk.url)}" target="_blank" rel="noopener">Open</a><a class="ll-b" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(lk.job || "")}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop, before you send it">See on devices</a><button type="button" class="ll-b danger" data-act="ll-off" data-confirm="Click again to turn off" data-tip="The link stops opening. Make a new one from Client link.">Turn off</button>` : "";
   document.body.classList.toggle("cv", clientUI());
   const a = $("#headActions");
   const insp = safeUrl(s.inspirationUrl);
@@ -2620,6 +2577,12 @@ async function linkDlg() {
   else body = intro + `<div class="actions"><button class="btn primary" data-act="link-create">Make a link</button></div>`;
   openDlg(head + body + `</div></div>`);
 }
+/* The client link line: read once a team member opens the job, and again after any change to the link. */
+async function loadLink() {
+  if (!S.team) return;
+  try { S.link = await (await window.claude.use("links")).get(); } catch (_) { S.link = null; }
+  renderHeader();
+}
 function openDlg(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d.showModal(); }
 function closeDlg() { const d = $("#dlg"); if (d.open) d.close(); }
 
@@ -2955,12 +2918,14 @@ const actions = {
   "exit-preview": () => { S.preview = false; closeDrawer(); renderAll(); },
   "settings": () => settingsDlg(),
   "client-link": () => linkDlg(),
-  "link-create": async a => { a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } linkDlg(); },
+  "link-create": async a => { a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } linkDlg(); loadLink(); },
   "link-setup": async a => { const i = $("#linkFn"); if (!i) return; a.disabled = true;
-    try { await (await window.claude.use("links")).setEndpoint(i.value); toast("Saved. Client links are set up."); linkDlg(); }
+    try { await (await window.claude.use("links")).setEndpoint(i.value); toast("Saved. Client links are set up."); linkDlg(); loadLink(); }
     catch (e) { a.disabled = false; toast(e && e.code === "bad_address" ? "That isn’t the function address. It ends in .azurewebsites.net/api/clientView." : e && e.code === "permission_denied" ? "You don’t have permission to change CORE_Config." : "The address couldn’t be saved. Try again."); } },
   "link-copy": async () => { const i = $("#linkUrl"); if (!i) return; try { await navigator.clipboard.writeText(i.value); toast("Link copied."); } catch (_) { i.select(); toast("Press Ctrl+C or \u2318C to copy."); } },
-  "link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } linkDlg(); },
+  "link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } linkDlg(); loadLink(); },
+  "ll-copy": async () => { const u = S.link && S.link.url; if (!u) return; try { await navigator.clipboard.writeText(u); toast("Link copied."); } catch (_) { toast("Couldn\u2019t copy. Open Client link and copy it there."); } },
+  "ll-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } loadLink(); },
   "settings-insp": () => { settingsDlg(); setTimeout(() => { const i = $("#s-insp"); if (i) { i.focus(); i.scrollIntoView({ block: "center" }); } }, 0); },
   "save-settings": () => saveSettings(),
   "finalize": async a => { if (!armConfirm(a)) return; try { await setDoc("portal/settings", Object.assign({}, S.settings, { finalized: { at: nowIso(), by: S.myId } })); toast("Selection sheet finalized."); } catch (_) {} },
@@ -3786,6 +3751,7 @@ async function init() {
     S.team = w === true || ed === true;
   }
   renderHeader(); renderTabs(); renderToolbar();
+  loadLink();
   let got = { s:false, i:false, m:false };
   const ready = () => { if (got.s && got.i && got.m && !S.loaded) { S.loaded = true; if (S.team) S.view = "tracker"; renderAll(); } else if (S.loaded) refresh(); };
   db.doc("portal/settings").onSnapshot(s => { S.settings = s.exists ? s.data() : {}; got.s = true; renderToolbarIfTracker(); ready(); }, onErr);

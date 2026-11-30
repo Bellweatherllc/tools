@@ -25,15 +25,15 @@ Last updated: 2026-11-30
 | **Permits** | | |
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
-| Selections List Setup | `selections/selections-setup.html` | v13 |
-| Selections · Design | `selections/design.html` | v23 |
+| Selections List Setup | `selections/selections-setup.html` | v14 |
+| Selections · Design | `selections/design.html` | v25 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v17 |
-| Selections · Field Mechanic | `selections/field-view.html` | v20 |
-| Selections · Warehouse | `selections/warehouse.html` | v10 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v2 |
-| Selections (home) | `selections/index.html` | v5 |
-| Selections · Sales | `selections/sales.html` | v3 |
+| Selections · LC | `selections/lc-portal.html` | v18 |
+| Selections · Field Mechanic | `selections/field-view.html` | v21 |
+| Selections · Warehouse | `selections/warehouse.html` | v11 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v3 |
+| Selections (home) | `selections/index.html` | v7 |
+| Selections · Sales | `selections/sales.html` | v5 |
 | Selections · Trades | `selections/trades.html` | v2 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -50,7 +50,7 @@ Last updated: 2026-11-30
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v28 |
+| BW Tool Index | `bw-tool-index.html` | v29 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -84,6 +84,24 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — Selections: **one project picker on Sales, Design and LC** (`lib/selections-projects.js`, new shared file, like `lib/sherpa-auth.js`).
+  - **My projects** = every project whose team in Projects Manager names you (`CORE_Projects` SalesPerson, DesignerName, SecondaryDesigner, PMName, LogisticsCoordinator1/2), found by sign-in email in `CORE_TeamMembers`. No one on a team opens on All projects.
+  - The title is the list menu: **All projects** (active on the Pipeline plus every job with selections), **My projects**, your lists, **People** (each person's projects; this screen's role first, other roles folded), **Everyone's lists**. Lists live in `CORE_ProjectViews`, shared by all three screens; anyone makes one, only the owner changes it, anyone copies it. **M** / **A** keys.
+  - The project name is the switcher (current list first, then other projects; your role on each). The **screen menu** beside the title (shows the screen name) opens the same project on Sales, Design or LC, or under On site on Warehouse or Field Mechanic (`?job=…&from=…`); department's screen marked.
+  - **LC v17 → v18:** its views menu, Edit panel, switcher and name dialog replaced by the shared picker; My projects now the whole team (was LC 1/2 only); `?job=` opens a project.
+  - **Design v24 → v25:** the full-screen Projects picker becomes the list (title menu, rows with your role); the project name is the switcher, screen menu beside it (hidden in Preview client view and for clients). Saved views (`CORE_SelectionDesignDocs` `_prefs`/`designViews`) copied once to `CORE_ProjectViews` as ViewKey `dv-<DocId>`; old rows marked `moved`, not deleted.
+  - **Sales v4 → v5:** the projects table follows the picked list (projects with no selections named under it); stars removed (lists replace them; the old `salesStars` rows are left as they are); `?job=` opens a project.
+  - **Warehouse v10 → v11, Field Mechanic v20 → v21:** `?job=` opens that job; `&from=sales|design|lc` adds a **← Back** button in the top bar. No list or screen menu (one way, Byron). Field opened this way is live, not practice.
+  - **Selections Setup v13 → v14:** CORE_ProjectViews description only.
+  - Manuals: LC, Design, Sales (Choosing a project), Warehouse and Field (Back button).
+  - **Selections (home) v6 → v7:** **Open my screen** button: signs in (only when clicked; the page itself still opens without sign-in), finds the signed-in email in `CORE_TeamMembers` and opens the screen for its `Department` (Sales → Sales, Design → Design, Production → LC, Operations → Sales); otherwise says why and links the three screens. Needs the home page address as an SPA redirect URI on the Azure app registration: both `https://bellweatherllc.github.io/tools/selections/index.html` and `https://bellweatherllc.github.io/tools/selections/`.
+- **2026-11-30** — BW Tool Index v28 → v29: Sales and Device Viewer descriptions mention the client link (merged with the other chat’s v28).
+- **2026-11-30** — Selections: **the client link on Design and Sales, a client Device Viewer, and a Home card for it** (Byron's agreed list, 2026-11-29).
+  - **Design v23 → v24:** once a project has a client link, a slim line under the project name shows it with **Copy**, **Open**, **See on devices** and **Turn off** (two clicks). Team only: hidden in Preview client view and for clients. Re-read after Make / Make a new link / Turn off / Save address.
+  - **Sales v3 → v4:** the client link's state on a project's page, read only (Byron: designers control making and sending the client page): "Client link is on · made <date>" with **Open** and **See on devices**, or "No client link yet". No Make, Copy or Turn off. Reads the Design screen's row (`CORE_SelectionDesignDocs`, Job `_links`, Collection `clientLinks`), fresh each time a project opens; the `CORE_Config` ClientViewUrl lookup mirrors `linkApi` in `design.html`. A tooltip no longer sticks after a redraw.
+  - **Device Viewer v2 → v3:** new **Client** screen: a project's live client link (`client.html#k=…&f=…`) framed as the client opens it, no sign-in, read only. **Project** picker lists projects with a client link (names from the Pipeline). iPhone by default; opened in **Safari**, **Email app** (in-app browser: Done bar and toolbar) or **Edge**. `?tool=client&job=<job>` opens it on a project (the **See on devices** links).
+  - **Selections (home) v5 → v6:** the Client link card moves out of Design into one **To the client** row under Sales and Design (what the designer sends), with **See on devices** and Manual. Device Viewer card mentions the client screen.
+  - Manuals: Design (the link line, Sales shares the link, check on an iPhone), Sales (new "The client link" section), Device Viewer (Client screen, Project, Email app).
 - **2026-11-29** — Selections · **Clients placeholder retired**, per Byron: clients see one view, the client link (`client.html`); the Clients screen had no defined job. `clients.html` and its manual moved to `archive/`. Selections home v4 → v5 and BW Tool Index v26 → v27 drop the tile. The `clients.html` redirect URI on the Azure app registration can be removed (harmless if left).
 
 - **2026-11-29** — Selections: a **Help manual for every screen**, opened from a **Help** link in each screen's top bar (new tab) and from each card on the Selections home page. Same format as the Design manual: a fixed `.html` shell that renders a `.md` file.

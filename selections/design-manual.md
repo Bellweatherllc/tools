@@ -23,25 +23,28 @@ The client never sees this screen. They see a simpler client view of the same pr
 
 ### Signing in and choosing a project
 
-Sign in with your Bellweather Microsoft account. The **Projects** list opens.
-
-- **My projects** shows the Pipeline projects where you are Designer 1 or Designer 2.
-- **All projects** shows every active Pipeline project, plus every job that already has selections. Archived jobs are listed at the bottom.
-- Type in the search box to find a project by name, job code or designer.
-
-Click a project to open it. To switch later, click **Projects** in the dark bar at the top of the page.
+Sign in with your Bellweather Microsoft account. The project list opens (on **My projects** the first time). Click a project to open it. To come back to the list later, click **Projects** in the dark bar at the top of the page.
 
 The dark bar also shows your name, and a dot that turns green with the word "SharePoint" once the page is connected. The red number on the right is the screen's version.
 
 > **Help is one click away.** The **Help** link in the top bar opens this manual in a new tab.
 
-#### Your own project views
+#### Choosing a project
 
-A view is a saved list of projects, for example "Spring kitchens". Everyone can see everyone's views, but only the person who made a view can change it.
+Sales, Design and LC choose projects the same way.
 
-- **+ New view**: name it, click **Create**, then star the projects that belong in it. Click **Done** when finished.
-- On your own view: **Edit** (star or unstar projects), **Rename**, **Delete view** (click twice).
-- On someone else's view: **Copy to my views** makes your own copy.
+- **The title is a menu.** Click it (for example **My projects** with the arrow) to pick a list:
+  - **All projects**: every project active on the Pipeline, plus every job that already has selections.
+  - **My projects**: every project whose team in Projects Manager names you, in any role (Sales, Designer, Designer 2, PM, LC 1, LC 2). You don't build it; when someone puts you on a team there, the project shows up here. If you're on no team, the screen opens on All projects.
+  - **Each person's projects** (for example "Sam's projects"), under **People**. This screen's role comes first; the others are under **Other people**.
+  - **Lists**: your own under **My lists**, other people's under **Everyone's lists**.
+- **Keys:** **M** for My projects, **A** for All projects (when you're not typing in a box).
+- **Make a list:** title menu, **+ New list**, give it a name, then star the projects that belong in it and click **Done**. **Edit** (beside the title) stars or unstars projects later, **Rename**s it or **Delete list** (click twice). Only the owner can change a list. On someone else's list, **Copy to my lists** makes your own copy. Lists are shared by Sales, Design and LC: a list made on one screen is on the other two.
+- **Switch project:** on a project, click its name. Your current list comes first, then every other project. Type to search by name, address or anyone on the team. Each project says your role on it ("You: Designer").
+- **The screen menu** beside the title shows the screen you're on (for example **LC**). Pick **Sales**, **Design** or **LC** to see the same project, or the same list, on that screen. Your department's screen is marked. Under **On site**, **Warehouse** and **Field Mechanic** open the project as the warehouse or a field mechanic sees it, live; those screens have only a **← Back** button to return.
+- The screen remembers your list in this browser.
+
+Your saved views from before November 30, 2026 were moved into the shared lists automatically, with the same names and projects.
 
 ### The parts of the screen
 
@@ -341,9 +344,13 @@ The client can only look. They can't change anything, and they never see team no
 3. Click **Make a link** the first time. After that, the link is already there.
 4. Click **Copy link**, then paste it into your email or text to the client.
 
+Once a project has a link, it also shows in a slim line under the project name, so you don't need the dialog again: the link, then **Copy**, **Open** (opens it in a new tab), **See on devices** and **Turn off** (click it twice). The line is for the team only; clients and **Preview client view** never show it.
+
+Only designers make, send, replace and turn off the link. The Sales screen shows whether a project has one and can open it to look, but can't make, copy or turn it off.
+
 That's it: about ten seconds, once per project. The link keeps working and always shows the latest selections, so you never need to send a new one after making changes.
 
-> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. Use it before you send the link.
+> **Check what they'll see first.** **Preview client view** shows exactly what the link shows. **See on devices** opens the link itself in the Device Viewer, inside an iPhone, iPad or laptop. Most clients open links on an iPhone, in Safari or in their email app's browser, so check the iPhone before you send it.
 
 #### Turning a link off, or replacing it
 

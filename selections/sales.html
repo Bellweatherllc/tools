@@ -63,6 +63,10 @@ button,input,select{font:inherit;color:inherit}
 
 h1.page{font:400 clamp(34px,5vw,52px)/1.05 var(--serif);margin:28px 0 0;text-wrap:balance}
 .lede{color:var(--muted);margin:8px 0 0;max-width:72ch}
+/* Client link line under the project name (read only; designers manage the link on the Design screen) */
+.link-line{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin:10px 0 0;font-size:13px;color:var(--muted)}
+.link-line .ll-b{appearance:none;border:0;background:none;padding:2px;font:inherit;font-weight:500;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.link-line .ll-note{color:var(--muted)}
 .bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:18px 0}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
 .seg button{border:0;background:var(--surface);padding:7px 12px;font-weight:500;font-size:13px;color:var(--muted);cursor:pointer}
@@ -145,9 +149,10 @@ footer.f{padding:40px 0 60px}
 <div id="tt"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
+<script src="../lib/selections-projects.js"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v3';
+const CORE_VERSION = 'v5';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -159,10 +164,9 @@ const CORE_VERSION = 'v3';
 })();
 
 /* ---------- SharePoint (BWCore). SharePoint is the source of truth; nothing is cached in the browser. ----------
-   Reads: CORE_SelectionJobs, CORE_Projects (name, GanttData: tier weeks + CA milestone), CORE_Selections,
-          CORE_SelectionChoices, CORE_SelectionAllowances, CORE_SelectionDesignDocs (portal/settings per job).
+   Reads: CORE_Config (ClientViewUrl), CORE_SelectionJobs, CORE_Projects (name, GanttData: tier weeks + CA milestone), CORE_Selections,
+          CORE_SelectionChoices, CORE_SelectionAllowances, CORE_SelectionDesignDocs (portal/settings per job; the job's client link, Job '_links' / clientLinks).
    Writes (CORE_SelectionDesignDocs only):
-     Job '_prefs', Collection 'salesStars', DocId = sign-in → Data: JSON array of starred jobs
      Job <job>,    Collection 'salesTold',  DocId = CORE_Selections item id → Data: {told,on,by,note,ouCents,price}  */
 const GRAPH='https://graph.microsoft.com/v1.0';
 const LISTS=GRAPH+'/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
@@ -182,6 +186,51 @@ const all=(list,sel)=>gAll(`${LISTS}/${list}/items?$expand=fields($select=${sel}
 const docsIn=coll=>gAll(`${LISTS}/CORE_SelectionDesignDocs/items?$filter=fields/Collection eq '${enc(coll)}'&$expand=fields($select=${SEL.D})&$top=999`);
 const parseJ=s=>{ try{ const v=JSON.parse(s||'{}'); return v&&typeof v==='object'?v:{}; }catch(e){ return {}; } };
 function conn(state,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); d.classList.toggle('on',state==='ok'); d.classList.toggle('bad',state==='bad'); l.textContent=label; }
+
+/* ---------- Client link: read only. One per job, made by designers on the Design screen (mirror of linkApi in design.html; change both).
+   Rows in CORE_SelectionDesignDocs: Job '_links', Collection 'clientLinks', DocId = the code (43 random characters), Data {job, active, by, at}.
+   The function address is the ClientViewUrl item in CORE_Config. Setting that address up is done on the Design screen only. ---------- */
+const FN_RX=/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.azurewebsites\.net\/api\/clientView(?![a-z0-9])/i;
+let LINK_FN;                   // undefined: not read yet; null: client links aren't set up
+const LINKS=new Map();         // job → {busy} | {url, at} | {url:null}
+async function linkEndpoint(){
+  if(LINK_FN!==undefined) return LINK_FN;
+  const norm=v=>String(v==null?'':v).toLowerCase().replace(/[^a-z0-9]/g,'');
+  const txt=v=>v&&typeof v==='object'?String(v.Url||v.url||''):String(v==null?'':v);
+  try{
+    const cols=(await g(`${LISTS}/CORE_Config/columns?$select=name,displayName,hidden,readOnly`)).value||[];
+    const use=cols.filter(c=>c.name==='Title'||(!c.hidden&&!c.readOnly&&!/^(_|ContentType$|Attachments$|LinkTitle|DocIcon$|Edit$|ComplianceAssetId$|ItemChildCount$|FolderChildCount$|App(Author|Editor)$)/.test(c.name))).map(c=>c.name);
+    if(!use.includes('Title')) use.unshift('Title');
+    const keyCols=['Title',...cols.filter(c=>/^key$/i.test(c.name)||/^key$/i.test(String(c.displayName||'').trim())).map(c=>c.name)];
+    const valCols=cols.filter(c=>/^value\d*$/i.test(c.name)||/^value$/i.test(String(c.displayName||'').trim())).map(c=>c.name);
+    const rows=await gAll(`${LISTS}/CORE_Config/items?$expand=fields($select=${[...new Set(use)].join(',')})&$top=999`);
+    const isKey=v=>{ const n=norm(txt(v)); return n==='clientviewurl'||(n.startsWith('clientviewurl')&&FN_RX.test(txt(v))); };
+    const r=rows.find(x=>x.fields&&keyCols.some(c=>isKey(x.fields[c])))||rows.find(x=>x.fields&&use.some(c=>isKey(x.fields[c])));
+    let m=null;
+    if(r){ for(const c of valCols){ m=txt(r.fields[c]).match(FN_RX); if(m) break; } if(!m) for(const c of use){ m=txt(r.fields[c]).match(FN_RX); if(m) break; } }
+    LINK_FN=m?m[0].replace(/clientview$/i,'clientView'):null;
+  }catch(e){ console.warn('Client link: CORE_Config read failed',e); LINK_FN=null; }
+  return LINK_FN;
+}
+const linkRows=job=>gAll(`${LISTS}/CORE_SelectionDesignDocs/items?$filter=fields/Job eq '_links'&$expand=fields($select=${SEL.D})&$top=999`).then(rs=>rs.filter(r=>r.fields.Collection==='clientLinks'&&parseJ(r.fields.Data).job===job));
+const linkUrl=(code,fn)=>new URL('client.html',location.href).href.split('#')[0]+'#k='+code+'&f='+encodeURIComponent(fn);
+async function linkRead(job){
+  LINKS.set(job,{busy:true});
+  try{ const fn=await linkEndpoint(); const r=fn?(await linkRows(job)).find(x=>parseJ(x.fields.Data).active!==false):null;
+    LINKS.set(job,{fn,url:r?linkUrl(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null}); }
+  catch(e){ console.warn('Client link: read failed',e); LINKS.set(job,{fn:LINK_FN,url:null,err:true}); }
+  if(location.hash==='#job-'+encodeURIComponent(job)) paintLink(job);
+}
+/* Sales only looks: designers make, send and turn off the client link (Byron, 2026-11-30). No Make, Copy or Turn off here. */
+function linkHtml(job){
+  const L=LINKS.get(job);
+  if(!L||L.busy) return '<span>Client link: checking…</span>';
+  if(L.err) return '<span>Client link couldn’t be read.</span><button type="button" class="ll-b" data-link="retry">Try again</button>';
+  if(!L.fn) return '<span>Client links aren’t set up yet.</span>';
+  if(!L.url) return '<span>No client link yet. The designer makes and sends it from the Design screen.</span>';
+  return `<span>Client link is on${L.at?' · made '+fmtD(L.at):''}</span><a class="ll-b" href="${esc(L.url)}" target="_blank" rel="noopener" data-tip="What the client sees, in a new tab">Open</a><a class="ll-b" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(job)}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop">See on devices</a><span class="ll-note">The designer sends it and turns it off.</span>`;
+}
+function paintLink(job){ const el=document.getElementById('linkLine'); if(el&&el.dataset.job===job) el.innerHTML=linkHtml(job); }
 
 /* ---------- formatting; all money is integer cents ---------- */
 const $=s=>document.querySelector(s);
@@ -204,7 +253,6 @@ const weekFriday=w=>new Date(Date.UTC(2025,0,10)+Math.round(w)*7*864e5).toISOStr
 /* ---------- state ---------- */
 let ME='', UID='';
 let JOBS=[], byJob={};
-let STARS=[], starRow=null;
 const TOLD=new Map();          // selection item id → {row, data}
 let writeQ=Promise.resolve();
 const queue=fn=>(writeQ=writeQ.then(fn,fn));
@@ -269,9 +317,9 @@ function buildJob(job,name,gd,sels,settings){
 
 async function load(){
   conn('','Loading…');
-  const [J,P,S,C,A,PS,ST,TD]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
+  const [J,P,S,C,A,PS,TD]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
     all('CORE_Selections',SEL.S),all('CORE_SelectionChoices',SEL.C),all('CORE_SelectionAllowances',SEL.A),
-    docsIn('portal'),docsIn('salesStars'),docsIn('salesTold')]);
+    docsIn('portal'),docsIn('salesTold')]);
   const jobs=[...new Set(J.filter(r=>!r.fields.Archived).map(r=>String(r.fields.Job||r.fields.Title||'').trim()).filter(Boolean))];
   const proj=new Map(P.map(r=>[String(r.fields.JobCode||'').trim().toUpperCase(),r]));
   const settings=new Map(PS.filter(d=>d.fields.DocId==='settings').map(d=>[d.fields.Job,parseJ(d.fields.Data)]));
@@ -287,18 +335,11 @@ async function load(){
     const name=String(p&&p.fields.ProjectName||'').trim()||String(st.projectName||'').trim()||j;
     return buildJob(j,name,gd.get(j),selBy.get(j),st); });
   byJob=Object.fromEntries(JOBS.map(j=>[j.job,j]));
-  const mine=ST.find(d=>String(d.fields.DocId||'').toLowerCase()===UID.toLowerCase());
-  if(mine){ starRow=String(mine.id); const v=JSON.parse(mine.fields.Data||'[]'); STARS=Array.isArray(v)?v:[]; }
   for(const d of TD){ const data=parseJ(d.fields.Data); TOLD.set(String(d.fields.DocId),{row:String(d.id),data}); }
   conn('ok','SharePoint');
 }
 
 /* ---------- writes ---------- */
-function saveStars(){ const Data=JSON.stringify(STARS);
-  return queue(async()=>{ try{
-    if(starRow) await g(`${LISTS}/CORE_SelectionDesignDocs/items/${starRow}/fields`,{method:'PATCH',body:JSON.stringify({Data})});
-    else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesStars/'+UID).slice(0,255),Job:'_prefs',Collection:'salesStars',DocId:UID,Data}})}); starRow=String(r.id); }
-    conn('ok','SharePoint'); }catch(e){ console.error(e); conn('bad','Not saved'); flash('Your star was not saved to SharePoint. Reload and try again.'); } }); }
 function saveTold(s,data){ const cur=TOLD.get(s.id); TOLD.set(s.id,{row:cur&&cur.row||null,data});
   return queue(async()=>{ try{ const Data=JSON.stringify(data), t=TOLD.get(s.id);
     if(t.row) await g(`${LISTS}/CORE_SelectionDesignDocs/items/${t.row}/fields`,{method:'PATCH',body:JSON.stringify({Data})});
@@ -318,15 +359,16 @@ function ringsSvg(tiers,size,key){
     if(t.n&&v>0) out+=`<circle class="v" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--t${t.t})" stroke-opacity="${key==='gpct'?0.55:1}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${v} ${L}" transform="rotate(-90 ${c} ${c})"/>`;});
   return out+'</svg>';
 }
-const starBtn=job=>{const on=STARS.includes(job);return `<button class="star" data-star="${esc(job)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(byJob[job].name)}" data-tip="${on?'Starred: shown first':'Star to show first'}">${on?'★':'☆'}</button>`;};
 const untold=j=>j.sels.filter(s=>s.approved&&s.dollar&&s.ouNow>0&&!told(s));
 const msgHtml=()=>flashMsg?`<div class="msg bad">${esc(flashMsg)}</div>`:'';
 
 let pSort='ca';
 function viewProjects(){
-  const list=JOBS.slice().sort((a,b)=>{const sa=STARS.includes(a.job)?0:1,sb=STARS.includes(b.job)?0:1;if(sa!==sb)return sa-sb;
+  /* the shared project picker decides which projects show (My projects, a person's, All, a custom list) */
+  const list=JOBS.filter(j=>SelProjects.inList(j.job)).sort((a,b)=>{
     if(pSort==='ca'){ if(a.ca!==b.ca) return !a.ca?1:!b.ca?-1:a.ca.localeCompare(b.ca); }
     return a.name.localeCompare(b.name);});
+  const noSel=SelProjects.jobs().filter(p=>!jobFor(p.code));
   const rows=list.map(j=>{
     const w=[];
     if(j.recent) w.push(`<span class="${ouCls(j.recent)}">${ou(j.recent)}</span> in the last 30 days`);
@@ -336,7 +378,6 @@ function viewProjects(){
     if(j.noAllowN) w.push(`${j.noAllowN} with no allowance`);
     const late=j.tiers.filter(t=>t.date&&t.n&&daysTo(t.date)<0&&t.pct<1).map(t=>'T'+t.t); if(late.length) w.push(`<span class="warn">${late.join(', ')} open past due</span>`);
     return `<tr class="row" data-open="${esc(j.job)}">
-      <td>${starBtn(j.job)}</td>
       <td><div class="t-title">${esc(j.name)}</div></td>
       <td><div class="rings">${ringsSvg(j.tiers,44,'gpct')}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T${t.t}</span><b>${t.n?pct(t.gpct):'—'}</b>`).join('')}</div></div></td>
       <td><div class="rings">${ringsSvg(j.tiers,44)}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T${t.t}</span><b>${t.n?pct(t.pct):'—'}</b>`).join('')}</div></div></td>
@@ -346,10 +387,11 @@ function viewProjects(){
       <td class="num">${j.ca?fmtD(j.ca):'<span class="muted">not set</span>'}</td>
       <td><div class="t-sub" style="font-size:13px;line-height:1.45">${w.join('<br>')||'—'}</div></td></tr>`;}).join('');
   $('#view').innerHTML=`${msgHtml()}
-    <h1 class="page">Projects</h1>
-    <p class="lede">Where allowances stand on every project, and how far each tier is from done. Open a project to see each choice and mark when the client has been told. Star a project to keep it at the top; your stars are yours.</p>
+    ${SelProjects.headHtml()}
+    <p class="lede">Where allowances stand on each project, and how far each tier is from done. Open a project to see each choice and mark when the client has been told.</p>
     <div class="bar"><span class="lbl">Sort</span><div class="seg" role="group" aria-label="Sort projects">${[['ca','Soonest CA'],['name','Name']].map(([k,l])=>`<button data-sort="${k}" aria-pressed="${pSort===k}">${l}</button>`).join('')}</div></div>
-    <div class="scroll"><table class="sheet"><thead><tr><th aria-label="Star"></th><th>Project</th><th>Gathered</th><th>Approved</th><th class="r">Allowances</th><th class="r">Over/Under now</th><th class="r">Possible when approved</th><th>CA signing</th><th>Watch</th></tr></thead><tbody>${rows||'<tr><td colspan="9" class="empty">No selections projects yet.</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table class="sheet"><thead><tr><th>Project</th><th>Gathered</th><th>Approved</th><th class="r">Allowances</th><th class="r">Over/Under now</th><th class="r">Possible when approved</th><th>CA signing</th><th>Watch</th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="empty">No project in this list has selections yet.</td></tr>'}</tbody></table></div>
+    ${noSel.length?`<p class="note">${noSel.length} project${noSel.length===1?'':'s'} in this list ${noSel.length===1?'has':'have'} no selections yet: ${noSel.map(p=>esc(p.name)).join(', ')}.</p>`:''}
     <p class="note"><b>Rings:</b> outer Tier 1, middle Tier 2, inner Tier 3. <b>Gathered</b> closes when every selection in the tier has at least one option; <b>Approved</b> when every selection has a chosen, priced option. <b>Possible when approved</b> adds the cheapest and dearest options of the open selections to today's Over/Under. CA signing and tier dates come from the Pipeline.</p>`;
 }
 
@@ -360,8 +402,10 @@ function clientCell(s){
     (a?`<input type="text" class="note-in" id="note-${esc(s.id)}" data-note="${esc(s.id)}" value="${esc(a.note||'')}" placeholder="Add a note" aria-label="Note">`:'');
 }
 let jGroup='tier', jFilter='all';
+const jobFor=code=>byJob[code]||JOBS.find(j=>j.job.toUpperCase()===String(code||'').toUpperCase())||null;
 function viewJob(code){
-  const j=byJob[code]; if(!j){ location.hash='projects'; return; }
+  const j=jobFor(code); if(!j){ location.hash='projects'; return; }
+  if(!LINKS.has(j.job)) linkRead(j.job);
   const trows=j.tiers.map(t=>{ const past=t.date&&daysTo(t.date)<0;
     return `<tr><td><span class="grp-title k${t.t}">Tier ${t.t}</span></td>
       <td class="num">${t.date?fmtD(t.date):'<span class="muted">not set</span>'}${past&&t.n&&t.pct<1?'<div class="t-sub warn">past due, not closed</div>':''}</td>
@@ -402,8 +446,9 @@ function viewJob(code){
     <td>${a?'Client told '+fmtD(a.on):'<span class="muted">Not told</span>'}</td></tr>`;}).join('');
   const nextT=j.tiers.find(t=>t.date&&daysTo(t.date)>=0);
   $('#view').innerHTML=`${msgHtml()}
-    <a class="back" href="#projects">← All projects</a>
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1 class="page" style="margin-top:8px">${esc(j.name)}</h1><span style="margin-top:14px">${starBtn(j.job)}</span></div>
+    <a class="back" href="#projects">← ${esc(SelProjects.list().name)}</a>
+    <div style="display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap"><h1 class="page" style="margin-top:8px">${SelProjects.projectTitleHtml(j.job,j.name)}</h1><span style="margin-top:12px">${SelProjects.screenButtonHtml(j.job)}</span></div>
+    <p class="link-line" id="linkLine" data-job="${esc(j.job)}">${linkHtml(j.job)}</p>
     <p class="lede">CA signing ${j.ca?fmtD(j.ca):'not set in the Pipeline'}${nextT?` · next: Tier ${nextT.t} due ${fmtD(nextT.date)}`:''}</p>
     <dl class="summary">
       <div><dt>Allowances</dt><dd>${usd(j.allow)}</dd></div>
@@ -437,13 +482,13 @@ function viewJob(code){
 
 /* ---------- routing and events ---------- */
 function route(){
+  { const tt=document.getElementById('tt'); if(tt) tt.classList.remove('show'); }   // a redraw removes the element a tooltip was showing for
   const h=(location.hash||'#projects').slice(1);
   if(h.startsWith('job-')) viewJob(decodeURIComponent(h.slice(4))); else viewProjects();
 }
 document.addEventListener('click',e=>{
-  const st=e.target.closest('[data-star]');
-  if(st){ e.stopPropagation(); const j=st.dataset.star; STARS=STARS.includes(j)?STARS.filter(x=>x!==j):STARS.concat(j); flashMsg=''; route(); saveStars(); return; }
   const b=e.target.closest('button');
+  if(b&&b.dataset.link==='retry'){ const j=b.closest('#linkLine').dataset.job; linkRead(j); paintLink(j); return; }
   if(b&&b.dataset.sort){ pSort=b.dataset.sort; route(); return; }
   if(b&&b.dataset.filter){ jFilter=b.dataset.filter; route(); return; }
   if(e.target.closest('label.told,input')) return;
@@ -457,7 +502,7 @@ document.addEventListener('change',e=>{
     saveTold(s,t.checked?{told:true,on:TODAY,by:ME,note:pd.note||'',ouCents:s.ouNow,price:s.price}:{...pd,told:false,clearedOn:TODAY,clearedBy:ME}); route(); return; }
   if(t.dataset.note){ const s=selById(t.dataset.note); const a=s&&told(s); if(!a) return; saveTold(s,{...a,note:t.value}); }
 });
-window.addEventListener('hashchange',()=>{ flashMsg=''; route(); });
+window.addEventListener('hashchange',()=>{ flashMsg=''; LINKS.clear(); route(); });   // the link is read fresh each time a project opens (Design may have changed it)
 document.getElementById('themeBtn').onclick=()=>{ const r=document.documentElement; const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme=dark?'light':'dark'; };
 
 /* ---------- start: sign in ---------- */
@@ -467,7 +512,8 @@ document.getElementById('signInBtn').onclick=()=>{ const b=document.getElementBy
   if(!SherpaAuth.isSignedIn()){ document.getElementById('gate').classList.remove('hidden'); return; }
   document.getElementById('appWrap').classList.remove('hidden');
   { const a=SherpaAuth.getAccount(); ME=(a&&(a.name||a.username))||''; UID=(a&&(a.username||a.name))||''; document.getElementById('bwtbSub').textContent='BWCore · '+ME; }
-  try{ await load(); route(); }
+  { const q=new URLSearchParams(location.search).get('job'); if(q){ history.replaceState(null,'',location.pathname+'#job-'+encodeURIComponent(q)); } }
+  try{ await Promise.all([load(),SelProjects.init({screen:'sales',onChange:route,onOpen:code=>{ flashMsg=''; location.hash='job-'+encodeURIComponent(code); window.scrollTo(0,0); },onKey:()=>{ if(location.hash.startsWith('#job-')) location.hash='projects'; }})]); route(); }
   catch(e){ console.error(e); conn('bad','Not connected'); $('#view').innerHTML=`<div class="msg bad">Selections could not be read from SharePoint (${esc(e.message||e)}). Reload to try again.</div>`; }
 })();
 </script>

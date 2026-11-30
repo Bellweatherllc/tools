@@ -15,7 +15,7 @@
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_DemiBold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap;}
 @font-face{font-family:'Swear Text';src:url('https://bellweatherllc.github.io/tools/fonts/SwearText-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}
 @font-face{font-family:'Swear Text';src:url('https://bellweatherllc.github.io/tools/fonts/SwearText-Italic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap;}
-/* Selections home: no sign-in, reads no SharePoint data. The process as columns, one card per screen; the lists underneath. */
+/* Selections home: opens without sign-in and reads no SharePoint data, except the Open my screen button (signs in, reads Team Members). The process as columns, one card per screen; the lists underneath. */
 :root{
   --bg:#F6F6F4; --surface:#FFFFFF; --soft:#EEEFEC; --band:#E4E6E1; --ink:#1E2326; --muted:#646C74; --line:#DFE1DD; --line-strong:#C6CAC4;
   --accent:#2E4A55; --accent-soft:#E1EAED; --warn:#875C19; --ok:#3D6443;
@@ -48,6 +48,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans
 
 h1{font:400 clamp(36px,5vw,54px)/1.05 var(--serif);margin:30px 0 0}
 .lede{color:var(--muted);margin:10px 0 0;max-width:74ch}
+.mine{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:20px}
+.mine button{font:600 15px/1 var(--sans);padding:12px 18px;border-radius:8px;border:1px solid #263860;background:#263860;color:#fff;cursor:pointer}
+.mine button[disabled]{opacity:.6;cursor:default}
+.mine .msg{font-size:14px;color:var(--muted)}
+.mine .msg a{color:var(--accent);font-weight:600}
 h2{font:400 24px/1.2 var(--serif);margin:36px 0 6px}
 .note{font-size:13px;color:var(--muted);margin:8px 0 0;max-width:90ch}
 
@@ -55,7 +60,12 @@ h2{font:400 24px/1.2 var(--serif);margin:36px 0 6px}
 .flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr);margin-top:26px;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
 .dept{padding:16px 16px 18px;border-left:3px solid var(--line-strong);display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
 .dept:first-child{border-left:0}
-.dept:not(:last-child)::after{content:"";position:absolute;top:22px;right:-13px;width:20px;height:20px;border-top:3px solid var(--line-strong);border-right:3px solid var(--line-strong);background:var(--surface);transform:rotate(45deg);z-index:1}
+/* what Sales and Design send to the client: one card, under both columns */
+.to-client{grid-column:1/3;border-top:1px solid var(--line);padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.to-client .st-d{margin-top:0}
+@media (min-width:1001px){.dept.wide{grid-row:span 2}.to-client{border-right:0}}
+@media (max-width:1000px){.to-client{grid-column:1/-1;border-top:3px solid var(--line-strong)}}
+.dept:not(.wide)::after{content:"";position:absolute;top:22px;right:-13px;width:20px;height:20px;border-top:3px solid var(--line-strong);border-right:3px solid var(--line-strong);background:var(--surface);transform:rotate(45deg);z-index:1}
 .st-t{font:400 22px/1.2 var(--serif)}
 .st-d{font-size:13px;color:var(--muted);line-height:1.4;margin-top:-4px}
 .subs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
@@ -100,6 +110,8 @@ footer{padding:40px 0 60px}
   <h1>Selections</h1>
   <p class="lede">One set of selections, from the allowance in the estimate to the item installed on site, across Sales, Design and Production. Each screen below is the same data seen by a different person, and each has its own manual. Sign in once with Microsoft on any screen and the browser remembers it: the other screens, other tabs and the Project Pipeline open without asking again. On a shared computer, sign out when you're done.</p>
 
+  <div class="mine"><button type="button" id="openMine" data-tip="Signs you in if needed, then opens Sales, Design or LC for your department in Team Members">Open my screen</button><span class="msg" id="mineMsg">Sales opens Sales, Design opens Design, Production opens LC, Operations opens Sales.</span></div>
+
   <div class="flow" id="flow"></div>
   <p class="note">Screens marked <span style="color:var(--warn)">Placeholder</span> show their layout only and read nothing yet. Versions are the live ones on this site.</p>
 
@@ -110,9 +122,11 @@ footer{padding:40px 0 60px}
   <footer class="note">BuilderTrend is the source of the imported selections today; CORE never writes back to it. Tier dates and CA signing come from the Project Pipeline.</footer>
 </div>
 <div id="tt"></div>
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="../lib/sherpa-auth.js"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v5';
+const CORE_VERSION = 'v7';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -130,8 +144,7 @@ const DEPTS=[
   {t:'Sales',d:'Allowances come from the estimate. Sales follows where each one stands and what the client has been told.',screens:[
     {f:'sales.html',m:'sales-manual.html',nm:'Sales',who:'Sales · desktop',what:'Over/Under per project and tier, Gathered and Approved rings, client told.'}]},
   {t:'Design',d:'Gather options for each selection, present them, record what the client approves.',screens:[
-    {f:'design.html',m:'design-manual.html',nm:'Design',who:'Designers · desktop',what:'Budget tracker, gather options, meetings, mood boards, schedules, pictures and manuals.'},
-    {f:'client.html',nm:'Client link',who:'Clients · no Microsoft sign-in',what:'One job\'s selections, read only, through a link the designer sends.',ext:'Opens only from a designer\'s link. How to send one is in the Design manual.',noLink:true}]},
+    {f:'design.html',m:'design-manual.html',nm:'Design',who:'Designers · desktop',what:'Budget tracker, gather options, meetings, mood boards, schedules, pictures and manuals.'}]},
   {t:'Production',d:'Order what was chosen, store it, and get it installed.',subs:[
     {t:'Order and store',screens:[
       {f:'lc-portal.html',m:'lc-manual.html',nm:'LC',who:'Logistics coordinators · laptop',what:'My projects, receive, pull for site, costs, trade kit.'},
@@ -139,8 +152,10 @@ const DEPTS=[
     {t:'Install',screens:[
       {f:'field-view.html',m:'field-manual.html',nm:'Field Mechanic',who:'Field mechanics · phone',what:'Projects by room, ready to install, where it is, manuals.'},
       {f:'trades.html',m:'trades-manual.html',nm:'Trades',who:'Trades · phone, tablet, laptop',what:'Today, schedule, rough-in, manuals and files.',ph:true}]}],
-    after:[{f:'device-viewer.html',m:'device-viewer-manual.html',nm:'Device Viewer',who:'Anyone checking a Production screen · desktop',what:'The live LC, Warehouse and Field Mechanic screens inside true-size laptops, tablets and phones.'}]},
+    after:[{f:'device-viewer.html',m:'device-viewer-manual.html',nm:'Device Viewer',who:'Anyone checking a screen before it reaches someone · desktop',what:'The live LC, Warehouse, Field Mechanic and client screens inside true-size laptops, tablets and phones.'}]},
 ];
+/* sent to the client by Sales or Design: shown once, spanning both */
+const CLIENT={f:'client.html',m:'design-manual.html',nm:'Client link',who:'Clients · no Microsoft sign-in · mostly on iPhones',what:'One job\'s selections, read only, room by room with prices. One link per job, made and sent by the designer from the Design screen; Sales can see it and open it.',ext:'Opens only from the link itself. Check it on an iPhone, iPad or laptop with the Device Viewer before sending.',noLink:true,acts:[['device-viewer.html?tool=client','See on devices']]};
 /* which screen touches which list (R = reads, W = reads and writes) */
 const COLS=[['Sales','sales.html'],['Design','design.html'],['Client link','client.html'],['LC','lc-portal.html'],['Warehouse','warehouse.html'],['Field','field-view.html'],['Setup','selections-setup.html']];
 const DATA=[
@@ -156,16 +171,40 @@ const DATA=[
 function card(s,ver){
   const v=ver[s.f];
   const head=`<div class="nm"><b>${esc(s.nm)}</b><span class="v">${v?esc(v):''}</span></div><div class="who">${esc(s.who)}</div><div class="what">${esc(s.what)}</div>${s.ph?'<div class="ph">Placeholder</div>':''}${s.ext?`<div class="ext">${esc(s.ext)}</div>`:''}`;
-  const open=s.noLink?'':`<a class="go" href="${esc(s.f)}">Open</a>`;
+  const open=(s.noLink?'':`<a class="go" href="${esc(s.f)}">Open</a>`)+(s.acts||[]).map(([h,l])=>`<a class="go" href="${esc(h)}">${esc(l)}</a>`).join('');
   const help=s.m?`<a class="help" href="${esc(s.m)}" target="_blank" rel="noopener" data-tip="Help manual" data-tip-d="Opens in a new tab">Manual</a>`:'';
   return `<div class="scr">${head}${open||help?`<div class="acts">${open}${help}</div>`:''}</div>`;
 }
 function render(ver){
   document.getElementById('flow').innerHTML=DEPTS.map(d=>`<section class="dept${d.subs?' wide':''}"><div class="st-h"><span class="st-t">${esc(d.t)}</span></div><div class="st-d">${esc(d.d)}</div>`+
-    (d.subs?`<div class="subs">${d.subs.map(s=>`<div class="sub"><div class="sub-t">${esc(s.t)}</div>${s.screens.map(x=>card(x,ver)).join('')}</div>`).join('')}</div>`:d.screens.map(x=>card(x,ver)).join(''))+(d.after?`<div class="sub-t" style="margin-top:4px">Seeing the screens on each device</div>${d.after.map(x=>card(x,ver)).join('')}`:'')+`</section>`).join('');
+    (d.subs?`<div class="subs">${d.subs.map(s=>`<div class="sub"><div class="sub-t">${esc(s.t)}</div>${s.screens.map(x=>card(x,ver)).join('')}</div>`).join('')}</div>`:d.screens.map(x=>card(x,ver)).join(''))+(d.after?`<div class="sub-t" style="margin-top:4px">Seeing the screens on each device</div>${d.after.map(x=>card(x,ver)).join('')}`:'')+`</section>`).join('')
+    +`<section class="to-client"><div class="st-h"><span class="st-t">To the client</span></div><div class="st-d">What the designer sends from the Design screen. The client sees the Design screen's client view, with no sign-in.</div>${card(CLIENT,ver)}</section>`;
   document.getElementById('data').innerHTML=`<thead><tr><th>List</th><th>Holds</th>${COLS.map((c,i)=>`<th class="c${i===COLS.length-1?' apart':''}">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${DATA.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r[2].map((x,i)=>`<td class="c${x==='W'?' w':''}${i===r[2].length-1?' apart':''}">${x||'·'}</td>`).join('')}</tr>`).join('')}</tbody>`;
 }
 render({});
+/* Open my screen (2026-11-30): the page itself needs no sign-in; the button signs in (Microsoft returns here, then it carries on),
+   looks up the signed-in email in CORE_TeamMembers and opens the screen for that person's Department. */
+const MINE={sales:['Sales','sales.html'],design:['Design','design.html'],production:['LC','lc-portal.html'],operations:['Sales','sales.html']};
+const mineMsg=t=>{ document.getElementById('mineMsg').innerHTML=t; };
+async function openMine(){
+  const b=document.getElementById('openMine'); b.disabled=true; mineMsg('Signing in…');
+  try{
+    await SherpaAuth.init();
+    if(!SherpaAuth.isSignedIn()){ try{ sessionStorage.setItem('sel-open-mine','1'); }catch(e){} await SherpaAuth.signIn(); return; }
+    mineMsg('Finding your department…');
+    const a=SherpaAuth.getAccount()||{}, em=String(a.username||'').trim().toLowerCase();
+    let out=[], next="https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_TeamMembers/items?$expand=fields($select=Title,EmployeeName,email,Department,Active)&$top=999";
+    while(next){ const j=await SherpaAuth.graph(next); out=out.concat(j.value||[]); next=j['@odata.nextLink']||null; }
+    const hit=out.map(r=>r.fields||{}).find(f=>String(f.email||'').split(/[;,]/).map(x=>x.trim().toLowerCase()).includes(em));
+    const to=hit&&MINE[String(hit.Department||'').trim().toLowerCase()];
+    if(to){ mineMsg('Opening '+esc(to[0])+'…'); location.href=to[1]; return; }
+    b.disabled=false;
+    mineMsg(hit?'Your Team Members row has no department we recognise ('+esc(hit.Department||'blank')+'). Open <a href="sales.html">Sales</a>, <a href="design.html">Design</a> or <a href="lc-portal.html">LC</a>.'
+               :'You aren’t in Team Members with this sign-in ('+esc(em)+'). Open <a href="sales.html">Sales</a>, <a href="design.html">Design</a> or <a href="lc-portal.html">LC</a>.');
+  }catch(e){ b.disabled=false; mineMsg('Couldn’t sign in or read Team Members ('+esc(e&&e.message||e)+'). Open a screen from the cards below.'); }
+}
+document.getElementById('openMine').onclick=openMine;
+try{ if(sessionStorage.getItem('sel-open-mine')){ sessionStorage.removeItem('sel-open-mine'); openMine(); } }catch(e){}
 /* live versions from the repo's generated tool-versions.json (same site, no sign-in) */
 fetch('../tool-versions.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{ if(!j||!j.files) return;
   const ver={}; for(const [k,v] of Object.entries(j.files)) if(k.startsWith('selections/')) ver[k.slice(11)]=v.version; render(ver); }).catch(()=>{});

@@ -95,6 +95,7 @@ select{min-height:36px;border:1px solid var(--line);border-radius:10px;backgroun
 <div id="app" class="hidden" style="flex:1;display:flex;flex-direction:column;min-height:0">
   <div class="bar">
     <div class="grp"><span>Screen</span><div class="seg" id="tools"></div></div>
+    <div class="grp hidden" id="projWrap"><span>Project</span><select id="proj" aria-label="Project with a client link"></select></div>
     <div class="grp"><span>Device</span><select id="dev" aria-label="Device"></select></div>
     <button class="btn" id="rot" type="button" data-tip="Turn the device" aria-label="Rotate"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg><span id="rotl">Rotate</span></button>
     <div class="grp"><span>Size</span><div class="seg" id="size"><button type="button" data-size="fit" data-tip="Shrink the device to fit this window">Fit</button><button type="button" data-size="1" data-tip="One page pixel per screen pixel">1:1</button></div></div>
@@ -114,7 +115,7 @@ select{min-height:36px;border:1px solid var(--line);border-radius:10px;backgroun
 "use strict";
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v2';
+const CORE_VERSION = 'v3';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -148,20 +149,58 @@ const TOOLS=[
   {k:"lc",l:"LC",file:"lc-portal.html",dev:"laptop15",land:false,title:"LC"},
   {k:"warehouse",l:"Warehouse",file:"warehouse.html",dev:"surfacepro13",land:true,title:"Warehouse"},
   {k:"fm",l:"FM",file:"field-view.html",dev:"iphone17pro",land:false,title:"Field Mechanic",practice:true},
+  {k:"client",l:"Client",file:"client.html",dev:"iphone17pro",land:false,title:"Your selections",client:true},
 ];
-const MODES={win:[["edge","Edge"],["full","Full screen"]],ios:[["edge","Edge"],["safari","Safari"],["app","Home Screen"]],tab:[["edge","Edge"],["full","Full screen"]]};
+const MODES={win:[["edge","Edge"],["full","Full screen"]],ios:[["edge","Edge"],["safari","Safari"],["app","Home Screen"]],tab:[["edge","Edge"],["full","Full screen"]],
+  client:[["safari","Safari"],["mail","Email app"],["edge","Edge"]]};   // clients open the link from an email or a text, mostly on iPhones
 const $=s=>document.querySelector(s);
 const pref=(k,d)=>{try{const v=localStorage.getItem("dvl-"+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem("dvl-"+k,JSON.stringify(v))}catch(e){}};
 let tool=pref("tool","warehouse"), size=pref("size","fit"), practice=pref("practice",true);
+{ const q=new URLSearchParams(location.search); if(q.get("tool")&&TOOLS.some(t=>t.k===q.get("tool"))) tool=q.get("tool"); }   // ?tool=client&job=<job> from the Design and Sales client link line
 let devFor=pref("devFor",{}), landFor=pref("landFor",{}), modeFor=pref("modeFor",{});
 const T=()=>TOOLS.find(t=>t.k===tool)||TOOLS[0];
 const D=()=>DEVICES.find(d=>d.k===(devFor[tool]||T().dev))||DEVICES[0];
 const land=()=>D().kind==="laptop"?false:(landFor[tool]!=null?landFor[tool]:T().land);
-const modeSet=d=>d.kind==="phone"?MODES.ios:d.os==="win"?MODES.win:MODES.tab;
-const modeKey=d=>d.kind==="phone"?"phone":d.os==="win"?"win":"tab";
-const mode=()=>{const d=D(),m=modeFor[modeKey(d)];return modeSet(d).some(x=>x[0]===m)?m:"edge"};
-const src=()=>T().file+(T().practice&&practice?"?practice":"");
+const modeSet=d=>d.kind==="phone"?(T().client?MODES.client:MODES.ios):d.os==="win"?MODES.win:MODES.tab;
+const modeKey=d=>d.kind==="phone"?(T().client?"cphone":"phone"):d.os==="win"?"win":"tab";
+const mode=()=>{const d=D(),m=modeFor[modeKey(d)],set=modeSet(d);return set.some(x=>x[0]===m)?m:set[0][0]};
+const src=()=>T().client?(clientLink()||"about:blank"):T().file+(T().practice&&practice?"?practice":"");
+
+/* ── Client: the client link of one project, framed exactly as the client opens it (client.html#k=…&f=…, no sign-in).
+   Links: CORE_SelectionDesignDocs, Job '_links', Collection 'clientLinks', DocId = code, Data {job, active}. The function address is
+   the ClientViewUrl item in CORE_Config (same loose match as linkApi in design.html and sales.html; change all three together). ── */
+const FN_RX=/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.azurewebsites\.net\/api\/clientView(?![a-z0-9])/i;
+let CL={state:"idle",fn:null,links:[]}, job=new URLSearchParams(location.search).get("job")||pref("job","");
+async function gAll(url){ let out=[],next=url; while(next){ const j=await SherpaAuth.graph(next); out=out.concat(j.value||[]); next=j["@odata.nextLink"]||null; } return out; }
+const LISTS="https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists";
+async function clientEndpoint(){
+  const norm=v=>String(v==null?"":v).toLowerCase().replace(/[^a-z0-9]/g,""), txt=v=>v&&typeof v==="object"?String(v.Url||v.url||""):String(v==null?"":v);
+  const cols=(await SherpaAuth.graph(`${LISTS}/CORE_Config/columns?$select=name,displayName,hidden,readOnly`)).value||[];
+  const use=cols.filter(c=>c.name==="Title"||(!c.hidden&&!c.readOnly&&!/^(_|ContentType$|Attachments$|LinkTitle|DocIcon$|Edit$|ComplianceAssetId$|ItemChildCount$|FolderChildCount$|App(Author|Editor)$)/.test(c.name))).map(c=>c.name);
+  if(!use.includes("Title")) use.unshift("Title");
+  const keyCols=["Title",...cols.filter(c=>/^key$/i.test(c.name)||/^key$/i.test(String(c.displayName||"").trim())).map(c=>c.name)];
+  const valCols=cols.filter(c=>/^value\d*$/i.test(c.name)||/^value$/i.test(String(c.displayName||"").trim())).map(c=>c.name);
+  const rows=await gAll(`${LISTS}/CORE_Config/items?$expand=fields($select=${[...new Set(use)].join(",")})&$top=999`);
+  const isKey=v=>{ const n=norm(txt(v)); return n==="clientviewurl"||(n.startsWith("clientviewurl")&&FN_RX.test(txt(v))); };
+  const r=rows.find(x=>x.fields&&keyCols.some(c=>isKey(x.fields[c])))||rows.find(x=>x.fields&&use.some(c=>isKey(x.fields[c])));
+  let m=null; if(r){ for(const c of valCols){ m=txt(r.fields[c]).match(FN_RX); if(m) break; } if(!m) for(const c of use){ m=txt(r.fields[c]).match(FN_RX); if(m) break; } }
+  return m?m[0].replace(/clientview$/i,"clientView"):null;
+}
+async function loadClient(){
+  if(CL.state!=="idle") return; CL.state="loading"; renderControls(); build();
+  try{
+    const fn=await clientEndpoint();
+    const pj=(s=>{ try{ const v=JSON.parse(s||"{}"); return v&&typeof v==="object"?v:{}; }catch(e){ return {}; } });
+    const rows=fn?(await gAll(`${LISTS}/CORE_SelectionDesignDocs/items?$filter=fields/Job eq '_links'&$expand=fields($select=Title,Job,Collection,DocId,Data)&$top=999`)).filter(r=>r.fields.Collection==="clientLinks"&&pj(r.fields.Data).active!==false&&pj(r.fields.Data).job):[];
+    let names={}; try{ (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName)&$top=999`)).forEach(p=>{ const f=p.fields||{}; if(f.JobCode&&f.ProjectName) names[f.JobCode]=f.ProjectName; }); }catch(e){}
+    const by=new Map(); rows.forEach(r=>{ const d=pj(r.fields.Data); if(!by.has(d.job)) by.set(d.job,{job:d.job,name:names[d.job]||d.job,code:r.fields.DocId}); });
+    CL={state:"ready",fn,links:[...by.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+  }catch(e){ console.warn("Device Viewer: client links couldn’t be read",e); CL={state:"error",fn:null,links:[]}; }
+  if(!CL.links.some(l=>l.job===job)) job=(CL.links[0]||{}).job||"";
+  renderControls(); build();
+}
+const clientLink=()=>{ const l=CL.links.find(x=>x.job===job); return l&&CL.fn?"client.html#k="+l.code+"&f="+encodeURIComponent(CL.fn):null; };
 
 // what sits around the page (heights in CSS px) and the safe-area insets the page is given
 function bars(d,ls){
@@ -170,6 +209,7 @@ function bars(d,ls){
   if(d.os==="win") return {...z,edge:78,task:48};
   if(d.kind==="tablet") return {...z,sb:24,url:50};
   const X=!d.home, isl=d.isl||0, side=X&&ls?{top:0,right:isl,bottom:21,left:isl}:z.inset;
+  if(m==="mail") return ls?{...z,url:44,inset:side}:X?{...z,sb:54,url:44,tb:44}:{...z,sb:20,url:44,tb:44};   // an email app's own browser: Done + address on top, a slim toolbar below
   if(ls) return m==="app"?{...z,inset:side}:{...z,url:44,inset:side};
   if(m==="app") return X?{...z,sb:isl,inset:{...z.inset,bottom:34}}:{...z,sb:20};
   return X?{...z,sb:54,url:50,tb:50}:{...z,sb:20,url:50,tb:44};
@@ -185,7 +225,8 @@ function applyInsets(){
 let loadedSrc=null;
 function build(){
   const d=D(), lap=d.kind==="laptop", ls=land(), w=ls?d.h:d.w, h=ls?d.w:d.h, b=bars(d,ls);
-  $("#rot").disabled=lap; $("#practiceWrap").classList.toggle("hidden",!T().practice);
+  $("#rot").disabled=lap; $("#practiceWrap").classList.toggle("hidden",!T().practice); $("#projWrap").classList.toggle("hidden",!T().client);
+  if(T().client&&CL.state==="idle"){ loadClient(); return; }
   const bez=lap?12:d.kind==="tablet"?22:14, rad=lap?8:d.kind==="tablet"?(d.os==="win"?14:38):56, phoneX=d.kind==="phone"&&!d.home;
   const dev=$("#device");
   if(!dev.firstChild){ dev.innerHTML=`<span class="cam"></span><div class="screen"><div class="sb"><span class="tm"></span><span class="r">●●● <span class="bat"></span></span></div><div class="edge"><div class="tabs"><div class="tab"><i></i><span class="tt"></span></div></div><div class="addr"><b></b><b></b><span class="ua"></span></div></div><div class="url"><span></span></div><iframe id="frame"></iframe><div class="tb"></div><div class="task"><i></i><i></i><i></i><i></i></div><span class="home"></span></div><span class="notch"></span>`;
@@ -197,7 +238,7 @@ function build(){
   S(".sb",{display:b.sb?"":"none",height:b.sb+"px",padding:phoneX?"6px 34px 0":"0 22px"});
   dev.querySelector(".tm").textContent=new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}).replace(/\s?[AP]M/i,"");
   S(".edge",{display:b.edge?"":"none",height:b.edge+"px"}); dev.querySelector(".tt").textContent="Selections · "+T().title; dev.querySelector(".ua").textContent="https://"+SITE+src();
-  S(".url",{display:b.url?"":"none",height:b.url+"px"}); dev.querySelector(".url span").textContent=SITE+T().file;
+  S(".url",{display:b.url?"":"none",height:b.url+"px"}); dev.querySelector(".url span").textContent=(mode()==="mail"?"Done · ":"")+SITE+T().file;
   const vh=h-b.sb-b.url-b.edge-b.tb-b.task;
   S("#frame",{height:vh+"px"}); $("#frame").setAttribute("aria-label","Selections "+T().title+" on "+d.l);
   S(".tb",{display:b.tb?"":"none",height:b.tb+"px"});
@@ -208,7 +249,9 @@ function build(){
   curInsets=b.inset; const insTxt=["top","right","bottom","left"].filter(k=>curInsets[k]).map(k=>k+" "+curInsets[k]).join(", ");
   $("#info").textContent=`${d.l} · ${w} × ${h} screen · page gets ${w} × ${vh}${insTxt?" · safe area: "+insTxt:""}`;
   $("#rotl").textContent=ls?"Portrait":"Landscape";
-  $("#note").innerHTML=T().practice&&practice?"Live data in <b>practice mode</b>: nothing you do here is saved.":"<b>Live data:</b> this is the real screen. Changes save to SharePoint.";
+  const pn=(CL.links.find(l=>l.job===job)||{}).name||"";
+  $("#note").innerHTML=T().client?(CL.state==="loading"||CL.state==="idle"?"Reading client links…":CL.state==="error"?"<b>Client links couldn’t be read.</b> Reload to try again.":!CL.fn?"<b>Client links aren’t set up yet.</b> An administrator finishes the setup from the Design screen’s Client link.":!CL.links.length?"<b>No project has a client link yet.</b> A designer makes one on the Design screen; then reload.":`What the client sees from <b>${pn.replace(/[&<>"]/g,"")}</b>’s live client link, with no sign-in. Read only: nothing here is saved. Clients mostly open links on iPhones, in Safari or their email app’s browser.`)
+    :T().practice&&practice?"Live data in <b>practice mode</b>: nothing you do here is saved.":"<b>Live data:</b> this is the real screen. Changes save to SharePoint.";
   layout();
   if(loadedSrc!==src()){ loadedSrc=src(); $("#frame").src=src(); } else applyInsets();
 }
@@ -227,6 +270,8 @@ function renderControls(){
   document.querySelectorAll("#size button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.size===String(size))));
   $("#mode").innerHTML=modeSet(d).map(([k,l])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode()}">${l}</button>`).join("");
   $("#practice").checked=practice;
+  $("#proj").innerHTML=CL.links.length?CL.links.map(l=>`<option value="${l.job.replace(/[&<>"]/g,"")}" ${l.job===job?"selected":""}>${l.name.replace(/[&<>"]/g,"")}</option>`).join(""):`<option value="">${CL.state==="ready"?"No client links":"…"}</option>`;
+  $("#proj").disabled=!CL.links.length;
 }
 document.addEventListener("click",e=>{
   const t=e.target.closest("button"); if(!t)return;
@@ -234,10 +279,11 @@ document.addEventListener("click",e=>{
   else if(t.dataset.size){size=t.dataset.size==="fit"?"fit":1;save("size",size);renderControls();layout();}
   else if(t.id==="rot"){landFor[tool]=!land();save("landFor",landFor);build();}
   else if(t.dataset.mode){modeFor[modeKey(D())]=t.dataset.mode;save("modeFor",modeFor);renderControls();build();}
-  else if(t.id==="reload"){loadedSrc=null;build();}
+  else if(t.id==="reload"){loadedSrc=null;if(T().client){CL.state="idle";} build();}
 });
 $("#dev").addEventListener("change",e=>{devFor[tool]=e.target.value;save("devFor",devFor);
   const d=D(); if(landFor[tool]==null&&d.kind!==DEVICES.find(x=>x.k===T().dev).kind){landFor[tool]=d.kind==="tablet";save("landFor",landFor)}renderControls();build();});
+$("#proj").addEventListener("change",e=>{job=e.target.value;save("job",job);build();});
 $("#practice").addEventListener("change",e=>{practice=e.target.checked;save("practice",practice);build();});
 window.addEventListener("resize",()=>{ if(!$("#app").classList.contains("hidden")) layout(); });
 $("#signInBtn").onclick=()=>{ const b=$("#signInBtn"); b.disabled=true; $("#gateMsg").textContent="Signing in…"; SherpaAuth.signIn().catch(err=>{ b.disabled=false; $("#gateMsg").textContent="Sign-in failed: "+err.message; }); };
