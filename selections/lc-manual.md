@@ -37,7 +37,7 @@ From top to bottom, the home page shows the list you picked (it opens on **My pr
 
 - **Coming up** — timeline stages starting in the next two weeks across the list's projects (Today, Tomorrow, then dates). Click one to open that project.
 - **Needs attention** — a short list of things to deal with. Click the heading to open or close it. See *Needs attention* below.
-- **Project cards** — one card per project, soonest next stage first. Each card shows a ring with how much is already in (received, on site, owner or electrician supplied, or installed), the next stage and its date, and how many items are on order and still to order. Click a card to open the project. **All projects** shows a plain list instead, with archived projects under **Show archived**.
+- **Project cards** — one card per project, soonest next stage first. Each card shows a ring marked **in hand**: the share of the project's items that are received, on site, owner or electrician supplied, or installed (returned and replaced items are left out). Ordered items that haven't arrived don't count yet. Point at the ring to see the counts. The card also shows the next stage and its date, and how many items are on order and still to order. Click a card to open the project. **All projects** shows a plain list instead, with archived projects under **Show archived**.
 
 Under each card are three small icons: the **Plans folder**, the **Map**, and the **Matterport** scan. A solid icon opens the link. A faded icon means the link is missing; see *Project links* in Part VI.
 
