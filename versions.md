@@ -13,7 +13,7 @@ Last updated: 2026-11-30
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1201 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v82 |
+| Levels of Development | `levels-of-development.html` | v83 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 ## Log
 
 - **2026-11-30** — **Design v33 → v34: Project settings (Byron).** No logo (the Bellweather wordmark always; a logo saved earlier no longer shows). **Address from Projects Manager** (`CORE_Projects.Address`, read on every load, not saved with the settings; a box only when Projects Manager has none). **No target material budget** in the dialog (it stays on the Budget tracker, where it is typed). **Tier dates from the Pipeline**, read only, read on every load; dates typed in earlier are no longer used. **No Pipeline link field:** a fixed *Open the Pipeline* link (`project-pipeline.html?focus=design`), also on the selection sheet's no-tier-dates banner. **Standard tiers by category:** every category starts on Bellweather's standard (T1 01–06, T2 07–09, T3 10–15, none for 16), a project changes a category, a line can still be changed; only changes from the standard are saved (`tierByCategory`). Function `clientView`: sends the Projects Manager address with the project.
+- **2026-11-30** — Levels of Development v82 → v83: per Byron, Ryan Stiffney now sorts before Ryan Eubanks in Requested Assessors' pinned-first ordering (both previously tied under the generic "Ryan" pin and fell back to alphabetical, which put Eubanks first). `LOD_ASSESSOR_PRIORITY` now lists both full names explicitly ahead of the bare `ryan` fallback, which still catches any future third Ryan. Manual updated.
 - **2026-11-30** — **Design v32 → v33:** the project picker opens as the Design screen itself (Byron): under the navy top bar, on the page background, headed **Pick a project** in the project-name style, projects in columns. Opened from **Projects** while a project is open it reads **Switch project**, with Close. The top bar shows SharePoint (connected) while you pick instead of "Connecting…".
 - **2026-11-30** — **LC v20 → v21:** the project card ring is labelled **in hand** under the percentage (received, on site, owner or electrician supplied, or installed, out of all live items; returned and replaced left out; ordered-not-arrived doesn't count). Hovering it gives the count ("78 of 129 items in hand") and what in hand means, with on order / to order / not selected yet. The All projects list bar and count say "in hand" too. LC manual: one line on the ring.
 - **2026-11-30** — **Design v31 → v32 (client view):** the decided counts are back on the room-group buttons (Byron). To fit them, the room bar (groups, room row, search row) spans the window instead of the page column; it fits at 1300 px wide, and when it still has more to scroll its right edge fades.
