@@ -4,7 +4,7 @@ Ordering, receiving, storage and pulling for site across your projects, with a t
 
 ## Worth knowing
 
-- **The home page** shows your projects: stages coming up in the next two weeks, **Needs attention** (damaged, to return, late or rough-in, long lead) and a card for each project.
+- **The home page** shows your projects: stages coming up in the next two weeks, **Needs attention** (damaged, to return, late or rough-in, long lead) and a card for each project. The card's ring is **in hand**: received, on site, owner or electrician supplied, or installed. Ordered items that haven't arrived don't count yet; point at the ring for the counts.
 - **Order by** is the stage's start date, minus the item's lead time (two weeks if none), minus a week of cushion. Set the stage dates on the project's timeline: they drive Needs attention and Coming up.
 - **Click any field on an item to change it.** Your changes are kept when selections are re-imported from BuilderTrend.
 - **The client switched products?** More actions → **Change selection**. The old item goes on the cancel list if it was ordered, or the return list if it was already in.
