@@ -28,13 +28,13 @@ Last updated: 2026-11-30
 | Selections List Setup | `selections/selections-setup.html` | v14 |
 | Selections · Design | `selections/design.html` | v29 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v19 |
-| Selections · Field Mechanic | `selections/field-view.html` | v22 |
-| Selections · Warehouse | `selections/warehouse.html` | v12 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v3 |
+| Selections · LC | `selections/lc-portal.html` | v20 |
+| Selections · Field Mechanic | `selections/field-view.html` | v23 |
+| Selections · Warehouse | `selections/warehouse.html` | v13 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v4 |
 | Selections (home) | `selections/index.html` | v7 |
-| Selections · Sales | `selections/sales.html` | v6 |
-| Selections · Trades | `selections/trades.html` | v3 |
+| Selections · Sales | `selections/sales.html` | v7 |
+| Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
 | **Analyzers** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-11-30** — Selections: **Help is a round ?** in the top bar, like the Pipeline's (20px circle, `aria-label` and tooltip "Help manual", opens the manual in a new tab), replacing the word Help. Versions: LC v20, Sales v7, Warehouse v13, Field Mechanic v23, Trades v4, Device Viewer v4. Design still says Help (another chat is working on it).
 - **2026-11-30** — **Design v28 → v29:** the version number now shows on the client view too (top right of the client's header, plain red text), for clients, client links and Preview client view, while the client screen is in development (Byron). One switch takes it off: `CV_SHOW_VERSION` in `design.html`.
 - **2026-11-30** — **Design v27 → v28: Edit client view, rooms grouped by type, room pictures, card pictures.** In Preview client view, **Edit client view** adds controls on the client's page: **Hide** a selection or **Hide room** (faded for the team, gone for the client, left out of the client's counts and totals); a **Welcome note** and a **Note for this room** (Save); **cover photo** add / replace / remove; **room pictures** (renderings, room photos) dropped or chosen per room, shown at the top of the room; **Picture** on a decided card (drop or choose), attached to the selection and its chosen option and preferred over older pictures (`thumbRow`); **Group** per room; the decided option's **description** from its detail panel. The details panel's field is now labelled *Description (the client sees this)*. **Rooms grouped by type** when a project has more than 8 rooms (Whole house, Kitchen & dining, Living spaces, Bathrooms, Bedrooms & closets, Utility, Other rooms; from the room name, or the designer's choice): the bar lists groups, a second row lists the current group's rooms. **The room bar follows the page** (the marked entry scrolls into view; on a 24-room project it was off to the right). Storage, all CORE-only, no new columns: item DesignData `clientHidden`; choice DesignData `thumbRow`; `portal/settings` `clientNote`, `roomNotes`, `hiddenRooms`, `roomGroups`, `roomPics`, `cover {fileId}`. Cover and room pictures are `CORE_SelectionFiles` items (job folder, Kind Image, no Selection). **Function `clientView`:** drops hidden selections and rooms (with their choices, allowances, pictures, mood boards, notes and room pictures) on the server; strips `hiddenRooms` and the cover pointer; sends the cover and room pictures as wide thumbnails (`cover`, `wide`, 1800 px bound, else `large`); sends allowances and pictures only for selections it sends.
 - **2026-11-30** — **Design v26 → v27:** **See on devices** in the Preview client view bar (the Device Viewer's Client screen on this project's live link; before a link exists it says to make one) and in the Client link dialog beside Copy link. **BW Tool Index v29 → v30:** the *Selections · Client View* tile opened the Design screen (a project list, not what clients see); it now opens the Device Viewer's Client screen (`selections/device-viewer.html?tool=client`).
