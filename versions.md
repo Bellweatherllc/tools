@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v15 |
+| Selections (home) | `selections/index.html` | v16 |
 | Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Process Map v15 → v16** (Byron): card carets the main carets' size (20px, still in the card's 1px line); carets added on Warehouse (down) and Field Mechanics (up, left); the line beside Open my screen reads "Opens the screen for your role, showing your projects or the custom project list you last used."
 - **2026-12-01** — **Selections Process Map v14 → v15** (Byron): no big heading; the top bar reads "Selections *Process Map*" over "How it all fits together"; Trades before Field Mechanics in the Install row; the LC card has carets (in its own 1px line) pointing right to Warehouse and down to the Install row.
 - **2026-12-01** — **Selections home v13 → v14** (Byron): named **Selections Process Map** (top bar "Selections *Process Map*", like the other screens' "Selections *Design View*"; heading and browser tab the same). The read/write table drops the List setup column; a line under it says List setup (admin, in the Tool Index) creates every list except CORE_Projects, CORE_TeamMembers and CORE_Config and imports a job's BuilderTrend print, and that a dot means the screen doesn't use the list.
 - **2026-12-01** — **Selections home v12 → v13** (Byron): no underline on titles on hover; Production's rows are Order and store (LC, Warehouse) then Install (Field Mechanics, Trades); screen types in the order laptop/desktop, tablet, mobile.
