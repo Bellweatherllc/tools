@@ -26,15 +26,15 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v47 |
+| Selections · Design | `selections/design.html` | v48 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v25 |
-| Selections · Field Mechanic | `selections/field-view.html` | v26 |
+| Selections · LC | `selections/lc-portal.html` | v26 |
+| Selections · Field Mechanic | `selections/field-view.html` | v27 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
-| Selections · Warehouse | `selections/warehouse.html` | v15 |
+| Selections · Warehouse | `selections/warehouse.html` | v16 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
 | Selections (home) | `selections/index.html` | v22 |
-| Selections · Sales | `selections/sales.html` | v14 |
+| Selections · Sales | `selections/sales.html` | v15 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections one header** (Byron; cross-page): **Sales v15, Design v48, LC v26, Warehouse v16, Field Mechanic v27.** The top bar is the same markup on all five, styled only by `lib/selections-nav.js` (scoped to `header.bwtb`, so no page can differ; Warehouse's "SharePoint" label had no style of its own). Left: mark | **Selections** · status dot · SharePoint · v#, and under it first-name pills: yours, then everyone else signed in, as on the Pipeline (CORE_Presence: your LastBeat every 30 s, others seen in the last 90 s; live site only). Right: the screen links, ? at the far right. **Warehouse:** sized down to match the office screens (rail 132→104px, body 16→15px, heading 34→28px, cards and buttons tighter, touch targets kept at 40–44px).
 - **2026-12-01** — **Selections Design v46 → v47** (Byron): client page room bar: after Whole house, a group button marked the group before it (its room row and notch too) on shorter laptop screens. The bar now marks the last room or group heading that has passed under it after each scroll, whatever the window height.
 - **2026-12-01** — **Selections Sales v13 → v14** (Byron): **Alerts**, set per project, so the salesperson knows to reach out to the designer and the client. Big-picture only: the project total over its allowances by $X or Y% (default $5,000 or 5%); one decision over its allowance by $X or Y% (default $2,500 or 25%); a finished tier (every selection approved) over by $X (default $2,500); each can be turned off; dollar or percent, whichever comes first. Worked out live; settings and follow-ups saved in `CORE_SelectionDesignDocs` (Job <job>, Collection `salesAlerts`, DocId `settings`). On the project: an Alerts box (who to contact: the designer from the Pipeline, and the client) with **Followed up** per alert and **Alert settings**; in the project list: "N alerts to follow up". A followed-up decision is the same "Followed up" mark as in the list; a followed-up total or tier returns only if it grows by the dollar amount again.
 - **2026-12-01** — **Selections top bar, second pass** (Byron; cross-page): **Sales v13, Design v46, LC v25, Warehouse v15, Field Mechanic v26.** Left again: the mark, **Selections** and the signed-in name. Right: the screen links (SALES · DESIGN · LC · WAREHOUSE · FM), version, status, and **?** at the far right. Under 1100px the status word hides; on phones the words, then the mark, give way so the five links fit. **New `selections/field-phone.html` v1:** on a computer, Field Mechanic opens inside an iPhone 17 Pro frame (402 × 874, scaled to fit), with **Full width** for the tab; phones, tablets and the Device Viewer open it directly. Inside the frame the screen links open full size and sign-in happens full size (Microsoft's page can't be framed), then it returns to the frame.
