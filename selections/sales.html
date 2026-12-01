@@ -110,6 +110,23 @@ table.sheet{width:100%;border-collapse:collapse;min-width:820px}
 .note-in{width:100%;min-width:150px;margin-top:4px;font-size:13px;padding:5px 8px}
 .back{display:inline-block;margin-top:22px;font-size:14px;color:var(--accent);text-decoration:none;font-weight:500}
 .empty{padding:40px 0;text-align:center;color:var(--muted)}
+.alerts{margin:26px 0 0;border:1px solid var(--line);border-left:4px solid var(--over);border-radius:8px;background:var(--surface);padding:16px 20px}
+.alerts.quiet{border-left-color:var(--line-strong)}
+.al-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.al-head h2{font:400 22px/1.2 var(--serif);margin:0}
+.al-who{font-size:14px;margin:6px 0 10px}
+.al-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.al-item b{font-weight:600}
+.al-item .d{font-size:13px;color:var(--muted);grid-column:1}
+.al-item button,.al-head button,.al-cfg button{border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px 12px;font:500 13px var(--sans);cursor:pointer;color:var(--ink);white-space:nowrap}
+.al-item button{grid-row:1/span 2;grid-column:2}
+.al-cfg{margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:12px 14px;display:grid;gap:10px}
+.al-cfg .r{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px}
+.al-cfg .r>label:first-child{min-width:230px;font-weight:500}
+.al-cfg input[type=number]{width:96px;padding:5px 8px;font:inherit;font-size:14px;border:1px solid var(--line-strong);border-radius:6px}
+.al-cfg .acts{display:flex;gap:8px;align-items:center}
+.al-cfg .acts .primary{background:#263860;border-color:#263860;color:#fff}
+.al-tag{display:inline-block;font-weight:600;color:var(--over)}
 .msg{margin-top:22px;background:var(--accent-soft);border-radius:8px;padding:12px 16px;font-size:14px}
 .msg.bad{background:var(--soft);color:var(--over)}
 footer.f{padding:40px 0 60px}
@@ -147,7 +164,7 @@ footer.f{padding:40px 0 60px}
 <script src="../lib/selections-projects.js"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v13';
+const CORE_VERSION = 'v14';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -250,6 +267,13 @@ const weekFriday=w=>new Date(Date.UTC(2025,0,10)+Math.round(w)*7*864e5).toISOStr
 let ME='', UID='';
 let JOBS=[], byJob={};
 const TOLD=new Map();          // selection item id → {row, data}
+/* Alerts (Sales v14, Byron 2026-12-01): big-picture alerts the salesperson sets per project, so they know to reach out to the designer and
+   the client. Worked out live from the data each time (never stored). Saved per project: CORE_SelectionDesignDocs, Job <job>,
+   Collection 'salesAlerts', DocId 'settings' → Data {total:{on,cents,pct}, single:{on,cents,pct}, tier:{on,cents}, acks:{total:{ou,on,by}, tier:{<n>:{ou,on,by}}}}.
+   An alert fires at the dollar amount OR the percent, whichever comes first (an empty box is not used). A single decision is cleared by
+   "Followed up" (the same mark as in the selection list); a project total or a tier is cleared until it grows by the dollar amount again. */
+const ALERTS=new Map();        // job → {row, data}
+const ALERT_DEF={total:{on:true,cents:500000,pct:5},single:{on:true,cents:250000,pct:25},tier:{on:true,cents:250000}};
 let writeQ=Promise.resolve();
 const queue=fn=>(writeQ=writeQ.then(fn,fn));
 
@@ -313,9 +337,9 @@ function buildJob(job,name,gd,sels,settings){
 
 async function load(){
   conn('','Loading…');
-  const [J,P,S,C,A,PS,TD]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
+  const [J,P,S,C,A,PS,TD,AL]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
     all('CORE_Selections',SEL.S),all('CORE_SelectionChoices',SEL.C),all('CORE_SelectionAllowances',SEL.A),
-    docsIn('portal'),docsIn('salesTold')]);
+    docsIn('portal'),docsIn('salesTold'),docsIn('salesAlerts').catch(()=>[])]);
   const jobs=[...new Set(J.filter(r=>!r.fields.Archived).map(r=>String(r.fields.Job||r.fields.Title||'').trim()).filter(Boolean))];
   const proj=new Map(P.map(r=>[String(r.fields.JobCode||'').trim().toUpperCase(),r]));
   const settings=new Map(PS.filter(d=>d.fields.DocId==='settings').map(d=>[d.fields.Job,parseJ(d.fields.Data)]));
@@ -332,6 +356,7 @@ async function load(){
     return buildJob(j,name,gd.get(j),selBy.get(j),st); });
   byJob=Object.fromEntries(JOBS.map(j=>[j.job,j]));
   for(const d of TD){ const data=parseJ(d.fields.Data); TOLD.set(String(d.fields.DocId),{row:String(d.id),data}); }
+  for(const d of AL||[]) if(d.fields.DocId==='settings') ALERTS.set(String(d.fields.Job),{row:String(d.id),data:parseJ(d.fields.Data)});
   conn('ok','SharePoint');
 }
 
@@ -342,6 +367,44 @@ function saveTold(s,data){ const cur=TOLD.get(s.id); TOLD.set(s.id,{row:cur&&cur
     else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesTold/'+s.id).slice(0,255),Job:s.job,Collection:'salesTold',DocId:s.id,Data}})}); t.row=String(r.id); }
     conn('ok','SharePoint'); }catch(e){ console.error(e); if(cur) TOLD.set(s.id,cur); else TOLD.delete(s.id); conn('bad','Not saved'); flash('"Followed up" was not saved to SharePoint. Reload and try again.'); route(); } }); }
 const told=s=>{ const t=TOLD.get(s.id); return t&&t.data&&t.data.told?t.data:null; };
+function alertCfg(job){ const d=(ALERTS.get(job)||{}).data||{}, o={};
+  for(const k of Object.keys(ALERT_DEF)) o[k]=Object.assign({},ALERT_DEF[k],d[k]||{});
+  o.acks=d.acks||{}; o.custom=!!(d.total||d.single||d.tier); return o; }
+const overBy=(ouC,base,c)=>ouC>0&&((c.cents!=null&&c.cents>0&&ouC>=c.cents)||(c.pct!=null&&c.pct>0&&base>0&&ouC*100>=c.pct*base));
+function alertsFor(j){
+  const c=alertCfg(j.job), out=[], cleared=(ack,ouC,cents)=>ack&&ouC-(ack.ou||0)<Math.max(cents||0,1);
+  if(c.total.on&&overBy(j.ouNow,j.allow,c.total)&&!cleared(c.acks.total,j.ouNow,c.total.cents))
+    out.push({key:'total',title:`Project ${ou(j.ouNow)} over its allowances`,detail:`${j.allow?`Decisions so far are ${pct(j.ouNow/j.allow)} over ${usd(j.allow)} of allowances.`:'No dollar allowances are set on this project, so every chosen price counts as over.'}${c.acks.total?` Followed up at ${ou(c.acks.total.ou)} on ${fmtD(c.acks.total.on)}; it has grown since.`:''}`,ou:j.ouNow});
+  if(c.tier.on) for(const t of j.tiers){ if(!t.n||j.sels.some(s=>s.tier===t.t&&s.open)) continue; const a=c.acks.tier&&c.acks.tier[t.t];
+    if(t.ouNow>0&&t.ouNow>=(c.tier.cents||0)&&!cleared(a,t.ouNow,c.tier.cents))
+      out.push({key:'tier:'+t.t,title:`Tier ${t.t} finished ${ou(t.ouNow)} over`,detail:`Every Tier ${t.t} selection is approved; together they are ${ou(t.ouNow)} over ${usd(t.allow)} of allowances.`,ou:t.ouNow}); }
+  if(c.single.on) for(const s of j.sels){ if(!(s.approved&&s.dollar&&!told(s))) continue;
+    if(overBy(s.ouNow,s.a==null?0:s.a,c.single)) out.push({key:'single:'+s.id,title:`${s.t}: ${ou(s.ouNow)} over`,detail:`${s.a==null?'No allowance':`${usd(s.a)} allowance`}, chosen ${usd(s.price)}${s.ch.length?` (${s.ch.join(' · ')})`:''}${s.d?`, ${fmtD(s.d)}`:''}${s.by?` by ${s.by}`:''}.`,ou:s.ouNow}); }
+  return out;
+}
+function saveAlerts(job,data){ const cur=ALERTS.get(job); ALERTS.set(job,{row:cur&&cur.row||null,data});
+  return queue(async()=>{ try{ const Data=JSON.stringify(data), t=ALERTS.get(job);
+    if(t.row) await g(`${LISTS}/CORE_SelectionDesignDocs/items/${t.row}/fields`,{method:'PATCH',body:JSON.stringify({Data})});
+    else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesAlerts/'+job).slice(0,255),Job:job,Collection:'salesAlerts',DocId:'settings',Data}})}); t.row=String(r.id); }
+    conn('ok','SharePoint'); }catch(e){ console.error(e); if(cur) ALERTS.set(job,cur); else ALERTS.delete(job); conn('bad','Not saved'); flash('The alert settings were not saved to SharePoint. Reload and try again.'); route(); } }); }
+let alertCfgOpen=false;
+function alertsHtml(j){
+  const c=alertCfg(j.job), list=alertsFor(j), p=window.SelProjects&&SelProjects.project?SelProjects.project(j.job):null, des=p&&p.team&&p.team.des;
+  const rule=[c.total.on?`project over ${[c.total.cents?usd(c.total.cents):'',c.total.pct?c.total.pct+'%':''].filter(Boolean).join(' or ')}`:'',
+    c.single.on?`a decision over ${[c.single.cents?usd(c.single.cents):'',c.single.pct?c.single.pct+'%':''].filter(Boolean).join(' or ')}`:'',
+    c.tier.on?`a finished tier over ${usd(c.tier.cents||0)}`:''].filter(Boolean);
+  const num=(id,v,step,lbl)=>`<input type="number" id="${id}" min="0" step="${step}" value="${v==null||v===''?'':v}" aria-label="${lbl}">`;
+  const cfg=alertCfgOpen?`<div class="al-cfg" id="alCfg">
+      <div class="r"><label><input type="checkbox" id="al-total-on"${c.total.on?' checked':''}> Project total over</label>$ ${num('al-total-usd',c.total.cents?Math.round(c.total.cents/100):'',500,'Dollars')} or ${num('al-total-pct',c.total.pct||'',1,'Percent of allowances')} % of allowances</div>
+      <div class="r"><label><input type="checkbox" id="al-single-on"${c.single.on?' checked':''}> One decision over</label>$ ${num('al-single-usd',c.single.cents?Math.round(c.single.cents/100):'',250,'Dollars')} or ${num('al-single-pct',c.single.pct||'',5,'Percent of its allowance')} % of its allowance</div>
+      <div class="r"><label><input type="checkbox" id="al-tier-on"${c.tier.on?' checked':''}> A finished tier over</label>$ ${num('al-tier-usd',c.tier.cents?Math.round(c.tier.cents/100):'',500,'Dollars')}</div>
+      <p class="note" style="margin:0">Whichever comes first: the dollar amount or the percent. Leave a box empty to use only the other. These settings are for ${esc(j.name)} only, and everyone on Sales sees them.</p>
+      <div class="acts"><button class="primary" data-alert-save="${esc(j.job)}">Save</button><button data-alert-reset="${esc(j.job)}">Back to defaults</button><button data-alert-cfg>Cancel</button></div></div>`:'';
+  return `<section class="alerts${list.length?'':' quiet'}" id="alerts"><div class="al-head"><h2>${list.length?`${list.length} ${list.length===1?'alert':'alerts'} to follow up`:'No alerts'}</h2><button data-alert-cfg aria-expanded="${alertCfgOpen}">Alert settings${c.custom?'':' (defaults)'}</button></div>
+    ${cfg}
+    ${list.length?`<p class="al-who">Reach out to the designer${des?` (<b>${esc(des)}</b>)`:''} and the client, then mark each one followed up.</p>${list.map(a=>`<div class="al-item"><b>${esc(a.title)}</b><span class="d">${esc(a.detail)}</span><button data-alert-ack="${esc(j.job)}|${esc(a.key)}">Followed up</button></div>`).join('')}`
+      :`<p class="note" style="margin:6px 0 0">${rule.length?`You’re alerted when the ${rule.join('; ')}.`:'Alerts are off for this project.'} Smaller overages show in the list below, not here.</p>`}</section>`;
+}
 let flashMsg='';
 function flash(m){ flashMsg=m; route(); }
 
@@ -366,7 +429,8 @@ function viewProjects(){
     return a.name.localeCompare(b.name);});
   const noSel=SelProjects.jobs().filter(p=>!jobFor(p.code));
   const rows=list.map(j=>{
-    const w=[];
+    const w=[], al=alertsFor(j);
+    if(al.length) w.push(`<span class="al-tag">${al.length} ${al.length===1?'alert':'alerts'} to follow up</span>`);
     if(j.recent) w.push(`<span class="${ouCls(j.recent)}">${ou(j.recent)}</span> in the last 30 days`);
     const ut=untold(j); if(ut.length) w.push(`${ut.length} ${ut.length===1?'overage':'overages'} to follow up`);
     const last=j.log.filter(s=>s.d).sort((a,b)=>String(b.d).localeCompare(String(a.d)))[0]; if(last) w.push(`Last choice ${fmtD(last.d)}`);
@@ -452,6 +516,7 @@ function viewJob(code){
       <div><dt>Overages to follow up</dt><dd class="${ouCls(utSum)}">${ou(utSum)}<small>${ut.length} choices above allowance</small></dd></div>
       <div><dt>Possible when approved</dt><dd>${j.openN?range(j.lo,j.hi):ou(j.ouNow)}<small>${j.openN} open, ${usd(j.openAllow)} of allowance${j.unpricedN?`, ${j.unpricedN} with no priced option`:''}</small></dd></div>
     </dl>
+    ${alertsHtml(j)}
     <div class="hero-rings">
       <figure class="rset">${ringsSvg(j.tiers,120,'gpct')}<figcaption>Gathered</figcaption></figure>
       <figure class="rset">${ringsSvg(j.tiers,120)}<figcaption>Approved</figcaption></figure>
@@ -486,7 +551,19 @@ document.addEventListener('click',e=>{
   if(b&&b.dataset.link==='retry'){ const j=b.closest('#linkLine').dataset.job; linkRead(j); paintLink(j); return; }
   if(b&&b.dataset.sort){ pSort=b.dataset.sort; route(); return; }
   if(b&&b.dataset.filter){ jFilter=b.dataset.filter; route(); return; }
-  if(e.target.closest('label.told,input')) return;
+  if(b&&b.hasAttribute('data-alert-cfg')){ alertCfgOpen=!alertCfgOpen; route(); if(alertCfgOpen){ const f=document.getElementById('al-total-usd'); if(f) f.focus(); } return; }
+  if(b&&b.dataset.alertReset){ const job=b.dataset.alertReset, d=Object.assign({},(ALERTS.get(job)||{}).data||{}); delete d.total; delete d.single; delete d.tier; alertCfgOpen=false; saveAlerts(job,d); route(); return; }
+  if(b&&b.dataset.alertSave){ const job=b.dataset.alertSave, d=Object.assign({},(ALERTS.get(job)||{}).data||{}), v=id=>{ const x=document.getElementById(id); const n=x&&x.value!==''?Math.max(0,Number(x.value)):null; return Number.isFinite(n)?n:null; }, on=id=>!!(document.getElementById(id)||{}).checked;
+    const cents=x=>x==null?null:Math.round(x)*100;   // whole dollars; money in integer cents
+    d.total={on:on('al-total-on'),cents:cents(v('al-total-usd')),pct:v('al-total-pct')}; d.single={on:on('al-single-on'),cents:cents(v('al-single-usd')),pct:v('al-single-pct')}; d.tier={on:on('al-tier-on'),cents:cents(v('al-tier-usd'))};
+    alertCfgOpen=false; saveAlerts(job,d); route(); return; }
+  if(b&&b.dataset.alertAck){ const [job,key]=b.dataset.alertAck.split('|'), j=byJob[job]; if(!j) return;
+    if(key.startsWith('single:')){ const s=selById(key.slice(7)); if(!s) return; const prev=TOLD.get(s.id), pd=prev&&prev.data||{}; saveTold(s,{told:true,on:TODAY,by:ME,note:pd.note||'',ouCents:s.ouNow,price:s.price}); route(); return; }
+    const d=Object.assign({},(ALERTS.get(job)||{}).data||{}), acks=Object.assign({},d.acks||{}), mark={on:TODAY,by:ME};
+    if(key==='total') acks.total=Object.assign({ou:j.ouNow},mark);
+    else if(key.startsWith('tier:')){ const t=Number(key.slice(5)), tt=j.tiers.find(x=>x.t===t); acks.tier=Object.assign({},acks.tier||{},{[t]:Object.assign({ou:tt?tt.ouNow:0},mark)}); }
+    d.acks=acks; saveAlerts(job,d); route(); return; }
+  if(e.target.closest('label.told,input,#alerts')) return;
   const r=e.target.closest('tr[data-open]'); if(r){ jFilter='all'; flashMsg=''; location.hash='job-'+encodeURIComponent(r.dataset.open); window.scrollTo(0,0); }
 });
 const selById=id=>{ for(const j of JOBS){ const s=j.sels.find(x=>x.id===id); if(s) return s; } return null; };
