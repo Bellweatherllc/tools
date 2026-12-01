@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v17 |
+| Selections (home) | `selections/index.html` | v18 |
 | Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Process Map v17 → v18** (Byron): the data section no longer mentions the Tool Index or List setup; it says what R, W and a dot mean.
 - **2026-12-01** — **Selections Process Map v16 → v17** (Byron): the Microsoft sign-in wording is gone (the intro's sign-in sentences, the Open my screen tooltip's "Signs you in", the client row's "with no sign-in").
 - **2026-12-01** — **Selections Process Map v15 → v16** (Byron): card carets the main carets' size (20px, still in the card's 1px line); carets added on Warehouse (down) and Field Mechanics (up, left); the line beside Open my screen reads "Opens the screen for your role, showing your projects or the custom project list you last used."
 - **2026-12-01** — **Selections Process Map v14 → v15** (Byron): no big heading; the top bar reads "Selections *Process Map*" over "How it all fits together"; Trades before Field Mechanics in the Install row; the LC card has carets (in its own 1px line) pointing right to Warehouse and down to the Install row.
