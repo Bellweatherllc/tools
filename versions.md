@@ -26,14 +26,14 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v44 |
+| Selections · Design | `selections/design.html` | v45 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v23 |
-| Selections · Field Mechanic | `selections/field-view.html` | v24 |
-| Selections · Warehouse | `selections/warehouse.html` | v13 |
+| Selections · LC | `selections/lc-portal.html` | v24 |
+| Selections · Field Mechanic | `selections/field-view.html` | v25 |
+| Selections · Warehouse | `selections/warehouse.html` | v14 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v20 |
-| Selections · Sales | `selections/sales.html` | v11 |
+| Selections (home) | `selections/index.html` | v21 |
+| Selections · Sales | `selections/sales.html` | v12 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections top bar: screen links** (Byron; cross-page, one chat): **Sales v11 → v12, Design v44 → v45, LC v23 → v24, Warehouse v13 → v14, Field Mechanic v24 → v25, Process Map v20 → v21.** The navy top bar lists **SALES · DESIGN · LC · WAREHOUSE · FM** (new `lib/selections-nav.js`), the current screen marked; the others open on the same project (`?job=`). Gone: the "Selections <X> View" title, the "<X> View ▾" menu beside the project name (`SelProjects.screenButtonHtml()` returns ''), and the Warehouse / Field "← Back" button. The signed-in name moves to the right of the bar (hidden under 900px); on phones under 480px the logo square gives way so the five fit. Clients never see the bar. **Sales:** "Client told" is now **Followed up**; "Client not told" is **Overages to follow up** (filter "To follow up"; project list "N overages to follow up"); stored data unchanged (`salesTold`). Process Map wording to match.
 - **2026-12-01** — **Selections Design v43 → v44** (Byron): Schedules: the list of schedules has **Download full PDF** (every schedule in one PDF: a contents page with page links, then each schedule from a new page, headed with its own title and revision; "Include selections still pending" on the list too). Each schedule keeps its own Download PDF.
 - **2026-12-01** — **Selections Design v42 → v43** (Byron): the client link moves into **Project settings** (address read only, Copy, Turn off, or Make a link; changing it keeps other unsaved settings). Off the main page: the link line under the project name and **Add inspiration board** (set in Project settings; a saved board still shows as Inspiration board top right). Off the client page: the **Client link** button in the preview bar, and the footer's line with the contacts and emails under it (the footer keeps the wordmark, thank-you and Back to top).
 - **2026-12-01** — **Selections Design v41 → v42** (Byron): a **Client view** tab between Mood boards and Meetings is the one way to the client's page: with a client link it opens the page (with Edit client view, Client link and See on devices in its bar); with none it opens the Client link dialog (Make a link, or Preview client view first). The top right is only the inspiration board and Project settings (Client link and Preview client view removed). The client link line under the project name shows the address as plain text with Copy and Turn off only (no Open, no See on devices).
