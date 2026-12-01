@@ -31,8 +31,8 @@ Last updated: 2026-11-30
 | Selections · LC | `selections/lc-portal.html` | v24 |
 | Selections · Field Mechanic | `selections/field-view.html` | v25 |
 | Selections · Warehouse | `selections/warehouse.html` | v14 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v21 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v5 |
+| Selections (home) | `selections/index.html` | v22 |
 | Selections · Sales | `selections/sales.html` | v12 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Process Map v21 → v22, Device Viewer v4 → v5** (Byron): Warehouse is designed for laptop/desktop and tablet. The Process Map shows both screen types for Warehouse. The Device Viewer lists the devices each screen is designed for first, labelled "designed for" (Warehouse: tablets, then laptops and desktops; LC: laptops; FM: phones; Client: all three), the others after them labelled "not designed for".
 - **2026-12-01** — **Selections top bar: screen links** (Byron; cross-page, one chat): **Sales v11 → v12, Design v44 → v45, LC v23 → v24, Warehouse v13 → v14, Field Mechanic v24 → v25, Process Map v20 → v21.** The navy top bar lists **SALES · DESIGN · LC · WAREHOUSE · FM** (new `lib/selections-nav.js`), the current screen marked; the others open on the same project (`?job=`). Gone: the "Selections <X> View" title, the "<X> View ▾" menu beside the project name (`SelProjects.screenButtonHtml()` returns ''), and the Warehouse / Field "← Back" button. The signed-in name moves to the right of the bar (hidden under 900px); on phones under 480px the logo square gives way so the five fit. Clients never see the bar. **Sales:** "Client told" is now **Followed up**; "Client not told" is **Overages to follow up** (filter "To follow up"; project list "N overages to follow up"); stored data unchanged (`salesTold`). Process Map wording to match.
 - **2026-12-01** — **Selections Design v43 → v44** (Byron): Schedules: the list of schedules has **Download full PDF** (every schedule in one PDF: a contents page with page links, then each schedule from a new page, headed with its own title and revision; "Include selections still pending" on the list too). Each schedule keeps its own Download PDF.
 - **2026-12-01** — **Selections Design v42 → v43** (Byron): the client link moves into **Project settings** (address read only, Copy, Turn off, or Make a link; changing it keeps other unsaved settings). Off the main page: the link line under the project name and **Add inspiration board** (set in Project settings; a saved board still shows as Inspiration board top right). Off the client page: the **Client link** button in the preview bar, and the footer's line with the contacts and emails under it (the footer keeps the wordmark, thank-you and Back to top).
