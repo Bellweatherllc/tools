@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v40 |
+| Selections · Design | `selections/design.html` | v41 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v23 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Design v40 → v41** (Byron): the header links (Inspiration board, Client link, Preview client view, Project settings) stay top right. With a client link on, the link line under the project name made the left side too wide and pushed them onto their own row, left-aligned; from 900px wide the left side now gives way (the link address shortens).
 - **2026-12-01** — **Selections Design v39 → v40** (Byron): client view. The notch under the open room group is larger. **Back to top:** a round button in the bottom corner appears once you are well down the page (more than 1.5 screens) and returns to the header; the footer also has Back to top.
 - **2026-12-01** — **Selections Design v38 → v39** (Byron): client view. The header has **Selections by room** and **Still to choose** (with its count) as two separate pages; the room bar lists rooms only, and an open selection is listed once, on Still to choose (sorted by date needed; an item opens its panel, its room name goes to that room). A room says "N still to choose" as a link there. Each room ends with **Renderings** after its selections; a room with no pictures shows a placeholder by default, which a designer removes (or puts back) per room in Edit client view (`portal/settings` `renderOff`). **Contact** no longer scrolls to the footer: "Email your designer" (header, next meeting) and "Ask about this selection" open the client's email app addressed to the designer (the PM if the designer has no email) with the subject filled in; footer emails are links. The open group's notch is white and points down into the room row, and the room row starts under its group.
 - **2026-12-01** — **LC v22 → v23** (Byron): the Plans link opens `<project>/3. Plans…/3. Plans`, found at runtime: the exact Doc Linker path first, then the project's folder whose name starts "3" and mentions Plans (e.g. "3. Plans, Engineering & Permits"), then its "3. Plans" sub-folder; the first level if that is missing; the project folder only when there is no Plans folder. Before, any project whose first folder wasn't named exactly "3. Plans, Engineering" opened the project folder.
