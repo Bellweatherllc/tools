@@ -13,7 +13,7 @@ Last updated: 2026-11-30
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1201 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v85 |
+| Levels of Development | `levels-of-development.html` | v86 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — Levels of Development v85 → v86: per Byron, wording tweak to the Message-box card-mechanics line — "whoever clicks Create Request Card below" → "no matter who clicks Create Request Card."
 - **2026-12-01** — Selections: **one shell for Sales, Design and LC** (Byron: moving between them shifted padding and position, and Design flashed a blank "Selections" page). **Shared header** in `lib/selections-projects.js`: a back link row ("← Selections" on project lists, "← <list>" on a project), the title row (48px tall: a 30px list title and a 34px project name sit on the same line) with the view menu, then the meta line; `projectHeadHtml()` for project pages. Every list and project view puts it in the same place: 24px under the top bar, in a 1200px column with 28px sides, on one page grey `#F2F3F4`. **No flash:** the shared picker remembers project and list names for the browser tab (`sessionStorage`, read cache only), and each screen draws its header from them at once (`skeletonHtml()`) before sign-in and data; Sales shows its page at once and the sign-in screen only when signed out. **Design v37 → v38:** shared header (project type and address as its meta line), round **?** for Help, page grey. **Sales v10 → v11:** shared header, page grey, header 24px under the top bar. **LC v21 → v22:** shared header leads every project view with LC's tabs under it (the sticky tab bar above the title is gone, and so are the "<project> selections", "Pull for…", "… receipts" and "Trade kit for…" headings); the same column and grey as Sales and Design.
 - **2026-12-01** — Levels of Development v84 → v85: per Byron — moved the card-mechanics explanation (added in v84, up near Requested Assessors) to sit right above the Message box instead, and folded in who the card comes from: "Sent as a Trello card to everyone checked above, carrying the project link and the deadline (if set). The card is always created under Byron's Trello account, whoever clicks Create Request Card below." Manual updated to match (the same fact is no longer stated twice).
 - **2026-12-01** — Levels of Development v83 → v84: per Byron — Message header now reads "Message (Customize as needed)", and a new line under the checked-off assessors spells out what Create Request Card actually does: sends a Trello card to everyone checked, carrying the project link, the deadline (if set), and the message. Manual also now notes the card always shows as created by Byron in Trello regardless of who in Bellweather clicks the button — the proxy's Trello credential is one shared account, not tied to whoever's signed in to LOD.
