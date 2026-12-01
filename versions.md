@@ -13,7 +13,7 @@ Last updated: 2026-11-30
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1201 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v83 |
+| Levels of Development | `levels-of-development.html` | v84 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — Levels of Development v83 → v84: per Byron — Message header now reads "Message (Customize as needed)", and a new line under the checked-off assessors spells out what Create Request Card actually does: sends a Trello card to everyone checked, carrying the project link, the deadline (if set), and the message. Manual also now notes the card always shows as created by Byron in Trello regardless of who in Bellweather clicks the button — the proxy's Trello credential is one shared account, not tied to whoever's signed in to LOD.
 - **2026-11-30** — Selections, one project picker look (Byron): **Design v35 → v37:** the project list is a table like Sales': no "Pick a project" heading (the list title leads, just under the top bar); one row per project with **Gathered** rings for Tiers 1–3, the **next tier deadline** (with days to go, and a red count past their tier date) and **open selections** (need options / waiting for a decision); projects with no selections still have a row; sort by soonest deadline (past due first) or name. Data read once per page (all selections, options and project settings; tier dates from each project's GanttData); standard tiers by category unless changed. The project name is 34px. **Sales v9 → v10:** the project name is 34px, as on Design and LC.
 - **2026-11-30** — Selections (Byron): **Design v34 → v35:** no *Projects* button in the top bar (the project name is the switcher). **Sales v8 → v9:** no light / dark switch; Sales is always light. **Shared project picker** (`lib/selections-projects.js`, Sales, Design and LC): everyone active in `CORE_TeamMembers` whose Department is Sales or Design is listed under People (Salespeople / Designers) even with no signed project yet; before, a salesperson whose projects were all Leads was missing.
 - **2026-11-30** — **Design v33 → v34: Project settings (Byron).** No logo (the Bellweather wordmark always; a logo saved earlier no longer shows). **Address from Projects Manager** (`CORE_Projects.Address`, read on every load, not saved with the settings; a box only when Projects Manager has none). **No target material budget** in the dialog (it stays on the Budget tracker, where it is typed). **Tier dates from the Pipeline**, read only, read on every load; dates typed in earlier are no longer used. **No Pipeline link field:** a fixed *Open the Pipeline* link (`project-pipeline.html?focus=design`), also on the selection sheet's no-tier-dates banner. **Standard tiers by category:** every category starts on Bellweather's standard (T1 01–06, T2 07–09, T3 10–15, none for 16), a project changes a category, a line can still be changed; only changes from the standard are saved (`tierByCategory`). Function `clientView`: sends the Projects Manager address with the project.
