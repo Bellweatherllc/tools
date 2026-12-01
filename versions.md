@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v42 |
+| Selections · Design | `selections/design.html` | v43 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v23 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Design v42 → v43** (Byron): the client link moves into **Project settings** (address read only, Copy, Turn off, or Make a link; changing it keeps other unsaved settings). Off the main page: the link line under the project name and **Add inspiration board** (set in Project settings; a saved board still shows as Inspiration board top right). Off the client page: the **Client link** button in the preview bar, and the footer's line with the contacts and emails under it (the footer keeps the wordmark, thank-you and Back to top).
 - **2026-12-01** — **Selections Design v41 → v42** (Byron): a **Client view** tab between Mood boards and Meetings is the one way to the client's page: with a client link it opens the page (with Edit client view, Client link and See on devices in its bar); with none it opens the Client link dialog (Make a link, or Preview client view first). The top right is only the inspiration board and Project settings (Client link and Preview client view removed). The client link line under the project name shows the address as plain text with Copy and Turn off only (no Open, no See on devices).
 - **2026-12-01** — **Selections Design v40 → v41** (Byron): the header links (Inspiration board, Client link, Preview client view, Project settings) stay top right. With a client link on, the link line under the project name made the left side too wide and pushed them onto their own row, left-aligned; from 900px wide the left side now gives way (the link address shortens).
 - **2026-12-01** — **Selections Design v39 → v40** (Byron): client view. The notch under the open room group is larger. **Back to top:** a round button in the bottom corner appears once you are well down the page (more than 1.5 screens) and returns to the header; the footer also has Back to top.
