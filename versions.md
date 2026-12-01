@@ -26,14 +26,14 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v37 |
+| Selections · Design | `selections/design.html` | v38 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v21 |
+| Selections · LC | `selections/lc-portal.html` | v22 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
 | Selections (home) | `selections/index.html` | v7 |
-| Selections · Sales | `selections/sales.html` | v10 |
+| Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — Selections: **one shell for Sales, Design and LC** (Byron: moving between them shifted padding and position, and Design flashed a blank "Selections" page). **Shared header** in `lib/selections-projects.js`: a back link row ("← Selections" on project lists, "← <list>" on a project), the title row (48px tall: a 30px list title and a 34px project name sit on the same line) with the view menu, then the meta line; `projectHeadHtml()` for project pages. Every list and project view puts it in the same place: 24px under the top bar, in a 1200px column with 28px sides, on one page grey `#F2F3F4`. **No flash:** the shared picker remembers project and list names for the browser tab (`sessionStorage`, read cache only), and each screen draws its header from them at once (`skeletonHtml()`) before sign-in and data; Sales shows its page at once and the sign-in screen only when signed out. **Design v37 → v38:** shared header (project type and address as its meta line), round **?** for Help, page grey. **Sales v10 → v11:** shared header, page grey, header 24px under the top bar. **LC v21 → v22:** shared header leads every project view with LC's tabs under it (the sticky tab bar above the title is gone, and so are the "<project> selections", "Pull for…", "… receipts" and "Trade kit for…" headings); the same column and grey as Sales and Design.
 - **2026-11-30** — Selections, one project picker look (Byron): **Design v35 → v37:** the project list is a table like Sales': no "Pick a project" heading (the list title leads, just under the top bar); one row per project with **Gathered** rings for Tiers 1–3, the **next tier deadline** (with days to go, and a red count past their tier date) and **open selections** (need options / waiting for a decision); projects with no selections still have a row; sort by soonest deadline (past due first) or name. Data read once per page (all selections, options and project settings; tier dates from each project's GanttData); standard tiers by category unless changed. The project name is 34px. **Sales v9 → v10:** the project name is 34px, as on Design and LC.
 - **2026-11-30** — Selections (Byron): **Design v34 → v35:** no *Projects* button in the top bar (the project name is the switcher). **Sales v8 → v9:** no light / dark switch; Sales is always light. **Shared project picker** (`lib/selections-projects.js`, Sales, Design and LC): everyone active in `CORE_TeamMembers` whose Department is Sales or Design is listed under People (Salespeople / Designers) even with no signed project yet; before, a salesperson whose projects were all Leads was missing.
 - **2026-11-30** — **Design v33 → v34: Project settings (Byron).** No logo (the Bellweather wordmark always; a logo saved earlier no longer shows). **Address from Projects Manager** (`CORE_Projects.Address`, read on every load, not saved with the settings; a box only when Projects Manager has none). **No target material budget** in the dialog (it stays on the Budget tracker, where it is typed). **Tier dates from the Pipeline**, read only, read on every load; dates typed in earlier are no longer used. **No Pipeline link field:** a fixed *Open the Pipeline* link (`project-pipeline.html?focus=design`), also on the selection sheet's no-tier-dates banner. **Standard tiers by category:** every category starts on Bellweather's standard (T1 01–06, T2 07–09, T3 10–15, none for 16), a project changes a category, a line can still be changed; only changes from the standard are saved (`tierByCategory`). Function `clientView`: sends the Projects Manager address with the project.

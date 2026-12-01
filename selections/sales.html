@@ -18,7 +18,7 @@
 @font-face{font-family:'Swear Text';src:url('https://bellweatherllc.github.io/tools/fonts/SwearText-Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap;}
 /* Tokens and chrome copied from the Design screen (design.html). */
 :root{
-  --bg:#F6F6F4; --surface:#FFFFFF; --soft:#EEEFEC; --band:#E4E6E1; --ink:#1E2326; --muted:#646C74; --line:#DFE1DD; --line-strong:#C6CAC4;
+  --bg:#F2F3F4; --surface:#FFFFFF; --soft:#EEEFEC; --band:#E4E6E1; --ink:#1E2326; --muted:#646C74; --line:#DFE1DD; --line-strong:#C6CAC4;
   --accent:#2E4A55; --accent-ink:#FFFFFF; --accent-soft:#E1EAED;
   --ok:#3D6443; --warn:#875C19; --over:#94392A;
   --t1:#263860; --t2:#3F7A8C; --t3:#A0705A; --track:#E4E6E1; --star:#B07A12;
@@ -32,6 +32,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wrap{max-width:1200px;margin:0 auto;padding:0 28px}
+#view{padding-top:24px}   /* the header starts 24px under the top bar, as on Design and LC */
 @media (max-width:640px){.wrap{padding:0 16px}}
 
 /* CORE Tool Topbar, same as the other selections screens */
@@ -131,11 +132,11 @@ footer.f{padding:40px 0 60px}
   <button class="btn" id="signInBtn">Sign in</button>
   <p class="lbl" id="gateMsg"></p>
 </div></div>
-<div id="appWrap" class="hidden">
+<div id="appWrap">
   <header class="bwtb"><div class="bwtb-left"><img class="bwtb-logo" src="https://bellweatherllc.github.io/tools/logos/Monogram-W.svg" alt="Bellweather"><div class="bwtb-div"></div><div style="min-width:0"><div class="bwtb-title"><span class="bwtb-app">Selections </span><em>Sales View</em></div><div class="bwtb-sub" id="bwtbSub"></div></div></div>
     <div class="bwtb-right"><a class="bwtb-help" href="sales-manual.html" target="_blank" rel="noopener" aria-label="Help manual" data-tip="Help manual" data-tip-d="Opens in a new tab">?</a><span class="bwtb-ver" id="versionBadge"></span><span class="bwtb-dot" id="bwtbDot"></span><span class="bwtb-conn" id="bwtbConn">Connecting…</span></div></header>
   <div class="wrap">
-    <main id="view"><p class="empty">Loading selections…</p></main>
+    <main id="view"></main>
     <footer class="f note">Over/Under is the chosen price less the allowance. Prices include markup, so it is what the client pays. Positive means above allowance, negative means below. Selections with a non-dollar allowance (owner supplied, trade supplied, included) are left out of the money.</footer>
   </div>
 </div>
@@ -145,7 +146,7 @@ footer.f{padding:40px 0 60px}
 <script src="../lib/selections-projects.js"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v10';
+const CORE_VERSION = 'v11';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -439,8 +440,7 @@ function viewJob(code){
     <td>${a?'Client told '+fmtD(a.on):'<span class="muted">Not told</span>'}</td></tr>`;}).join('');
   const nextT=j.tiers.find(t=>t.date&&daysTo(t.date)>=0);
   $('#view').innerHTML=`${msgHtml()}
-    <a class="back" href="#projects">← ${esc(SelProjects.list().name)}</a>
-    <div style="display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap"><h1 class="page" style="margin-top:8px">${SelProjects.projectTitleHtml(j.job,j.name)}</h1><span style="margin-top:12px">${SelProjects.screenButtonHtml(j.job)}</span></div>
+    ${SelProjects.projectHeadHtml(j.job,j.name,{back:{href:'#projects'}})}
     <p class="link-line" id="linkLine" data-job="${esc(j.job)}">${linkHtml(j.job)}</p>
     <p class="lede">CA signing ${j.ca?fmtD(j.ca):'not set in the Pipeline'}${nextT?` · next: Tier ${nextT.t} due ${fmtD(nextT.date)}`:''}</p>
     <dl class="summary">
@@ -499,10 +499,11 @@ window.addEventListener('hashchange',()=>{ flashMsg=''; LINKS.clear(); route(); 
 
 /* ---------- start: sign in ---------- */
 document.getElementById('signInBtn').onclick=()=>{ const b=document.getElementById('signInBtn'); b.disabled=true; document.getElementById('gateMsg').textContent='Signing in…'; SherpaAuth.signIn().catch(err=>{ b.disabled=false; document.getElementById('gateMsg').textContent='Sign-in failed: '+err.message; }); };
+{ const q=new URLSearchParams(location.search).get('job')||(/^#job-(.+)$/.exec(location.hash)||[])[1]; $('#view').innerHTML=SelProjects.skeletonHtml('sales',q?decodeURIComponent(q):'')+'<p class="empty">Loading selections…</p>'; }
 (async()=>{
-  try{ await SherpaAuth.init(); }catch(e){ document.getElementById('gate').classList.remove('hidden'); document.getElementById('gateMsg').textContent=e.message; return; }
-  if(!SherpaAuth.isSignedIn()){ document.getElementById('gate').classList.remove('hidden'); return; }
-  document.getElementById('appWrap').classList.remove('hidden');
+  const signedOut=m=>{ document.getElementById('appWrap').classList.add('hidden'); document.getElementById('gate').classList.remove('hidden'); if(m) document.getElementById('gateMsg').textContent=m; };
+  try{ await SherpaAuth.init(); }catch(e){ signedOut(e.message); return; }
+  if(!SherpaAuth.isSignedIn()){ signedOut(); return; }
   { const a=SherpaAuth.getAccount(); ME=(a&&(a.name||a.username))||''; UID=(a&&(a.username||a.name))||''; document.getElementById('bwtbSub').textContent=ME; }
   { const q=new URLSearchParams(location.search).get('job'); if(q){ history.replaceState(null,'',location.pathname+'#job-'+encodeURIComponent(q)); } }
   try{ await Promise.all([load(),SelProjects.init({screen:'sales',onChange:route,onOpen:code=>{ flashMsg=''; location.hash='job-'+encodeURIComponent(code); window.scrollTo(0,0); },onKey:()=>{ if(location.hash.startsWith('#job-')) location.hash='projects'; }})]); route(); }
