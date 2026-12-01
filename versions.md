@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v19 |
+| Selections (home) | `selections/index.html` | v20 |
 | Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Process Map v19 → v20** (Byron): the Trades card is not a link (not designed yet: no hover); the whole Client link card opens the Device Viewer's client screen, with hover, and "See on devices" stays as its label.
 - **2026-12-01** — **Selections Process Map v18 → v19** (Byron): in the read/write table, "doesn't use the list" is a light open circle (○) instead of a barely visible dot.
 - **2026-12-01** — **BW Tool Index v30 → v31** (Byron): the Selections home tile is "Selections Process Map"; the Selections List Setup tile is gone from the index. The page itself stays (`selections/selections-setup.html`): it is the only way to import a job's BuilderTrend selections and to create or repair the lists; open it by its address.
 - **2026-12-01** — **Selections Process Map v17 → v18** (Byron): the data section no longer mentions the Tool Index or List setup; it says what R, W and a dot mean.
