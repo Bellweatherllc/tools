@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v10 |
+| Selections (home) | `selections/index.html` | v11 |
 | Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections home v10 → v11** (Byron): the screen type is drawn as small grey outlines with a light grey fill (laptop/desktop, tablet, phone at true relative size, the same line width on all three) instead of words; the whole card is the link; "Logistics Coordinators (LC)" and "Field Mechanics (FM)"; card descriptions brought up to date; no Tool Index link and no light / dark switch in the top bar (light only). The read/write table: the Setup column is "List setup (admin)" (a separate page, not part of Design), the FM column is named FM, client pictures added, and CORE_TeamMembers, CORE_ProjectViews, CORE_Config and the imported cost lines / comments added.
 - **2026-12-01** — **Selections home v9 → v10** (Byron): no vertical line in the client row (the client card stays level with the Design card above); Production's second row (Warehouse, Trades) shares the client row, so those cards start level with the Client link card.
 - **2026-12-01** — **Selections home v8 → v9** (Byron): no line under the Sales, Design and Production heads; every card the same size whatever it holds (as tall as the tallest, recomputed on resize; Production's columns spaced so its cards match Sales' and Design's width); the screen type (Laptop / Tablet / Mobile) in each card's bottom right corner; no grey second title; "Order and store" and "Install" are labels inside their cards; Trades reads "Placeholder – not yet designed"; the client card sits under Design and says its design matches bellweatherdesignbuild.com (fonts, colors, layout) for one consistent brand.
 - **2026-12-01** — **Selections home v7 → v8** (Byron): card titles are the links (no Open, no Manual buttons); the Device Viewer card is gone; each card has plain device labels (Laptop, Tablet, Mobile); the department heads share one row, so the thick line under Sales, Design and Production runs straight across (thick vertical lines still divide the departments); a caret points from the Design panel down to the client row.
