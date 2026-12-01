@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v46 |
+| Selections · Design | `selections/design.html` | v47 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v25 |
 | Selections · Field Mechanic | `selections/field-view.html` | v26 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections Design v46 → v47** (Byron): client page room bar: after Whole house, a group button marked the group before it (its room row and notch too) on shorter laptop screens. The bar now marks the last room or group heading that has passed under it after each scroll, whatever the window height.
 - **2026-12-01** — **Selections Sales v13 → v14** (Byron): **Alerts**, set per project, so the salesperson knows to reach out to the designer and the client. Big-picture only: the project total over its allowances by $X or Y% (default $5,000 or 5%); one decision over its allowance by $X or Y% (default $2,500 or 25%); a finished tier (every selection approved) over by $X (default $2,500); each can be turned off; dollar or percent, whichever comes first. Worked out live; settings and follow-ups saved in `CORE_SelectionDesignDocs` (Job <job>, Collection `salesAlerts`, DocId `settings`). On the project: an Alerts box (who to contact: the designer from the Pipeline, and the client) with **Followed up** per alert and **Alert settings**; in the project list: "N alerts to follow up". A followed-up decision is the same "Followed up" mark as in the list; a followed-up total or tier returns only if it grows by the dollar amount again.
 - **2026-12-01** — **Selections top bar, second pass** (Byron; cross-page): **Sales v13, Design v46, LC v25, Warehouse v15, Field Mechanic v26.** Left again: the mark, **Selections** and the signed-in name. Right: the screen links (SALES · DESIGN · LC · WAREHOUSE · FM), version, status, and **?** at the far right. Under 1100px the status word hides; on phones the words, then the mark, give way so the five links fit. **New `selections/field-phone.html` v1:** on a computer, Field Mechanic opens inside an iPhone 17 Pro frame (402 × 874, scaled to fit), with **Full width** for the tab; phones, tablets and the Device Viewer open it directly. Inside the frame the screen links open full size and sign-in happens full size (Microsoft's page can't be framed), then it returns to the frame.
 - **2026-12-01** — **Process Map v21 → v22, Device Viewer v4 → v5** (Byron): Warehouse is designed for laptop/desktop and tablet. The Process Map shows both screen types for Warehouse. The Device Viewer lists the devices each screen is designed for first, labelled "designed for" (Warehouse: tablets, then laptops and desktops; LC: laptops; FM: phones; Client: all three), the others after them labelled "not designed for".

@@ -1028,7 +1028,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v46';
+const CORE_VERSION = 'v47';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -4031,7 +4031,7 @@ function cvAfter() {
   cvLoadRows(); cvThumbs($("#content")); cvTopShow(); if (!CV.topL) { CV.topL = true; addEventListener("scroll", () => { if (clientUI()) cvTopShow(); }, { passive: true }); }
   document.querySelectorAll("#content img[data-cvcover]").forEach(async el => { const id = el.dataset.cvcover; if (!S.files || !S.files.wideThumb) return;
     const u = await (CV.coverP[id] || (CV.coverP[id] = S.files.wideThumb(id))); CV.coverU[id] = u || null; if (u && el.isConnected) { el.src = u; el.hidden = false; } });
-  if (CV.obs) CV.obs.disconnect();
+  if (CV.obs) CV.obs.disconnect(); if (CV.scrollFn) { removeEventListener("scroll", CV.scrollFn); CV.scrollFn = null; }
   const nav = document.querySelector(".cv-bar"); if (!nav || !("IntersectionObserver" in window)) return;
   /* the bar marks where you are and scrolls itself so that entry is in view (on a large project the marked room was off to the right) */
   const b1 = nav.querySelector(".cv-bar1"), fade = () => { if (b1) b1.classList.toggle("more", b1.scrollLeft + b1.clientWidth < b1.scrollWidth - 2); };
@@ -4053,8 +4053,17 @@ function cvAfter() {
     nt.style.left = Math.max(16, Math.min(br.width - 16, gr.left - br.left + gr.width / 2)) + "px"; nt.hidden = false; };
   if (b1) b1.addEventListener("scroll", () => requestAnimationFrame(align), { passive: true });
   if (!CV.alignR) { CV.alignR = true; addEventListener("resize", () => { if (CV.align) CV.align(); }, { passive: true }); } CV.align = align;
-  CV.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) on(e.target); }), { rootMargin: "-120px 0px -60% 0px" });
-  document.querySelectorAll("#cv-soon, .cv-room[id]").forEach(t => CV.obs.observe(t));
+  /* Design v47 (Byron: after Whole house the room row and the notch were one group behind). Which room is "here" was decided by rooms
+     entering a band of the window; on a short laptop screen a group's first room sat below the band after a jump, so the last room to
+     cross it was the previous group's. Now, after any scroll: the last room or group heading whose top has passed just under the bar. */
+  const secs = [...document.querySelectorAll(".cv-group[id], .cv-room[id]")];
+  const pick = () => { if (!nav.isConnected) return; const line = nav.getBoundingClientRect().bottom + 24; let cur = null;
+    for (const el of secs) { if (el.getBoundingClientRect().top <= line) cur = el; else break; }
+    if (!cur) { if (CV.cur !== null) { CV.cur = null; nav.querySelectorAll(".on").forEach(b => b.classList.remove("on")); nav.querySelectorAll(".cv-sub2").forEach(x => { x.hidden = true; }); align(); } return; }   // above the rooms: nothing marked
+    if (cur.classList.contains("cv-group")) cur = cur.querySelector(".cv-room[id]") || cur;
+    if (cur !== CV.cur || !nav.querySelector(".on")) { CV.cur = cur; on(cur); } };
+  let raf = 0; CV.scrollFn = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pick(); }); };
+  addEventListener("scroll", CV.scrollFn, { passive: true }); CV.cur = undefined; pick();
 }
 function cvDetailHtml(it) {
   const c = chosen(it), td = tierDate(it);
