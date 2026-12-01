@@ -32,7 +32,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
-| Selections (home) | `selections/index.html` | v13 |
+| Selections (home) | `selections/index.html` | v14 |
 | Selections · Sales | `selections/sales.html` | v11 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections home v13 → v14** (Byron): named **Selections Process Map** (top bar "Selections *Process Map*", like the other screens' "Selections *Design View*"; heading and browser tab the same). The read/write table drops the List setup column; a line under it says List setup (admin, in the Tool Index) creates every list except CORE_Projects, CORE_TeamMembers and CORE_Config and imports a job's BuilderTrend print, and that a dot means the screen doesn't use the list.
 - **2026-12-01** — **Selections home v12 → v13** (Byron): no underline on titles on hover; Production's rows are Order and store (LC, Warehouse) then Install (Field Mechanics, Trades); screen types in the order laptop/desktop, tablet, mobile.
 - **2026-12-01** — **Selections home v11 → v12** (Byron): the outline around the whole grid is 3px, the same as the dividing lines.
 - **2026-12-01** — **Selections home v10 → v11** (Byron): the screen type is drawn as small grey outlines with a light grey fill (laptop/desktop, tablet, phone at true relative size, the same line width on all three) instead of words; the whole card is the link; "Logistics Coordinators (LC)" and "Field Mechanics (FM)"; card descriptions brought up to date; no Tool Index link and no light / dark switch in the top bar (light only). The read/write table: the Setup column is "List setup (admin)" (a separate page, not part of Design), the FM column is named FM, client pictures added, and CORE_TeamMembers, CORE_ProjectViews, CORE_Config and the imported cost lines / comments added.
