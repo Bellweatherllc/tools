@@ -1027,7 +1027,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v41';
+const CORE_VERSION = 'v42';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1879,18 +1879,22 @@ function renderHeader() {
   }
   const ll = $("#linkLine"), lk = S.team && !S.preview && S.link && S.link.url ? S.link : null;
   ll.hidden = !lk;
-  ll.innerHTML = lk ? `<span>Client link</span><a class="ll-url" href="${esc(lk.url)}" target="_blank" rel="noopener" data-tip="Opens what the client sees, in a new tab">${esc(lk.url)}</a><button type="button" class="ll-b" data-act="ll-copy">Copy</button><a class="ll-b" href="${esc(lk.url)}" target="_blank" rel="noopener">Open</a><a class="ll-b" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(lk.job || "")}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop, before you send it">See on devices</a><button type="button" class="ll-b danger" data-act="ll-off" data-confirm="Click again to turn off" data-tip="The link stops opening. Make a new one from Client link.">Turn off</button>` : "";
+  /* v42 (Byron): the line is a visual of the link, not a link; Copy and Turn off only. The way in to the client's page is the Client view tab. */
+  ll.innerHTML = lk ? `<span>Client link</span><span class="ll-url">${esc(lk.url)}</span><button type="button" class="ll-b" data-act="ll-copy">Copy</button><button type="button" class="ll-b danger" data-act="ll-off" data-confirm="Click again to turn off" data-tip="The link stops opening for the client. Make a new one from the Client view tab.">Turn off</button>` : "";
   document.body.classList.toggle("cv", clientUI());
   const a = $("#headActions");
   const insp = safeUrl(s.inspirationUrl);
   const team = S.team && !S.preview;
   a.innerHTML = (insp ? `<a class="btn plain" href="${esc(insp)}" target="_blank" rel="noopener" data-tip="Opens in a new tab">Inspiration board</a>` : team ? `<button class="btn plain" data-act="settings-insp" data-tip="Add the link to this project's inspiration board (Pinterest, Houzz, a shared folder)">Add inspiration board</button>` : "")
-    + (team ? `<button class="btn plain" data-act="client-link">Client link</button><button class="btn plain" data-act="preview">Preview client view</button><button class="btn plain" data-act="settings">Project settings</button>` : "");
+    + (team ? `<button class="btn plain" data-act="settings">Project settings</button>` : "");   // Client link and Preview client view moved to the Client view tab (v42)
 }
 function renderTabs() {
   const vs = viewsFor();
   if (!vs.some(v => v[0] === S.view)) S.view = vs[0][0];
-  $("#tabs").innerHTML = vs.map(([k, l]) => (k === "library" ? `<span class="tab-sep" aria-hidden="true"></span>` : "") + `<button class="tab" role="tab" aria-selected="${k === S.view}" data-act="view" data-v="${k}">${l}</button>`).join("");
+  /* Client view (v42, Byron): a tab between Mood boards and Meetings. With a client link it opens the client's page (Preview, with Edit client view);
+     with none it opens the Client link dialog, which can also preview first. It is not a team view of its own: S.view stays where it was. */
+  const cvTab = S.team && !clientUI() ? `<button class="tab" role="tab" aria-selected="false" data-act="client-tab" data-tip="${S.link && S.link.url ? "Open what your client sees, and edit it" : "Set up the client link"}">Client view</button>` : "";
+  $("#tabs").innerHTML = vs.map(([k, l]) => (k === "library" ? `<span class="tab-sep" aria-hidden="true"></span>` : "") + (k === "meetings" ? cvTab : "") + `<button class="tab" role="tab" aria-selected="${k === S.view}" data-act="view" data-v="${k}">${l}</button>`).join("");
 }
 function renderToolbar() {
   const t = $("#toolbar");
@@ -2910,16 +2914,16 @@ async function recordSelection(it, opt, meetingId, status) {
 async function linkDlg() {
   const head = `<div class="d-in"><div class="d-head"><div><h2>Client link</h2></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">`;
   openDlg(head + `<p class="muted">Checking…</p></div></div>`);
-  let L, cur; try { L = await window.claude.use("links"); cur = await L.get(); } catch (_) { openDlg(head + `<p>Couldn’t read the link. Try again.</p></div></div>`); return; }
-  const intro = `<p>Send this link to your client. It opens their selections, with full prices, without a Microsoft sign-in. It shows exactly what Preview client view shows. Anyone with the link can open it, so send it only to the client.</p>`;
+  let L, cur; try { L = await window.claude.use("links"); cur = await L.get(); } catch (_) { openDlg(head + `<p>Couldn’t read the link. Try again.</p><div class="actions"><button class="btn" data-act="preview">Preview client view</button></div></div></div>`); return; }
+  const intro = `<p>Send this link to your client. It opens their selections, with full prices, without a Microsoft sign-in. It shows exactly what the Client view tab shows. Anyone with the link can open it, so send it only to the client.</p>`;
   let body;
   if (!cur.fn) body = `<p>Client links aren’t set up yet. An administrator needs to finish the setup (the server function and its address in CORE_Config, <b>ClientViewUrl</b>).</p>${cur.why ? `<p class="muted" style="font-size:13px">What’s missing: ${esc(cur.why)}</p>` : ""}
     <div class="field"><label class="f" for="linkFn">Function address (administrators)</label><input class="input" id="linkFn" placeholder="https://….azurewebsites.net/api/clientView" autocomplete="off" spellcheck="false"></div>
-    <div class="actions"><button class="btn primary" data-act="link-setup" data-tip="Saves this address as ClientViewUrl in CORE_Config, for everyone">Save address</button></div>`;
+    <div class="actions"><button class="btn primary" data-act="link-setup" data-tip="Saves this address as ClientViewUrl in CORE_Config, for everyone">Save address</button><button class="btn" data-act="preview" data-tip="See and edit the client's page; links can be made once setup is finished">Preview client view</button></div>`;
   else if (cur.url) body = intro + `<div class="field"><label class="f" for="linkUrl">Link</label><input class="input" id="linkUrl" readonly value="${esc(cur.url)}"></div>
     ${cur.at ? `<p class="muted" style="font-size:13px">Made ${esc(fmtDate(String(cur.at).slice(0, 10)))}.</p>` : ""}
     <div class="actions"><button class="btn primary" data-act="link-copy">Copy link</button><a class="btn" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(cur.job || "")}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop">See on devices</a><span class="spacer" style="flex:1"></span><button class="btn quiet" data-act="link-create" data-tip="Turns off the old link and makes a new one">Make a new link</button><button class="btn danger" data-act="link-off" data-confirm="Click again to turn off">Turn off link</button></div>`;
-  else body = intro + `<div class="actions"><button class="btn primary" data-act="link-create">Make a link</button></div>`;
+  else body = intro + `<div class="actions"><button class="btn primary" data-act="link-create">Make a link</button><button class="btn" data-act="preview" data-tip="See and edit the client's page before you send a link">Preview client view first</button></div>`;
   openDlg(head + body + `</div></div>`);
 }
 /* The client link line: read once a team member opens the job, and again after any change to the link. */
@@ -2927,6 +2931,7 @@ async function loadLink() {
   if (!S.team) return;
   try { S.link = await (await window.claude.use("links")).get(); } catch (_) { S.link = null; }
   renderHeader();
+  if (!clientUI()) renderTabs();
 }
 function openDlg(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d.showModal(); }
 function closeDlg() { const d = $("#dlg"); if (d.open) d.close(); }
@@ -3257,7 +3262,9 @@ const actions = {
   "open": a => openDrawer(a.dataset.id),
   "close-drawer": () => closeDrawer(),
   "close-dlg": () => closeDlg(),
-  "preview": () => { S.preview = true; closeDrawer(); renderAll(); },
+  "preview": () => { closeDlg(); S.preview = true; closeDrawer(); renderAll(); window.scrollTo(0, 0); },
+  "client-tab": async () => { let lk = S.link; if (!lk) { try { lk = S.link = await (await window.claude.use("links")).get(); } catch (_) { lk = null; } }
+    if (lk && lk.url) actions.preview(); else linkDlg(); },
   "exit-preview": () => { S.preview = false; S.cvEdit = false; S.cvDraft = {}; closeDrawer(); renderAll(); },
   "settings": () => settingsDlg(),
   "client-link": () => linkDlg(),
