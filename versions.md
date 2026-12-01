@@ -50,7 +50,7 @@ Last updated: 2026-11-30
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v30 |
+| BW Tool Index | `bw-tool-index.html` | v31 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **BW Tool Index v30 → v31** (Byron): the Selections home tile is "Selections Process Map"; the Selections List Setup tile is gone from the index. The page itself stays (`selections/selections-setup.html`): it is the only way to import a job's BuilderTrend selections and to create or repair the lists; open it by its address.
 - **2026-12-01** — **Selections Process Map v17 → v18** (Byron): the data section no longer mentions the Tool Index or List setup; it says what R, W and a dot mean.
 - **2026-12-01** — **Selections Process Map v16 → v17** (Byron): the Microsoft sign-in wording is gone (the intro's sign-in sentences, the Open my screen tooltip's "Signs you in", the client row's "with no sign-in").
 - **2026-12-01** — **Selections Process Map v15 → v16** (Byron): card carets the main carets' size (20px, still in the card's 1px line); carets added on Warehouse (down) and Field Mechanics (up, left); the line beside Open my screen reads "Opens the screen for your role, showing your projects or the custom project list you last used."
