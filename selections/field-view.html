@@ -2,6 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+/* On a computer, show Field Mechanic in a phone (Byron, 2026-12-01): field-phone.html frames this page at an iPhone's size.
+   Not when this page is already framed (the phone frame itself, the Device Viewer), not on touch devices or narrow windows,
+   not for "Full width" (?phone=off, for this tab), and not while a Microsoft sign-in is coming back (#code=…): then the page
+   finishes signing in and goes to the phone frame afterwards. ?phone=signin (from inside the frame) signs in at full size. */
+(()=>{ let inShell=false; try{ inShell=window.parent!==window&&window.parent.document.documentElement.hasAttribute('data-phone-shell'); }catch(e){}
+  window.__inPhoneShell=inShell; if(window.top!==window) return;
+  const q=new URLSearchParams(location.search), wide=matchMedia('(min-width:900px) and (hover:hover) and (pointer:fine)').matches;
+  try{ if(q.get('phone')==='off') sessionStorage.setItem('fm-phone','off'); if(q.get('phone')==='on') sessionStorage.removeItem('fm-phone'); }catch(e){}
+  let off=false; try{ off=sessionStorage.getItem('fm-phone')==='off'; }catch(e){}
+  window.__phoneShellOk=wide&&!off;
+  if(!wide||off||q.get('phone')==='signin') return;
+  if(/(^|[#&])(code|error)=/.test(location.hash)){ try{ sessionStorage.setItem('fm-shell-after','1'); }catch(e){} return; }
+  q.delete('phone'); const qs=q.toString(); location.replace('field-phone.html'+(qs?'?'+qs:'')+location.hash); })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#263860">
 <title>Selections · Field Mechanic</title>
@@ -188,7 +203,7 @@ textarea{width:100%;font:400 16px/1.4 var(--sans);padding:10px;border:1px solid 
 
 <div id="app" class="hidden">
   <header class="top" id="top">
-    <header class="bwtb" id="bwtb"><div class="bwtb-left"><img class="bwtb-logo" src="https://bellweatherllc.github.io/tools/logos/Monogram-W.svg" alt="Bellweather"><div class="bwtb-div"></div><nav class="bwtb-nav" data-screen="fm" aria-label="Screens"></nav></div><div class="bwtb-right"><span class="bwtb-sub bwtb-who" id="bwtbSub"></span><a class="bwtb-help" href="field-manual.html" target="_blank" rel="noopener" aria-label="Help manual" data-tip="Help manual" data-tip-d="Opens in a new tab">?</a><span class="bwtb-ver" id="versionBadge"></span><span class="bwtb-dot" id="bwtbDot"></span><span class="bwtb-conn" id="bwtbConn">Connecting…</span></div></header>
+    <header class="bwtb" id="bwtb"><div class="bwtb-left"><img class="bwtb-logo" src="https://bellweatherllc.github.io/tools/logos/Monogram-W.svg" alt="Bellweather"><div class="bwtb-div"></div><div style="min-width:0"><div class="bwtb-title">Selections</div><div class="bwtb-sub" id="bwtbSub"></div></div></div><div class="bwtb-right"><nav class="bwtb-nav" data-screen="fm" aria-label="Screens"></nav><span class="bwtb-ver" id="versionBadge"></span><span class="bwtb-dot" id="bwtbDot"></span><span class="bwtb-conn" id="bwtbConn">Connecting…</span><a class="bwtb-help" href="field-manual.html" target="_blank" rel="noopener" aria-label="Help manual" data-tip="Help manual" data-tip-d="Opens in a new tab">?</a></div></header>
     <div class="searchrow"><button class="viewsel" id="jobBtn" aria-haspopup="dialog" aria-label="Choose project"></button><div class="search">
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="#282828" stroke-width="2"/><path d="M20 20l-4-4" stroke="#282828" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="q" type="search" placeholder="Search this project…" autocomplete="off" enterkeyhint="search" aria-label="Search this project">
@@ -217,7 +232,7 @@ textarea{width:100%;font:400 16px/1.4 var(--sans);padding:10px;border:1px solid 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v25';
+const CORE_VERSION = 'v26';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* The top bar's Sales · Design · LC · Warehouse · FM links (lib/selections-nav.js) replace the old "← <X> View" Back button (2026-12-01).
    They open on the project shown here: window.__backJob below. */
@@ -654,12 +669,13 @@ async function act(kind,id){
     const top=$('sheet').scrollTop; render(); openSheet(id,top);
   }catch(e){ render(); toast(e&&e.status===403?'You don’t have permission to change this.':'Didn’t save. Check your connection and try again.'); }
 }
-$('signInBtn').onclick=()=>{ $('signInBtn').disabled=true; $('gateMsg').textContent='Signing in…'; SherpaAuth.signIn().catch(err=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+err.message; }); };
+$('signInBtn').onclick=()=>{ if(window.__inPhoneShell){ window.top.location.href='field-view.html?phone=signin'; return; } $('signInBtn').disabled=true; $('gateMsg').textContent='Signing in…'; SherpaAuth.signIn().catch(err=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+err.message; }); };
 addEventListener('resize',setHdrVar);
 
 (async()=>{
   try{ await SherpaAuth.init(); }catch(e){ $('gate').classList.remove('hidden'); $('gateMsg').textContent=e.message; return; }
-  if(!SherpaAuth.isSignedIn()){ $('gate').classList.remove('hidden'); return; }
+  if(!SherpaAuth.isSignedIn()){ $('gate').classList.remove('hidden'); if(window.__inPhoneShell||new URLSearchParams(location.search).get('phone')==='signin'){ if(window.__inPhoneShell) return; $('signInBtn').click(); } return; }
+  try{ if(sessionStorage.getItem('fm-shell-after')==='1'){ sessionStorage.removeItem('fm-shell-after'); if(window.__phoneShellOk){ location.replace('field-phone.html'); return; } } }catch(e){}   // signed in: back to the phone frame
   $('app').classList.remove('hidden'); setHdrVar();
   { const a=SherpaAuth.getAccount(); ME=(a&&(a.name||a.username))||''; UID=(a&&(a.username||a.name))||''; bwSub(ME); STARS=new Set(cachedStars()); }
   const starsP=loadStars().catch(()=>null);   // a failed stars read never blocks the app

@@ -26,14 +26,15 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v45 |
+| Selections · Design | `selections/design.html` | v46 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v24 |
-| Selections · Field Mechanic | `selections/field-view.html` | v25 |
-| Selections · Warehouse | `selections/warehouse.html` | v14 |
+| Selections · LC | `selections/lc-portal.html` | v25 |
+| Selections · Field Mechanic | `selections/field-view.html` | v26 |
+| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
+| Selections · Warehouse | `selections/warehouse.html` | v15 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
 | Selections (home) | `selections/index.html` | v22 |
-| Selections · Sales | `selections/sales.html` | v12 |
+| Selections · Sales | `selections/sales.html` | v13 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -84,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **Selections top bar, second pass** (Byron; cross-page): **Sales v13, Design v46, LC v25, Warehouse v15, Field Mechanic v26.** Left again: the mark, **Selections** and the signed-in name. Right: the screen links (SALES · DESIGN · LC · WAREHOUSE · FM), version, status, and **?** at the far right. Under 1100px the status word hides; on phones the words, then the mark, give way so the five links fit. **New `selections/field-phone.html` v1:** on a computer, Field Mechanic opens inside an iPhone 17 Pro frame (402 × 874, scaled to fit), with **Full width** for the tab; phones, tablets and the Device Viewer open it directly. Inside the frame the screen links open full size and sign-in happens full size (Microsoft's page can't be framed), then it returns to the frame.
 - **2026-12-01** — **Process Map v21 → v22, Device Viewer v4 → v5** (Byron): Warehouse is designed for laptop/desktop and tablet. The Process Map shows both screen types for Warehouse. The Device Viewer lists the devices each screen is designed for first, labelled "designed for" (Warehouse: tablets, then laptops and desktops; LC: laptops; FM: phones; Client: all three), the others after them labelled "not designed for".
 - **2026-12-01** — **Selections top bar: screen links** (Byron; cross-page, one chat): **Sales v11 → v12, Design v44 → v45, LC v23 → v24, Warehouse v13 → v14, Field Mechanic v24 → v25, Process Map v20 → v21.** The navy top bar lists **SALES · DESIGN · LC · WAREHOUSE · FM** (new `lib/selections-nav.js`), the current screen marked; the others open on the same project (`?job=`). Gone: the "Selections <X> View" title, the "<X> View ▾" menu beside the project name (`SelProjects.screenButtonHtml()` returns ''), and the Warehouse / Field "← Back" button. The signed-in name moves to the right of the bar (hidden under 900px); on phones under 480px the logo square gives way so the five fit. Clients never see the bar. **Sales:** "Client told" is now **Followed up**; "Client not told" is **Overages to follow up** (filter "To follow up"; project list "N overages to follow up"); stored data unchanged (`salesTold`). Process Map wording to match.
 - **2026-12-01** — **Selections Design v43 → v44** (Byron): Schedules: the list of schedules has **Download full PDF** (every schedule in one PDF: a contents page with page links, then each schedule from a new page, headed with its own title and revision; "Include selections still pending" on the list too). Each schedule keeps its own Download PDF.
