@@ -762,7 +762,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v22';
+const CORE_VERSION = 'v23';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -909,12 +909,24 @@ const CORE_VERSION = 'v22';
     const d=await custDrive();
     try{ const it=await g(`https://graph.microsoft.com/v1.0/drives/${d}/items/${v.folderId}:/${path.split('/').map(encodeURIComponent).join('/')}?$select=webUrl`); return (it&&it.webUrl)||''; }catch(e){ return ''; }
   }
+  /* The Plans folder: <project>/3. Plans…/3. Plans (Byron, 2026-12-01: the link opened the project folder). Phase folders are found at
+     runtime, never by one hard-coded name: the exact path first (the Pipeline's Doc Linker rule), then the project's folder whose name
+     starts "3" and mentions Plans, then its "3. Plans" sub-folder. If only the first level is found, that opens; the project folder last. */
+  const normF=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  async function kids(d,id){ try{ const r=await g(`https://graph.microsoft.com/v1.0/drives/${d}/items/${id}/children?$select=id,name,webUrl,folder&$top=200`); return (r.value||[]).filter(x=>x.folder); }catch(e){ return []; } }
+  const isPlans=f=>{ const n=normF(f.name); return /^3\b/.test(n)&&/\bplans?\b/.test(n); };
   async function resolvePlans(name){
     const v=cpView(name);
     if(!v.folderId) return '';
     const d=await custDrive();
-    for(const path of ['3. Plans, Engineering/3. Plans']){   // same path as the Pipeline's Doc Linker rule
+    for(const path of ['3. Plans, Engineering/3. Plans']){   // the Pipeline's Doc Linker rule, when the names are exactly that
       try{ const it=await g(`https://graph.microsoft.com/v1.0/drives/${d}/items/${v.folderId}:/${path.split('/').map(encodeURIComponent).join('/')}?$select=webUrl`); if(it&&it.webUrl) return it.webUrl; }catch(e){}
+    }
+    const top=(await kids(d,v.folderId)).filter(isPlans).sort((a,b)=>a.name.length-b.name.length)[0];   // "3. Plans, Engineering…", "3. Plans & Permits"…
+    if(top){
+      const sub=(await kids(d,top.id)).filter(isPlans);
+      const best=sub.find(f=>normF(f.name)==='3 plans')||sub.sort((a,b)=>a.name.length-b.name.length)[0];
+      return (best&&best.webUrl)||top.webUrl||'';
     }
     try{ const r=await g(`https://graph.microsoft.com/v1.0/drives/${d}/items/${v.folderId}?$select=webUrl`); return (r&&r.webUrl)||''; }catch(e){ return ''; }
   }

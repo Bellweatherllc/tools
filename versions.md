@@ -28,7 +28,7 @@ Last updated: 2026-11-30
 | Selections List Setup | `selections/selections-setup.html` | v14 |
 | Selections · Design | `selections/design.html` | v38 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v22 |
+| Selections · LC | `selections/lc-portal.html` | v23 |
 | Selections · Field Mechanic | `selections/field-view.html` | v24 |
 | Selections · Warehouse | `selections/warehouse.html` | v13 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v4 |
@@ -84,6 +84,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-01** — **LC v22 → v23** (Byron): the Plans link opens `<project>/3. Plans…/3. Plans`, found at runtime: the exact Doc Linker path first, then the project's folder whose name starts "3" and mentions Plans (e.g. "3. Plans, Engineering & Permits"), then its "3. Plans" sub-folder; the first level if that is missing; the project folder only when there is no Plans folder. Before, any project whose first folder wasn't named exactly "3. Plans, Engineering" opened the project folder.
 - **2026-12-01** — **Selections Process Map v19 → v20** (Byron): the Trades card is not a link (not designed yet: no hover); the whole Client link card opens the Device Viewer's client screen, with hover, and "See on devices" stays as its label.
 - **2026-12-01** — **Selections Process Map v18 → v19** (Byron): in the read/write table, "doesn't use the list" is a light open circle (○) instead of a barely visible dot.
 - **2026-12-01** — **BW Tool Index v30 → v31** (Byron): the Selections home tile is "Selections Process Map"; the Selections List Setup tile is gone from the index. The page itself stays (`selections/selections-setup.html`): it is the only way to import a job's BuilderTrend selections and to create or repair the lists; open it by its address.
