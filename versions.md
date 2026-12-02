@@ -33,7 +33,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
-| Selections (home) | `selections/index.html` | v24 |
+| Selections (home) | `selections/index.html` | v25 |
 | Selections · Sales | `selections/sales.html` | v16 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-02** — **Selections Process Map v24 → v25** (Byron: elaborate on what is left out): Everything from BuilderTrend corrected and explained. "Not brought over": Sub/Vendor block and Installer block (BuilderTrend defaults, not real data; left out 2026-11-17; who supplies an item is still in Ordered? and the choice title); Dependent selections now marked **to confirm** (usage never confirmed; it was wrongly shown as unused). BuilderTrend ids now **ready, empty** (columns exist, the print has no ids; was wrongly ✓). Choice row says declined options come in only when the print is run with "Approved Choices Only" unticked.
 - **2026-12-02** — **Selections Process Map v23 → v24** (Byron): the button reads "Open My screen"; its note reads "Opens the screen for your specific role, …".
 - **2026-12-02** — **Selections Process Map v22 → v23** (Byron): under The data underneath, **Everything from BuilderTrend**: each kind of selections data BuilderTrend holds (job; selection, total, allowance; choice, line items; Bellweather's custom fields; discussions, attachments, BT ids; left out on purpose) with what it holds and where it is here (✓ imported with each job, ＋ added here because BuilderTrend's export has no files, — left out on purpose: Sub/Vendor and Installer blocks, Dependent selections), and a count line on top.
 - **2026-12-01** — **Selections presence apart from the Pipeline** (Byron: separate tools): **Sales v16, Design v49, LC v27, Warehouse v17, Field Mechanic v28** (change in `lib/selections-nav.js`). The pills show only people on Selections screens, from Selections' own rows in `CORE_SelectionDesignDocs` (Job `_presence`, Collection `presence`, DocId = sign-in, Data {name, at, screen}); hovering a pill says which screen. Selections no longer reads or writes `CORE_Presence`, so the Pipeline shows only Pipeline people again.
