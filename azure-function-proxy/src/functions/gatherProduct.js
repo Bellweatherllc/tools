@@ -24,7 +24,8 @@ const Anthropic = AnthropicMod.default || AnthropicMod;
 // page's product data) and the same schema-checked extraction fills in the option. The reply says how it was found (`via`) and from
 // where (`source`), so the designer knows to check. If nothing can be found, the reply says to paste the page's text instead.
 //
-// App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY; and ANTHROPIC_WORKSPACE_ID only when
+// App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY_SELECTIONS (Byron's name for the
+// Selections key, 2026-12-02; ANTHROPIC_API_KEY is used if it is missing); and ANTHROPIC_WORKSPACE_ID only when
 // that key was made outside any workspace (Anthropic then asks for the workspace id on every request).
 // Cost: one Claude call per link, about 5–15 thousand input tokens.
 
@@ -195,11 +196,12 @@ app.http('gatherProduct', {
   handler: async (request, context) => {
     // GET: a health check anyone can open in a browser. Says whether the function is running and whether the Anthropic key is set
     // (never the key itself). Used to tell "not deployed" from "missing key" from "blocked by the browser".
-    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!process.env.ANTHROPIC_API_KEY, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
+    const keyName = process.env.ANTHROPIC_API_KEY_SELECTIONS ? 'ANTHROPIC_API_KEY_SELECTIONS' : process.env.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : '';
+    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) { context.error('ANTHROPIC_API_KEY app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY under the Function App’s Settings > Environment variables.' } }; }
+    const apiKey = keyName ? process.env[keyName] : '';
+    if (!apiKey) { context.error('ANTHROPIC_API_KEY_SELECTIONS app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY_SELECTIONS under the Function App’s Settings > Environment variables.' } }; }
     // A key made outside any Anthropic workspace needs the workspace's id on every request (ANTHROPIC_WORKSPACE_ID, optional)
     const ws = String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim();
     const client = new Anthropic({ apiKey, timeout: 150000, defaultHeaders: ws ? { 'anthropic-workspace-id': ws } : undefined });   // a search fallback can take a minute
@@ -229,8 +231,8 @@ app.http('gatherProduct', {
     } catch (e) {
       if (e && e.code) return { status: 200, jsonBody: { error: e.code, message: e.message } };
       if (e instanceof Anthropic.RateLimitError) return { status: 200, jsonBody: { error: 'busy', message: 'Too many requests right now; try again in a minute.' } };
-      if (e instanceof Anthropic.BadRequestError && /workspace/i.test(String(e.message))) { context.error('Anthropic key needs a workspace'); return { status: 502, jsonBody: { error: 'workspace', message: 'The Anthropic key isn’t tied to a workspace. Either make a new key inside a workspace (Anthropic Console > Workspaces > a workspace > API keys) and put it in ANTHROPIC_API_KEY, or add the app setting ANTHROPIC_WORKSPACE_ID with the workspace’s id (wrkspc_…).' } }; }
-      if (e instanceof Anthropic.AuthenticationError) { context.error('Anthropic key rejected'); return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (ANTHROPIC_API_KEY): it may be wrong, expired or out of credit.' } }; }
+      if (e instanceof Anthropic.BadRequestError && /workspace/i.test(String(e.message))) { context.error('Anthropic key needs a workspace'); return { status: 502, jsonBody: { error: 'workspace', message: 'The Anthropic key isn’t tied to a workspace. Either make a new key inside a workspace (Anthropic Console > Workspaces > a workspace > API keys) and put it in ANTHROPIC_API_KEY_SELECTIONS, or add the app setting ANTHROPIC_WORKSPACE_ID with the workspace’s id (wrkspc_…).' } }; }
+      if (e instanceof Anthropic.AuthenticationError) { context.error('Anthropic key rejected'); return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (' + keyName + '): it may be wrong, expired or out of credit.' } }; }
       if (e instanceof Anthropic.APIError) { context.error('Anthropic API error', e.status, e.message); return { status: 502, jsonBody: { error: 'upstream', message: 'Claude returned an error (' + e.status + '): ' + String(e.message || '').slice(0, 200) } }; }
       context.error('gatherProduct failure', e); return { status: 500, jsonBody: { error: 'failure', message: 'Something went wrong on the Gather server: ' + String(e && e.message || e).slice(0, 200) } };
     }
