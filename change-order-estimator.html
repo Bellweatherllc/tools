@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Change Order Estimator</title>
-<link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg">
+<link rel="icon" type="image/x-icon" href="https://bellweatherllc.github.io/tools/logos/favicon.ico?v=6">
+<link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg?v=6">
+<link rel="icon" type="image/png" sizes="32x32" href="https://bellweatherllc.github.io/tools/logos/favicon-32.png?v=6">
+<link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <style>
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Regular.woff2') format('woff2');font-weight:400;font-display:swap;}
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Medium.woff2') format('woff2');font-weight:500;font-display:swap;}
@@ -260,7 +263,7 @@ table.lines .cat-sel.wide{width:170px;font-weight:500;}
   <button class="manual-btn" data-act="help" data-tip="How to use this tool" aria-label="Help">?</button>
 </header>
 <script>
-const CORE_VERSION = 'v5';
+const CORE_VERSION = 'v6';
 (function(){ const b = document.getElementById('versionBadge'); if (b) b.textContent = CORE_VERSION; })();
 </script>
 <nav class="tabbar" id="tabbar"></nav>
@@ -1090,11 +1093,14 @@ async function deleteEstimate(id) {
    A price from source 1 or 2 is already local, so no factor is applied to it.
    All AI and BLS calls go through the coPricing Azure Function (keys never reach the browser).
    ====================================================================== */
-const PROXY_URL = 'https://bellweather-core-proxy.azurewebsites.net/api/coPricing';   // confirm host with Byron
+const PROXY_URL = 'https://bellweather-core-proxy.azurewebsites.net/api/coPricing';   // same Function App as gatherProduct; open it in a browser for a health check
+/* Every call carries this person's Microsoft sign-in: the server only answers Bellweather accounts that can open BWCore. */
 async function apiCall(action, payload) {
-  const res = await fetch(PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
+  if (!msalApp || !account) throw new Error('Sign in with Microsoft first.');
+  let tok; try { tok = await getToken(); } catch (e) { throw new Error('Your sign-in expired. Sign in again.'); }
+  const res = await fetch(PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...payload }) });
   let j = null; try { j = await res.json(); } catch (e) {}
-  if (!res.ok) throw new Error((j && j.error) || ('Pricing service error ' + res.status));
+  if (!res.ok || (j && j.error)) throw new Error((j && (j.message || j.error)) || ('Pricing service error ' + res.status));
   return j;
 }
 const LABOR_SOC = {
@@ -1271,7 +1277,7 @@ async function reviseEstimate() {
 }
 function aiErr(err) {
   return /Failed to fetch|NetworkError|Load failed/i.test(err.message)
-    ? "The AI estimator isn't connected yet. It needs the coPricing server function deployed. You can still add items by hand."
+    ? "Couldn't reach the AI estimator. Open " + PROXY_URL + " in a browser: it should say \"ok\": true. You can still add items by hand."
     : 'Estimator: ' + err.message;
 }
 /* Trade dropdowns show the code and its full name, e.g. "ELC: Electrical". */
