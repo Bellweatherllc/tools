@@ -33,7 +33,7 @@ Last updated: 2026-11-30
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
-| Selections (home) | `selections/index.html` | v23 |
+| Selections (home) | `selections/index.html` | v24 |
 | Selections · Sales | `selections/sales.html` | v16 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-02** — **Selections Process Map v23 → v24** (Byron): the button reads "Open My screen"; its note reads "Opens the screen for your specific role, …".
 - **2026-12-02** — **Selections Process Map v22 → v23** (Byron): under The data underneath, **Everything from BuilderTrend**: each kind of selections data BuilderTrend holds (job; selection, total, allowance; choice, line items; Bellweather's custom fields; discussions, attachments, BT ids; left out on purpose) with what it holds and where it is here (✓ imported with each job, ＋ added here because BuilderTrend's export has no files, — left out on purpose: Sub/Vendor and Installer blocks, Dependent selections), and a count line on top.
 - **2026-12-01** — **Selections presence apart from the Pipeline** (Byron: separate tools): **Sales v16, Design v49, LC v27, Warehouse v17, Field Mechanic v28** (change in `lib/selections-nav.js`). The pills show only people on Selections screens, from Selections' own rows in `CORE_SelectionDesignDocs` (Job `_presence`, Collection `presence`, DocId = sign-in, Data {name, at, screen}); hovering a pill says which screen. Selections no longer reads or writes `CORE_Presence`, so the Pipeline shows only Pipeline people again.
 - **2026-12-01** — **Selections one header** (Byron; cross-page): **Sales v15, Design v48, LC v26, Warehouse v16, Field Mechanic v27.** The top bar is the same markup on all five, styled only by `lib/selections-nav.js` (scoped to `header.bwtb`, so no page can differ; Warehouse's "SharePoint" label had no style of its own). Left: mark | **Selections** · status dot · SharePoint · v#, and under it first-name pills: yours, then everyone else signed in, as on the Pipeline (CORE_Presence: your LastBeat every 30 s, others seen in the last 90 s; live site only). Right: the screen links, ? at the far right. **Warehouse:** sized down to match the office screens (rail 132→104px, body 16→15px, heading 34→28px, cards and buttons tighter, touch targets kept at 40–44px).
