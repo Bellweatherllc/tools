@@ -272,7 +272,8 @@ app.http('coPricing', {
       if (action === 'laborWages') return { status: 200, jsonBody: await laborWages(body) };
       const actions = { generateEstimate, reviseEstimate, extractPrices, materialPrices };
       if (!actions[action]) return { status: 400, jsonBody: { error: 'bad_request', message: 'Unknown action: ' + action } };
-      const apiKey = process.env[KEY_VAR];
+      const rawKey = String(process.env[KEY_VAR] || '');
+      const apiKey = rawKey.replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
       if (!apiKey) { context.error(KEY_VAR + ' app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The estimator server has no Anthropic key: an administrator adds ' + KEY_VAR + ' under the Function App’s Settings > Environment variables.' } }; }
       const ws = str(process.env[WS_VAR], 200).trim();
       // The key goes in x-api-key. @anthropic-ai/sdk 1.16 sends an apiKey as "Authorization: Bearer", which Anthropic rejects for this key
@@ -287,7 +288,14 @@ app.http('coPricing', {
       if (e instanceof Anthropic.RateLimitError) return { status: 429, jsonBody: { error: 'busy', message: 'Too many requests right now; try again in a minute.' } };
       // Anthropic's own wording (e.g. "invalid x-api-key") says which problem it is; it never contains the key
       const said = e instanceof Anthropic.APIError ? str((e.error && e.error.error && e.error.error.message) || e.message, 200) : '';
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) { context.error('Anthropic key rejected', e.status, said); return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (' + KEY_VAR + ', error ' + e.status + '): ' + said + '. Check the value has no spaces or quotes, or paste a fresh key from the Anthropic Console.' } }; }
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+        // Describes the stored value without revealing it (only to signed-in callers): length, prefix, last 4 to match the Console's key list
+        const k = String(process.env[KEY_VAR] || ''), t = k.replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');
+        const about = t.length + ' characters, ' + (/^sk-ant-api\d\d-/.test(t) ? 'starts with sk-ant-api' : 'does NOT start with sk-ant-api (not an Anthropic API key)') +
+          ', ends …' + t.slice(-4) + (k !== t ? ' (spaces or quotes were removed)' : '');
+        context.error('Anthropic key rejected', e.status, said, about);
+        return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (' + KEY_VAR + ', error ' + e.status + '): ' + said + '. The stored value: ' + about + '. Compare it with the key list in the Anthropic Console (API keys), or paste a fresh key.' } };
+      }
       if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(said)) { context.error('Anthropic credit', said); return { status: 502, jsonBody: { error: 'no_credit', message: 'The Anthropic account behind ' + KEY_VAR + ' is out of credit: add credit in the Anthropic Console (Settings > Billing). Anthropic said: ' + said } }; }
       if (e instanceof Anthropic.BadRequestError && /workspace/i.test(String(e.message))) { context.error('Anthropic key needs a workspace'); return { status: 502, jsonBody: { error: 'workspace', message: 'The Anthropic key isn’t tied to a workspace. Make a new key inside a workspace and put it in ' + KEY_VAR + ', or add the app setting ' + WS_VAR + ' with the workspace’s id (wrkspc_…).' } }; }
       if (e instanceof Anthropic.BadRequestError && /web.?search/i.test(String(e.message))) { context.error('web search off', e.message); return { status: 502, jsonBody: { error: 'web_search_off', message: 'Web search is turned off for this Anthropic organization. Turn it on in the Anthropic Console (Settings > Privacy) to check live prices.' } }; }
