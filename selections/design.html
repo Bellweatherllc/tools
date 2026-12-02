@@ -1042,7 +1042,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v50';
+const CORE_VERSION = 'v51';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1570,12 +1570,13 @@ const CORE_VERSION = 'v50';
     fn:null,
     async read(body){
       if(!this.fn){ const f=await linkApi.endpoint(); if(!f) throw Object.assign(new Error('not set up'),{code:'not_set_up'}); this.fn=f.replace(/clientView$/,'gatherProduct'); }
-      const tok=await SherpaAuth.getToken();
-      const r=await fetch(this.fn,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body)});
+      let tok; try{ tok=await SherpaAuth.getToken(); }catch(e){ throw Object.assign(new Error('no token'),{code:'sign_in'}); }
+      let r; try{ r=await fetch(this.fn,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body)}); }
+      catch(e){ console.warn('Gather: the server could not be reached',this.fn,e); throw Object.assign(new Error(String(e&&e.message||e)),{code:'unreachable',fn:this.fn}); }
       let j={}; try{ j=await r.json(); }catch(e){}
-      if(r.status===404) throw Object.assign(new Error('not deployed'),{code:'not_set_up'});
-      if(!r.ok&&!j.error) throw Object.assign(new Error('HTTP '+r.status),{code:'failure'});
-      return j;
+      if(r.status===404) throw Object.assign(new Error('not deployed'),{code:'not_deployed',fn:this.fn});
+      if(!r.ok&&!j.error) throw Object.assign(new Error('HTTP '+r.status),{code:'http_'+r.status,fn:this.fn});
+      return Object.assign({status:r.status},j);
     },
   };
   const linkApi={
@@ -3775,14 +3776,22 @@ async function gxRead() {
   GX.reading = { what: host || "the pasted text" }; GX.readMsg = null; GX.draft = null; GX.editing = null; gxPaint();
   let j;
   try { const api = await window.claude.use("gather"); if (!api) throw Object.assign(new Error("no api"), { code: "not_set_up" }); j = await api.read(url ? { url } : { text }); }
-  catch (e) { j = { error: e && e.code || "failure" }; }
+  catch (e) { j = { error: e && e.code || "failure", detail: e && e.message, fn: e && e.fn }; console.warn("Gather: Fill in with Claude failed", e); }
   if (seq !== GX.readSeq) return;   // stopped, or a newer read started
   GX.reading = null;
+  if (j && !j.error && !j.product) j.error = "product_missing";
   if (!j || j.error || !j.product) {
-    const why = j && j.error === "not_set_up" ? "Claude can’t read pages yet: the gatherProduct server function isn’t set up. Use Fill in by hand for now."
-      : j && j.error === "sign_in" ? "Sign in again, then try once more."
-      : (j && j.message) || "The page couldn’t be read. Copy the page’s text (Ctrl+A, Ctrl+C), paste it here and click Fill in with Claude, or use Fill in by hand.";
-    GX.readMsg = { text: why, bad: true }; gxPaint(); return;
+    /* v51: every failure says which one it is (Byron saw only the catch-all) */
+    const health = j && j.fn ? ` Check: open ${j.fn.replace(/\/clientView$|\/gatherProduct$/, "/gatherProduct")} in a browser; it should say "ok": true.` : "";
+    const why = !j ? "No answer from the Gather server."
+      : j.error === "not_set_up" ? "Claude can’t read pages yet: the client link’s server address isn’t set up (Project settings > Client link). Use Fill in by hand for now."
+      : j.error === "not_deployed" ? "The Gather server function (gatherProduct) isn’t on the Azure Function App yet." + health
+      : j.error === "unreachable" ? "The browser couldn’t reach the Gather server. Most likely the Function App’s CORS settings don’t allow this page to send your sign-in, or the server is starting up." + health
+      : j.error === "sign_in" ? (j.message || "Sign in again, then try once more.")
+      : /^http_/.test(j.error) ? `The Gather server answered with an error (${j.error.slice(5)}) and no explanation; it may have failed to start.` + health
+      : j.error === "product_missing" ? "The Gather server answered, but without any product details."
+      : (j.message || "The page couldn’t be read.") ;
+    GX.readMsg = { text: why + (j && j.error ? ` [${j.error}]` : ""), bad: true }; gxPaint(); return;
   }
   const p = j.product || {}, it = gxIsInbox() ? null : byId(GX.sel);
   for (const pic of (j.pictures || []).slice(0, 4)) {

@@ -134,13 +134,16 @@ async function extract(client, src) {
 }
 
 app.http('gatherProduct', {
-  methods: ['POST'],
+  methods: ['GET', 'POST'],
   authLevel: 'anonymous', // the caller's Microsoft sign-in is checked below; CORS limits the calling pages
   handler: async (request, context) => {
-    let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request' } }; }
+    // GET: a health check anyone can open in a browser. Says whether the function is running and whether the Anthropic key is set
+    // (never the key itself). Used to tell "not deployed" from "missing key" from "blocked by the browser".
+    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!process.env.ANTHROPIC_API_KEY, model: MODEL } };
+    let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
     const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) { context.error('ANTHROPIC_API_KEY app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured' } }; }
+    if (!apiKey) { context.error('ANTHROPIC_API_KEY app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY under the Function App’s Settings > Environment variables.' } }; }
     const client = new Anthropic({ apiKey, timeout: 90000 });
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000);
     try {
@@ -165,8 +168,9 @@ app.http('gatherProduct', {
     } catch (e) {
       if (e && e.code) return { status: 200, jsonBody: { error: e.code, message: e.message } };
       if (e instanceof Anthropic.RateLimitError) return { status: 200, jsonBody: { error: 'busy', message: 'Too many requests right now; try again in a minute.' } };
-      if (e instanceof Anthropic.APIError) { context.error('Anthropic API error', e.status, e.message); return { status: 502, jsonBody: { error: 'upstream', message: 'Claude couldn’t be reached; try again.' } }; }
-      context.error('gatherProduct failure', e); return { status: 500, jsonBody: { error: 'failure', message: 'Something went wrong reading the page.' } };
+      if (e instanceof Anthropic.AuthenticationError) { context.error('Anthropic key rejected'); return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (ANTHROPIC_API_KEY): it may be wrong, expired or out of credit.' } }; }
+      if (e instanceof Anthropic.APIError) { context.error('Anthropic API error', e.status, e.message); return { status: 502, jsonBody: { error: 'upstream', message: 'Claude returned an error (' + e.status + '): ' + String(e.message || '').slice(0, 200) } }; }
+      context.error('gatherProduct failure', e); return { status: 500, jsonBody: { error: 'failure', message: 'Something went wrong on the Gather server: ' + String(e && e.message || e).slice(0, 200) } };
     }
   },
 });
