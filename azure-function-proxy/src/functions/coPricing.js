@@ -275,7 +275,11 @@ app.http('coPricing', {
       const apiKey = process.env[KEY_VAR];
       if (!apiKey) { context.error(KEY_VAR + ' app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The estimator server has no Anthropic key: an administrator adds ' + KEY_VAR + ' under the Function App’s Settings > Environment variables.' } }; }
       const ws = str(process.env[WS_VAR], 200).trim();
-      const client = new Anthropic({ apiKey, timeout: 200000, maxRetries: 1, defaultHeaders: ws ? { 'anthropic-workspace-id': ws } : undefined });
+      // The key goes in x-api-key. @anthropic-ai/sdk 1.16 sends an apiKey as "Authorization: Bearer", which Anthropic rejects for this key
+      // ("Invalid bearer token", Byron 2026-12-02); an explicit x-api-key header is the SDK's own escape hatch. apiKey/authToken null and
+      // authorization null so nothing else (such as the Selections ANTHROPIC_API_KEY setting) is ever sent.
+      const client = new Anthropic({ apiKey: null, authToken: null, timeout: 200000, maxRetries: 1,
+        defaultHeaders: { 'x-api-key': apiKey, authorization: null, ...(ws ? { 'anthropic-workspace-id': ws } : {}) } });
       return { status: 200, jsonBody: await actions[action](client, body) };
     } catch (e) {
       if (e instanceof Fail) return { status: e.status, jsonBody: { error: e.code, message: e.message } };
