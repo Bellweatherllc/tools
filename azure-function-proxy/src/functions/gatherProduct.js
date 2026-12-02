@@ -200,11 +200,17 @@ app.http('gatherProduct', {
     if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
-    const apiKey = keyName ? process.env[keyName] : '';
+    const apiKey = (keyName ? String(process.env[keyName]) : '').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
+    if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: 'ANTHROPIC_API_KEY_SELECTIONS holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
     if (!apiKey) { context.error('ANTHROPIC_API_KEY_SELECTIONS app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY_SELECTIONS under the Function App’s Settings > Environment variables.' } }; }
     // A key made outside any Anthropic workspace needs the workspace's id on every request (ANTHROPIC_WORKSPACE_ID, optional)
     const ws = String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim();
-    const client = new Anthropic({ apiKey, timeout: 150000, defaultHeaders: ws ? { 'anthropic-workspace-id': ws } : undefined });   // a search fallback can take a minute
+    // Classic keys (sk-ant-api…) go in x-api-key; newer ones (e.g. sk-ant-usr…, the current Selections key) go the SDK's default way
+    // (Authorization: Bearer). authToken null so nothing else is picked up from the environment. Timeout: a search fallback can take a minute.
+    const wsH = ws ? { 'anthropic-workspace-id': ws } : {};
+    const client = /^sk-ant-api/.test(apiKey)
+      ? new Anthropic({ apiKey: null, authToken: null, timeout: 150000, defaultHeaders: { 'x-api-key': apiKey, authorization: null, ...wsH } })
+      : new Anthropic({ apiKey, authToken: null, timeout: 150000, defaultHeaders: wsH });
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000);
     try {
       let src;
