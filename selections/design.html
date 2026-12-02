@@ -1042,7 +1042,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v51';
+const CORE_VERSION = 'v52';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -3574,7 +3574,8 @@ function gxRail() {
 function gxFilledNote(d) {
   if (!d || !d._by) return "";
   const nf = (d._notFound || []).map(k => ({ manufacturer: "manufacturer", model: "model", finish: "finish", size: "size", price: "price", leadTime: "lead time", installNotes: "install notes", specSheetUrl: "spec sheet", imageUrls: "pictures" })[k]).filter(Boolean);
-  return `<div class="gx-filled"><b>Filled in by Claude${d._host ? " from " + esc(d._host) : ""}.</b> Check each field, then Save.${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}</div>`;
+  const other = d._via === "search" && d._src && d._src !== d._host;
+  return `<div class="gx-filled"><b>Filled in by Claude from ${esc(other ? d._src : (d._host || "the pasted text"))}.</b>${other ? ` The shop’s page (${esc(d._host)}) couldn’t be read, so Claude found the same product there: check the price and finish against the shop.` : ""} Check each field, then Save.${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}</div>`;
 }
 function gxForm(d, it, mode) {
   const f = (k, l, w) => `<label class="${w ? "w" : ""}">${l}<input class="input" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`;
@@ -3672,7 +3673,7 @@ function gatherHtml() {
   const head = inbox ? `<div class="gx-k">Inbox</div><h2 class="gx-h">Ideas not yet placed</h2><div class="gx-facts"><span>Capture anything here, then move each idea to its selection.</span></div>`
     : `<div class="gx-k">${esc(it.Location || "No room")} · ${esc(divName(it.Category))}</div><h2 class="gx-h">${esc(it.Title)}</h2><div class="gx-facts"><span>${isDollar(it) ? `Allowance <b>${money(it.AllowanceCents || 0)}</b>` : esc(allowText(it))}</span>${it.qty ? `<span>Quantity <b>${esc(it.qty)}</b></span>` : ""}<span>${os.length} option${os.length === 1 ? "" : "s"}</span>${chosen(it) ? `<span><b>${esc(chosen(it).Title)}</b> chosen</span>` : ""}</div>`;
   const cap = `<div class="gx-cap" id="gxCap"><textarea id="gxT" placeholder="Paste a product link: Claude reads the page and fills in the option for you to check. Or paste the page’s text, or drop pictures and screenshots.">${esc(GX.capText)}</textarea>
-    ${GX.reading ? `<div class="gx-reading" role="status"><span class="gx-spin" aria-hidden="true"></span><div><b>Reading ${esc(GX.reading.what)}…</b><span>Finding the name, maker, model, finish, size, price, lead time, spec sheet and pictures. About 10–30 seconds.</span></div><button class="btn small quiet" data-act="gx-read-stop">Stop</button></div>` : ""}
+    ${GX.reading ? `<div class="gx-reading" role="status"><span class="gx-spin" aria-hidden="true"></span><div><b>Reading ${esc(GX.reading.what)}…</b><span>Finding the name, maker, model, finish, size, price, lead time, spec sheet and pictures. Usually 10–30 seconds; up to a minute or two if the shop blocks tools and Claude looks for the product elsewhere.</span></div><button class="btn small quiet" data-act="gx-read-stop">Stop</button></div>` : ""}
     ${GX.readMsg ? `<div class="gx-readmsg${GX.readMsg.bad ? " bad" : ""}" role="status">${esc(GX.readMsg.text)}</div>` : ""}
     ${GX.capImgs.length ? `<div class="gx-thumbs">${GX.capImgs.map((x, i) => `<div class="gx-tw"><div class="tn${x.cut ? " cut" : ""}"><img src="${esc(x.url)}" alt=""><button class="gx-x" data-act="gx-unimg" data-i="${i}" aria-label="Remove picture">×</button>${x.busy ? `<span class="gx-bgbusy" aria-hidden="true"></span>` : ""}</div>
       ${x.busy ? `<span class="gx-bgl muted">Working…</span>` : x.cut ? `<button class="gx-bgl" data-act="gx-bgundo" data-i="${i}">Undo</button>` : `<button class="gx-bgl" data-act="gx-bg" data-i="${i}" data-tip="Cuts the product out of its background, in this browser. The picture never leaves your computer.">Remove background</button>`}</div>`).join("")}</div><div class="gx-bgs muted" id="gxBgStatus" aria-live="polite">${esc(GX.bgMsg || "")}</div>` : ""}
@@ -3788,6 +3789,7 @@ async function gxRead() {
       : j.error === "not_deployed" ? "The Gather server function (gatherProduct) isn’t on the Azure Function App yet." + health
       : j.error === "unreachable" ? "The browser couldn’t reach the Gather server. Most likely the Function App’s CORS settings don’t allow this page to send your sign-in, or the server is starting up." + health
       : j.error === "sign_in" ? (j.message || "Sign in again, then try once more.")
+      : j.error === "workspace" ? (j.message || "The Anthropic key needs a workspace.")
       : /^http_/.test(j.error) ? `The Gather server answered with an error (${j.error.slice(5)}) and no explanation; it may have failed to start.` + health
       : j.error === "product_missing" ? "The Gather server answered, but without any product details."
       : (j.message || "The page couldn’t be read.") ;
@@ -3801,7 +3803,7 @@ async function gxRead() {
   }
   GX.draft = { Title: p.title || "", maker: p.manufacturer || "", model: p.model || "", finish: p.finish || "", size: p.size || "", each: String(p.price || "").replace(/[^\d.]/g, ""), LeadTime: p.leadTime || "",
     install: p.installNotes || "", link: safeUrl(j.page || url) || "", specUrl: safeUrl(p.specSheetUrl) || "", qty: it && it.qty ? it.qty : "", unit: "ea",
-    _by: "claude", _host: host || (j.page ? (() => { try { return new URL(j.page).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })() : ""), _notFound: p.notFound || [], _priceNote: p.priceNote || "" };
+    _by: "claude", _host: host || (j.page ? (() => { try { return new URL(j.page).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })() : ""), _notFound: p.notFound || [], _priceNote: p.priceNote || "", _via: j.via || "", _src: (() => { try { return j.source ? new URL(j.source).hostname.replace(/^www\./, "") : ""; } catch (_) { return ""; } })() };
   gxPaint();
   const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) n.focus();
 }

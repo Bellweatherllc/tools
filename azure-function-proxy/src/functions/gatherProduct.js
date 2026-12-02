@@ -14,10 +14,18 @@ const Anthropic = AnthropicMod.default || AnthropicMod;
 //
 // Reading the page: http(s) only, ports 80/443, every address checked (no private, loopback or link-local networks, after each
 // redirect, at most 4), 12 s and 3 MB limits. Pictures are fetched the same way and returned as data (the browser can't fetch other
-// sites' pictures), at most 4, each at most 4 MB. Many shops block tools that read pages; then the reply says so and the designer
-// pastes the page's text instead, which goes through the same extraction.
+// sites' pictures), at most 4, each at most 4 MB.
 //
-// App settings (Function App > Configuration), never in code: ANTHROPIC_API_KEY (already set for generateOpening).
+// When a shop refuses this server (many block automated requests), two fallbacks run (Byron, 2026-12-02):
+//   1. Claude's web_fetch tool asks for the page from Anthropic's servers, which some shops do serve.
+//   2. If that fails too, Claude works out the product from the link (brand, name, model are usually in the address) and uses
+//      web_search to find the same product elsewhere, preferring the maker's own page.
+// Claude writes a plain report with its sources; this server then reads the best source itself (for pictures, spec sheets and the
+// page's product data) and the same schema-checked extraction fills in the option. The reply says how it was found (`via`) and from
+// where (`source`), so the designer knows to check. If nothing can be found, the reply says to paste the page's text instead.
+//
+// App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY; and ANTHROPIC_WORKSPACE_ID only when
+// that key was made outside any workspace (Anthropic then asks for the workspace id on every request).
 // Cost: one Claude call per link, about 5–15 thousand input tokens.
 
 const TENANT = 'ff0e3f46-615a-4a22-8a80-4bb83d627785';   // Bellweather's Microsoft tenant (a public identifier)
@@ -116,6 +124,54 @@ const SCHEMA = {
     notFound: { type: 'array', items: { type: 'string' }, description: 'Fields from this list the page did not give: manufacturer, model, finish, size, price, leadTime, installNotes, specSheetUrl, imageUrls.' },
   },
 };
+/* ---------- fallbacks for shops that refuse this server ---------- */
+const WEB_TOOLS = [{ type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 4 }, { type: 'web_search_20260209', name: 'web_search', max_uses: 4 }];
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+async function findElsewhere(client, url, context) {
+  const prompt = `Our server could not read this product page; the shop refuses automated requests:\n${url}\n\n` +
+    `1. Try web_fetch on that exact address.\n` +
+    `2. If that fails or shows no product, work out the product from the address itself (brand, product name, model or SKU are often in it) ` +
+    `and use web_search to find the same product: prefer the manufacturer's own product page, then other sellers. Fetch the best page.\n` +
+    `3. Then write a plain-text report using only what the pages said, in this shape:\n` +
+    `ORIGINAL_PAGE_READ: yes or no\nNAME:\nMANUFACTURER:\nMODEL:\nFINISH:\nSIZE:\nPRICE: US dollars, and which site it is from (prefer the original shop's price)\n` +
+    `LEAD_TIME:\nINSTALL_NOTES:\nSPEC_SHEET: URL\nPICTURES: direct image URLs you saw, one per line\nSOURCES: one URL per line, the page the facts came from first\n` +
+    `If you cannot identify the product with confidence, write NOT_FOUND and the reason instead.`;
+  const content = [];
+  let msg;
+  for (let i = 0; i < 4; i++) {   // the server-side tool loop can pause (pause_turn): send the turn back and it resumes
+    msg = await client.beta.messages.create({
+      model: MODEL, max_tokens: 8000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'medium' },
+      system: 'You find product information for an interior design and construction firm. Report only what the pages say; never guess a model number, price or size.',
+      tools: WEB_TOOLS,
+      messages: content.length ? [{ role: 'user', content: prompt }, { role: 'assistant', content }] : [{ role: 'user', content: prompt }],
+    });
+    content.push(...msg.content);
+    if (msg.stop_reason !== 'pause_turn') break;
+  }
+  if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to look this product up.'), { code: 'refusal' });
+  const report = content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  const urlsIn = label => { const m = report.match(new RegExp(label + ':([\\s\\S]*?)(?:\\n[A-Z_]{4,}:|$)')); return m ? [...m[1].matchAll(/https?:\/\/[^\s<>"')\]]+/g)].map(x => x[0].replace(/[.,;]+$/, '')) : []; };
+  const sources = urlsIn('SOURCES'), readOriginal = /ORIGINAL_PAGE_READ:\s*yes/i.test(report);
+  if (!report || (/NOT_FOUND/.test(report) && !sources.length)) {
+    context.warn('fallback found nothing', url);
+    throw Object.assign(new Error('The shop doesn’t let tools read its page, and the product couldn’t be found elsewhere. Copy the page’s text (Ctrl+A, Ctrl+C) and paste it here instead.'), { code: 'blocked' });
+  }
+  // read the best source ourselves, for pictures, spec sheets and its product data (makers' pages rarely block)
+  let facts = null, source = readOriginal ? url : (sources[0] || url);
+  for (const s of sources.slice(0, 3)) {
+    if (hostOf(s) === hostOf(url) && !readOriginal) continue;
+    try { const pg = await safeGet(s, MAX_PAGE, 'text/html,application/xhtml+xml'); if (/html/i.test(pg.type)) { const f = pageFacts(pg.buf.toString('utf8'), pg.url); if (f.text.length >= 200 || f.products.length) { facts = f; source = pg.url; break; } } }
+    catch (e) { context.warn('source not readable', s, e.code || e.message); }
+  }
+  const reportPics = urlsIn('PICTURES').filter(u => /\.(jpe?g|png|webp|avif)(\?|$)/i.test(u));
+  const reportPdfs = [...urlsIn('SPEC_SHEET'), ...urlsIn('SOURCES')].filter(u => /\.pdf(\?|$)/i.test(u)).map(u => ({ url: u, text: 'from the report' }));
+  return {
+    url: source, via: readOriginal ? 'anthropic_fetch' : 'search',
+    title: facts ? facts.title : '', products: facts ? facts.products : [], meta: facts ? facts.meta : {},
+    images: [...new Set([...reportPics, ...(facts ? facts.images : [])])].slice(0, 16), pdfs: [...(facts ? facts.pdfs : []), ...reportPdfs],
+    text: 'Report from Claude, who read or searched for the product because the shop refused our server:\n' + report + (facts ? '\n\nText of ' + source + ':\n' + facts.text : ''),
+  };
+}
 async function extract(client, src) {
   const facts = { pageAddress: src.url || '', pageTitle: src.title || '', structuredProductData: src.products || [], metaTags: src.meta || {},
     pictureCandidates: src.images || [], pdfLinks: src.pdfs || [] };
@@ -139,21 +195,26 @@ app.http('gatherProduct', {
   handler: async (request, context) => {
     // GET: a health check anyone can open in a browser. Says whether the function is running and whether the Anthropic key is set
     // (never the key itself). Used to tell "not deployed" from "missing key" from "blocked by the browser".
-    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!process.env.ANTHROPIC_API_KEY, model: MODEL } };
+    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!process.env.ANTHROPIC_API_KEY, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) { context.error('ANTHROPIC_API_KEY app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY under the Function App’s Settings > Environment variables.' } }; }
-    const client = new Anthropic({ apiKey, timeout: 90000 });
+    // A key made outside any Anthropic workspace needs the workspace's id on every request (ANTHROPIC_WORKSPACE_ID, optional)
+    const ws = String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim();
+    const client = new Anthropic({ apiKey, timeout: 150000, defaultHeaders: ws ? { 'anthropic-workspace-id': ws } : undefined });   // a search fallback can take a minute
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000);
     try {
       let src;
       if (url) {
-        const page = await safeGet(url, MAX_PAGE, 'text/html,application/xhtml+xml');
-        if (!/html|xml|text\/plain/i.test(page.type)) return { status: 200, jsonBody: { error: 'not_a_page', message: 'That link isn’t a web page. If it is a PDF, add it as the spec sheet.' } };
-        const facts = pageFacts(page.buf.toString('utf8'), page.url);
-        if (facts.text.length < 200 && !facts.products.length) return { status: 200, jsonBody: { error: 'blocked', message: 'The site didn’t show its page to a tool. Copy the page’s text (Ctrl+A, Ctrl+C) and paste it here instead.' } };
-        src = Object.assign({ url: page.url }, facts);
+        await checkUrl(url);   // never ask Claude to fetch an address this server wouldn't
+        let page = null;
+        try { page = await safeGet(url, MAX_PAGE, 'text/html,application/xhtml+xml'); }
+        catch (e) { if (!['blocked', 'http', 'timeout', 'too_large'].includes(e.code)) throw e; context.warn('page refused', url, e.code, e.status || ''); }
+        if (page && !/html|xml|text\/plain/i.test(page.type)) return { status: 200, jsonBody: { error: 'not_a_page', message: 'That link isn’t a web page. If it is a PDF, add it as the spec sheet.' } };
+        const facts = page ? pageFacts(page.buf.toString('utf8'), page.url) : null;
+        if (!facts || (facts.text.length < 200 && !facts.products.length)) src = await findElsewhere(client, url, context);   // fallbacks 1 and 2
+        else src = Object.assign({ url: page.url, via: 'direct' }, facts);
       } else if (pasted.trim()) {
         const links = [...pasted.matchAll(/https?:\/\/[^\s<>"')\]]+/g)].map(m => m[0]);
         src = { url: body.pageUrl || '', title: '', products: [], meta: {}, images: links.filter(l => /\.(jpe?g|png|webp)(\?|$)/i.test(l)).slice(0, 8), pdfs: links.filter(l => /\.pdf(\?|$)/i.test(l)).map(u => ({ url: u, text: '' })), text: pasted };
@@ -164,10 +225,11 @@ app.http('gatherProduct', {
         try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) pics.push({ url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }); }
         catch (e) { context.warn('picture skipped', u, e.code || e.message); }
       }
-      return { status: 200, jsonBody: { page: src.url || '', product: out, pictures: pics } };
+      return { status: 200, jsonBody: { page: url || src.url || '', source: src.url || '', via: src.via || (url ? 'direct' : 'text'), product: out, pictures: pics } };
     } catch (e) {
       if (e && e.code) return { status: 200, jsonBody: { error: e.code, message: e.message } };
       if (e instanceof Anthropic.RateLimitError) return { status: 200, jsonBody: { error: 'busy', message: 'Too many requests right now; try again in a minute.' } };
+      if (e instanceof Anthropic.BadRequestError && /workspace/i.test(String(e.message))) { context.error('Anthropic key needs a workspace'); return { status: 502, jsonBody: { error: 'workspace', message: 'The Anthropic key isn’t tied to a workspace. Either make a new key inside a workspace (Anthropic Console > Workspaces > a workspace > API keys) and put it in ANTHROPIC_API_KEY, or add the app setting ANTHROPIC_WORKSPACE_ID with the workspace’s id (wrkspc_…).' } }; }
       if (e instanceof Anthropic.AuthenticationError) { context.error('Anthropic key rejected'); return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (ANTHROPIC_API_KEY): it may be wrong, expired or out of credit.' } }; }
       if (e instanceof Anthropic.APIError) { context.error('Anthropic API error', e.status, e.message); return { status: 502, jsonBody: { error: 'upstream', message: 'Claude returned an error (' + e.status + '): ' + String(e.message || '').slice(0, 200) } }; }
       context.error('gatherProduct failure', e); return { status: 500, jsonBody: { error: 'failure', message: 'Something went wrong on the Gather server: ' + String(e && e.message || e).slice(0, 200) } };
