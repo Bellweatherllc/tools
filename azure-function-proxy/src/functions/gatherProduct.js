@@ -24,8 +24,8 @@ const Anthropic = AnthropicMod.default || AnthropicMod;
 // page's product data) and the same schema-checked extraction fills in the option. The reply says how it was found (`via`) and from
 // where (`source`), so the designer knows to check. If nothing can be found, the reply says to paste the page's text instead.
 //
-// App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY_SELECTIONS (Byron's name for the
-// Selections key, 2026-12-02; ANTHROPIC_API_KEY is used if it is missing); and ANTHROPIC_WORKSPACE_ID only when
+// App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY_SELECTIONS (the Selections key;
+// Byron, 2026-12-02: the only Anthropic key on this Function App); and ANTHROPIC_WORKSPACE_ID only when
 // that key was made outside any workspace (Anthropic then asks for the workspace id on every request).
 // Cost: one Claude call per link, about 5–15 thousand input tokens.
 
@@ -196,7 +196,7 @@ app.http('gatherProduct', {
   handler: async (request, context) => {
     // GET: a health check anyone can open in a browser. Says whether the function is running and whether the Anthropic key is set
     // (never the key itself). Used to tell "not deployed" from "missing key" from "blocked by the browser".
-    const keyName = process.env.ANTHROPIC_API_KEY_SELECTIONS ? 'ANTHROPIC_API_KEY_SELECTIONS' : process.env.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : '';
+    const keyName = process.env.ANTHROPIC_API_KEY_SELECTIONS ? 'ANTHROPIC_API_KEY_SELECTIONS' : '';
     if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
