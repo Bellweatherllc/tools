@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v49 |
+| Selections · Design | `selections/design.html` | v50 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-02** — **Selections Design v49 → v50** (Byron): Gather, **Fill in with Claude**. Pasting a product link reads the page at once (a "Reading…" line with Stop); pasted page text is read with the Fill in with Claude button. A new option opens filled in (name, maker, model, finish, size, price, lead time, install notes, product page, spec sheet) with the page's pictures attached, marked "Filled in by Claude from <site>" with what the page didn't give; it is wider for checking; nothing is saved until **Save option to this selection**. Sites that block tools: it says to paste the page's text instead. "+ Add option" is now **Fill in by hand**. New server function **`gatherProduct`** (azure-function-proxy, deploys with it): checks the caller's Microsoft sign-in against BWCore, reads the page safely (no private addresses, size and time limits), asks Claude (claude-opus-5-5, low effort, JSON schema, refusal fallback) for the fields, returns pictures as data. Uses the existing ANTHROPIC_API_KEY app setting; adds `@anthropic-ai/sdk` to the function's dependencies.
 - **2026-12-02** — **Selections Process Map v24 → v25** (Byron: elaborate on what is left out): Everything from BuilderTrend corrected and explained. "Not brought over": Sub/Vendor block and Installer block (BuilderTrend defaults, not real data; left out 2026-11-17; who supplies an item is still in Ordered? and the choice title); Dependent selections now marked **to confirm** (usage never confirmed; it was wrongly shown as unused). BuilderTrend ids now **ready, empty** (columns exist, the print has no ids; was wrongly ✓). Choice row says declined options come in only when the print is run with "Approved Choices Only" unticked.
 - **2026-12-02** — **Selections Process Map v23 → v24** (Byron): the button reads "Open My screen"; its note reads "Opens the screen for your specific role, …".
 - **2026-12-02** — **Selections Process Map v22 → v23** (Byron): under The data underneath, **Everything from BuilderTrend**: each kind of selections data BuilderTrend holds (job; selection, total, allowance; choice, line items; Bellweather's custom fields; discussions, attachments, BT ids; left out on purpose) with what it holds and where it is here (✓ imported with each job, ＋ added here because BuilderTrend's export has no files, — left out on purpose: Sub/Vendor and Installer blocks, Dependent selections), and a count line on top.

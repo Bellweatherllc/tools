@@ -465,6 +465,17 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .gx-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .gx-row label.btn{cursor:pointer}
 .gx-hint{font-size:13px;color:var(--muted)}
+/* Fill in with Claude (v50) */
+.gx-reading{display:flex;align-items:center;gap:12px;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.gx-reading div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.gx-reading div span{color:var(--muted)}
+.gx-spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:#263860;animation:gxspin .8s linear infinite;flex:none}
+@keyframes gxspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gx-spin{animation:none;border-top-color:var(--line)}}
+.gx-readmsg{margin:10px 0 0;font-size:13px;color:var(--muted)}
+.gx-readmsg.bad{color:var(--over,#94392A)}
+.gx-filled{grid-column:1/-1;margin:0 0 8px;padding:9px 12px;border-radius:8px;background:#eef2f7;border:1px solid #c9d4e3;font-size:13px;line-height:1.45}
+.gx-filled span{color:var(--muted)}
 .gx-row .spacer,.gx-acts .spacer{flex:1}
 .btn.gx-libbtn{border-color:var(--ink)}
 .gx-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -503,6 +514,9 @@ span.gx-bgc{text-decoration:none}
 .gx-acts .spacer{flex:1}
 .gx-move{width:auto;max-width:100%;font-size:13px;padding:5px 8px}
 .gx-ed{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px}
+.gx-opts>.gx-card.gx-edit{grid-column:span 2}   /* v50: room to check a filled-in option */
+.gx-opts>.gx-card.gx-edit .gx-ed{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:700px){.gx-opts>.gx-card.gx-edit{grid-column:auto}.gx-opts>.gx-card.gx-edit .gx-ed{grid-template-columns:1fr 1fr}}
 .gx-ed label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
 .gx-ed label.w{grid-column:1/-1}
 .gx-ed .input{font-size:15px;padding:6px 8px;min-width:0}
@@ -1028,7 +1042,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v49';
+const CORE_VERSION = 'v50';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1549,6 +1563,21 @@ const CORE_VERSION = 'v49';
   };
   /* Client links: one active link per job. Rows in CORE_SelectionDesignDocs: Job '_links', Collection 'clientLinks',
      DocId = the code (43 random characters), Data {job, active, by, at}. The function address comes from CORE_Config (Title ClientViewUrl). */
+  /* Gather "read the page" (Design v50): the gatherProduct function sits beside clientView in the same Function App, so its address is the
+     client link's (CORE_Config ClientViewUrl) with /clientView → /gatherProduct. The request carries this person's Microsoft token; the
+     function checks it against BWCore before reading anything. Returns {page, product, pictures:[{url,type,data}]} or {error, message}. */
+  const gatherApi={
+    fn:null,
+    async read(body){
+      if(!this.fn){ const f=await linkApi.endpoint(); if(!f) throw Object.assign(new Error('not set up'),{code:'not_set_up'}); this.fn=f.replace(/clientView$/,'gatherProduct'); }
+      const tok=await SherpaAuth.getToken();
+      const r=await fetch(this.fn,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body)});
+      let j={}; try{ j=await r.json(); }catch(e){}
+      if(r.status===404) throw Object.assign(new Error('not deployed'),{code:'not_set_up'});
+      if(!r.ok&&!j.error) throw Object.assign(new Error('HTTP '+r.status),{code:'failure'});
+      return j;
+    },
+  };
   const linkApi={
     /* The function address lives in CORE_Config (item ClientViewUrl). Column internal names differ between sites (Value, Value0, …),
        so the list's own columns are read first. The item is matched loosely: Title or Key, any case, spaces/punctuation ignored
@@ -1607,6 +1636,7 @@ const CORE_VERSION = 'v49';
     await ready;
     if(LINK){ if(name==='db') return db; if(name==='user') return { id:async()=>'client', profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:''}])), can:async()=>false, canEdit:async()=>false }; if(name==='files') return filesApi; if(name==='downloads') return {save:saveFile}; return null; }
     if(name==='links') return linkApi;
+    if(name==='gather') return gatherApi;
     if(name==='db') return db;
     if(name==='user'){ const acct=SherpaAuth.getAccount(), me=acct&&(acct.username||acct.homeAccountId);
       return { id:async()=>me, profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:i===me?(acct.name||i):i}])), can:async()=>true, canEdit:async()=>true }; }
@@ -3540,12 +3570,17 @@ function gxRail() {
     <div class="gx-list">${rs.map(r => `<div class="gx-room">${esc(r)}</div>` + list.filter(i => (i.Location || "Unassigned") === r).map(it => { const n = (it.Choices || []).length, ch = chosen(it);
       return `<button class="gx-ri" data-act="gx-sel" data-id="${esc(it.id)}" aria-current="${GX.sel === it.id}"><span class="t">${esc(strip(it))}</span><span class="n${ch ? " ok" : ""}">${ch ? "Chosen" : n ? n + " option" + (n > 1 ? "s" : "") : "None yet"}</span></button>`; }).join("")).join("") || `<p class="muted" style="font-size:14px">Nothing here.${GX.filter !== "all" ? " Try All." : ""}</p>`}</div>`;
 }
+function gxFilledNote(d) {
+  if (!d || !d._by) return "";
+  const nf = (d._notFound || []).map(k => ({ manufacturer: "manufacturer", model: "model", finish: "finish", size: "size", price: "price", leadTime: "lead time", installNotes: "install notes", specSheetUrl: "spec sheet", imageUrls: "pictures" })[k]).filter(Boolean);
+  return `<div class="gx-filled"><b>Filled in by Claude${d._host ? " from " + esc(d._host) : ""}.</b> Check each field, then Save.${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}</div>`;
+}
 function gxForm(d, it, mode) {
   const f = (k, l, w) => `<label class="${w ? "w" : ""}">${l}<input class="input" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`;
   return `<article class="gx-card gx-edit"><div class="gx-ph">${mode === "new" ? (GX.capImgs[0] ? `<img src="${esc(GX.capImgs[0].url)}" alt="">` : `<span class="gx-none">No picture</span>`) : gxPic(it, d._o || {})}</div>
     <div class="gx-ed">${f("Title", "Name", 1)}${f("maker", "Maker")}${f("model", "Model or SKU")}${f("finish", "Finish")}${f("size", "Size")}${f("each", "Price each ($)")}${f("qty", "Quantity")}${f("unit", "Unit")}${f("LeadTime", "Lead time")}
     ${f("link", "Product page", 1)}${f("specUrl", "Spec sheet link", 1)}${f("install", "Install notes", 1)}${f("companions", "Also needs (valve, drain, trim kit)", 1)}</div>
-    <div class="gx-acts"><button class="btn small primary" data-act="gx-save" data-mode="${mode}">${mode === "new" ? (gxIsInbox() ? "Save to Inbox" : "Save option") : "Done"}</button><button class="btn small quiet" data-act="gx-cancel">Cancel</button></div></article>`;
+    <div class="gx-acts"><button class="btn primary" data-act="gx-save" data-mode="${mode}">${mode === "new" ? (gxIsInbox() ? "Save to Inbox" : "Save option to this selection") : "Save changes"}</button><button class="btn small quiet" data-act="gx-cancel">Cancel</button></div></article>`;
 }
 function gxCard(o, it) {
   if (GX.editing === o.id) return gxForm(Object.assign(gxFields(o), { _o: o }), it, "edit");
@@ -3635,12 +3670,14 @@ function gatherHtml() {
   if (!inbox && GX.rows[it.id] === undefined) { GX.rows[it.id] = []; gxLoadRows(it.id); }
   const head = inbox ? `<div class="gx-k">Inbox</div><h2 class="gx-h">Ideas not yet placed</h2><div class="gx-facts"><span>Capture anything here, then move each idea to its selection.</span></div>`
     : `<div class="gx-k">${esc(it.Location || "No room")} · ${esc(divName(it.Category))}</div><h2 class="gx-h">${esc(it.Title)}</h2><div class="gx-facts"><span>${isDollar(it) ? `Allowance <b>${money(it.AllowanceCents || 0)}</b>` : esc(allowText(it))}</span>${it.qty ? `<span>Quantity <b>${esc(it.qty)}</b></span>` : ""}<span>${os.length} option${os.length === 1 ? "" : "s"}</span>${chosen(it) ? `<span><b>${esc(chosen(it).Title)}</b> chosen</span>` : ""}</div>`;
-  const cap = `<div class="gx-cap" id="gxCap"><textarea id="gxT" placeholder="Paste a product link, or copy the product page's text and paste it here. Drop or paste pictures and screenshots too.">${esc(GX.capText)}</textarea>
+  const cap = `<div class="gx-cap" id="gxCap"><textarea id="gxT" placeholder="Paste a product link: Claude reads the page and fills in the option for you to check. Or paste the page’s text, or drop pictures and screenshots.">${esc(GX.capText)}</textarea>
+    ${GX.reading ? `<div class="gx-reading" role="status"><span class="gx-spin" aria-hidden="true"></span><div><b>Reading ${esc(GX.reading.what)}…</b><span>Finding the name, maker, model, finish, size, price, lead time, spec sheet and pictures. About 10–30 seconds.</span></div><button class="btn small quiet" data-act="gx-read-stop">Stop</button></div>` : ""}
+    ${GX.readMsg ? `<div class="gx-readmsg${GX.readMsg.bad ? " bad" : ""}" role="status">${esc(GX.readMsg.text)}</div>` : ""}
     ${GX.capImgs.length ? `<div class="gx-thumbs">${GX.capImgs.map((x, i) => `<div class="gx-tw"><div class="tn${x.cut ? " cut" : ""}"><img src="${esc(x.url)}" alt=""><button class="gx-x" data-act="gx-unimg" data-i="${i}" aria-label="Remove picture">×</button>${x.busy ? `<span class="gx-bgbusy" aria-hidden="true"></span>` : ""}</div>
       ${x.busy ? `<span class="gx-bgl muted">Working…</span>` : x.cut ? `<button class="gx-bgl" data-act="gx-bgundo" data-i="${i}">Undo</button>` : `<button class="gx-bgl" data-act="gx-bg" data-i="${i}" data-tip="Cuts the product out of its background, in this browser. The picture never leaves your computer.">Remove background</button>`}</div>`).join("")}</div><div class="gx-bgs muted" id="gxBgStatus" aria-live="polite">${esc(GX.bgMsg || "")}</div>` : ""}
-    <div class="gx-row"><label class="btn small">Add pictures<input type="file" id="gxF" accept="image/*" multiple hidden></label><button class="btn small" data-act="gx-add" ${GX.busy || GX.draft ? "disabled" : ""}>+ Add option</button>
-      <span class="gx-hint">Details are read from the text you paste. Check them before saving.</span><span class="spacer"></span><button class="btn small gx-libbtn" data-act="gx-lib-open">Library</button></div></div>`;
-  const cards = (GX.draft ? gxForm(GX.draft, it, "new") : "") + os.map(o => gxCard(o, it)).join("");
+    <div class="gx-row"><label class="btn small">Add pictures<input type="file" id="gxF" accept="image/*" multiple hidden></label><button class="btn small primary" data-act="gx-read" ${GX.busy || GX.draft || GX.reading ? "disabled" : ""} data-tip="Claude reads the link or the pasted text and fills in a new option for you to check">Fill in with Claude</button><button class="btn small" data-act="gx-add" ${GX.busy || GX.draft || GX.reading ? "disabled" : ""} data-tip="Opens a blank option, filled from the pasted text where it can">Fill in by hand</button>
+      <span class="gx-hint">Nothing is saved until you check the option and click Save.</span><span class="spacer"></span><button class="btn small gx-libbtn" data-act="gx-lib-open">Library</button></div></div>`;
+  const cards = (GX.draft ? gxFilledNote(GX.draft) + gxForm(GX.draft, it, "new") : "") + os.map(o => gxCard(o, it)).join("");
   return gxStatusHtml() + `<div class="gx" id="gx"><aside class="gx-rail">${gxRail()}</aside><section class="gx-board">${head}${cap}${cards ? `<div class="gx-opts">${cards}</div>` : `<div class="empty"><h3>No options yet</h3><p>Paste a link or a product page, add pictures, or add one from the Library.</p></div>`}</section></div>${gxLibHtml(it)}`;
 }
 function gxPaint() { if (S.view !== "gather") return; const c = $("#content"); const sy = window.scrollY; c.innerHTML = gatherHtml(); gxPaintThumbs(); window.scrollTo(0, sy); }
@@ -3675,9 +3712,11 @@ Object.assign(actions, {
     GX.draft = Object.assign(gxParse(GX.capText), { qty: it && it.qty ? it.qty : "", unit: "ea" }); GX.editing = null; gxPaint();
     const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) { n.focus(); n.select(); }
   },
-  "gx-cancel": () => { GX.draft = null; GX.editing = null; gxPaint(); },
+  "gx-cancel": () => { GX.draft = null; GX.editing = null; GX.readMsg = null; gxPaint(); },
+  "gx-read": () => gxRead(),
+  "gx-read-stop": () => { GX.readSeq = (GX.readSeq || 0) + 1; GX.reading = null; GX.readMsg = { text: "Stopped. Nothing was filled in." }; gxPaint(); },
   "gx-save": async a => {
-    const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; }
+    const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; } GX.readMsg = null;
     if (gxIsInbox()) {
       if (a.dataset.mode === "new") { const o = gxOption(d, null); GX.inbox.unshift(o); GX.inboxPics[o.id] = GX.capImgs.slice(); GX.capText = ""; GX.capImgs = []; GX.draft = null; gxPaint(); gxSaveInbox().then(() => gxInboxUpload(o.id)); return; }
       else { const i = GX.inbox.findIndex(x => x.id === GX.editing); if (i >= 0) GX.inbox[i] = gxOption(d, null, GX.inbox[i]); GX.editing = null; }
@@ -3723,6 +3762,40 @@ Object.assign(actions, {
   "gx-cardbg-use": async a => { const it = byId(GX.sel), oid = a.dataset.oid; if (!it) return; if (GX.localCut !== oid) delete GX.local[oid]; try { await gxSetCutoutOff(it, oid, false); } catch (_) {} gxPaint(); },
   "gx-bgundo": a => { const x = GX.capImgs[+a.dataset.i]; if (!x || !x.orig) return; x.file = x.orig.file; x.url = x.orig.url; x.orig = null; x.cut = false; gxPaint(); },
 });
+/* Fill in with Claude (Design v50, Byron 2026-12-02): pasting a link reads the page at once; pasted page text is read with the button.
+   The gatherProduct function (azure-function-proxy) reads the page and asks Claude for the option's fields and pictures; the answer
+   opens as a new option to check (marked "Filled in by Claude", with what the page didn't give), pictures attached as if dropped.
+   Nothing is saved until Save. If the function isn't reachable or the site won't show its page, it says so and Fill in by hand still works. */
+const gxOnlyUrl = t => { const x = String(t || "").trim(); return /^https?:\/\/\S+$/.test(x) ? x : ""; };
+async function gxRead() {
+  const t = $("#gxT"); if (t) GX.capText = t.value;
+  const text = String(GX.capText || "").trim(); if (!text) { toast("Paste a product link or the page’s text first."); return; }
+  const url = gxOnlyUrl(text), seq = GX.readSeq = (GX.readSeq || 0) + 1;
+  let host = ""; try { host = url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch (_) {}
+  GX.reading = { what: host || "the pasted text" }; GX.readMsg = null; GX.draft = null; GX.editing = null; gxPaint();
+  let j;
+  try { const api = await window.claude.use("gather"); if (!api) throw Object.assign(new Error("no api"), { code: "not_set_up" }); j = await api.read(url ? { url } : { text }); }
+  catch (e) { j = { error: e && e.code || "failure" }; }
+  if (seq !== GX.readSeq) return;   // stopped, or a newer read started
+  GX.reading = null;
+  if (!j || j.error || !j.product) {
+    const why = j && j.error === "not_set_up" ? "Claude can’t read pages yet: the gatherProduct server function isn’t set up. Use Fill in by hand for now."
+      : j && j.error === "sign_in" ? "Sign in again, then try once more."
+      : (j && j.message) || "The page couldn’t be read. Copy the page’s text (Ctrl+A, Ctrl+C), paste it here and click Fill in with Claude, or use Fill in by hand.";
+    GX.readMsg = { text: why, bad: true }; gxPaint(); return;
+  }
+  const p = j.product || {}, it = gxIsInbox() ? null : byId(GX.sel);
+  for (const pic of (j.pictures || []).slice(0, 4)) {
+    try { const bin = atob(pic.data), a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+      const ext = (pic.type.split("/")[1] || "jpg").replace("jpeg", "jpg"), f = new File([a], ((p.title || "product").replace(/[^\w-]+/g, "-").slice(0, 40) || "product") + "-" + (GX.capImgs.length + 1) + "." + ext, { type: pic.type });
+      GX.capImgs.push({ file: f, url: URL.createObjectURL(f) }); } catch (_) {}
+  }
+  GX.draft = { Title: p.title || "", maker: p.manufacturer || "", model: p.model || "", finish: p.finish || "", size: p.size || "", each: String(p.price || "").replace(/[^\d.]/g, ""), LeadTime: p.leadTime || "",
+    install: p.installNotes || "", link: safeUrl(j.page || url) || "", specUrl: safeUrl(p.specSheetUrl) || "", qty: it && it.qty ? it.qty : "", unit: "ea",
+    _by: "claude", _host: host || (j.page ? (() => { try { return new URL(j.page).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })() : ""), _notFound: p.notFound || [], _priceNote: p.priceNote || "" };
+  gxPaint();
+  const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) n.focus();
+}
 /* Background removal, in the browser (@imgly/background-removal 1.7.0, AGPL-3.0; this repo is public, the library is used unmodified).
    Loaded only when someone clicks Remove background on the Gather tab, never for clients. The picture never leaves the browser;
    the first use downloads the model from IMG.LY's CDN (tens of MB), cached by the browser afterwards. WebGPU when available, else WASM.
@@ -3753,7 +3826,7 @@ async function gxRemoveBg(i) {
 function gxTakeImgs(files) { const t = $("#gxT"); if (t) GX.capText = t.value; for (const f of [...(files || [])]) if (/^image\//.test(f.type)) GX.capImgs.push({ file: f, url: URL.createObjectURL(f) }); gxPaint(); }
 document.addEventListener("input", e => { const t = e.target;
   if (t.id === "gxQ") { GX.q = t.value; const p = t.selectionStart; const r = document.querySelector(".gx-rail"); if (r) { r.innerHTML = gxRail(); const n = $("#gxQ"); n.focus(); n.setSelectionRange(p, p); } }
-  if (t.id === "gxT") GX.capText = t.value;
+  if (t.id === "gxT") { GX.capText = t.value; if (e.inputType === "insertFromPaste" && gxOnlyUrl(t.value) && !GX.reading && !GX.draft) gxRead(); }
   if (t.id === "gxLibQ") { GX.libQ = t.value; const p = t.selectionStart; gxPaint(); const n = $("#gxLibQ"); if (n) { n.focus(); n.setSelectionRange(p, p); } } });
 document.addEventListener("change", async e => { const t = e.target;
   if (t.id === "gxF") gxTakeImgs(t.files);
