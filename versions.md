@@ -18,7 +18,7 @@ Last updated: 2026-11-30
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
 | PM Budget Planner | `pm-budget-planner.html` | v70 |
-| Change Order Estimator | `change-order-estimator.html` | v6 |
+| Change Order Estimator | `change-order-estimator.html` | v7 |
 | **Finance** | | |
 | Revenue Tracker | `revenue-tracker.html` | v12 |
 | WIP Tracker | `wip-tracker.html` | v32 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-02** — **Change Order Estimator v6 → v7** (Byron): the page called `bellweather-core-proxy.azurewebsites.net`, which doesn't exist (Azure gave the Function App a unique default domain), so every AI and BLS call failed with "couldn't reach". It now calls `bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/coPricing`.
 - **2026-12-02** — **gatherProduct function** (Byron): reads the key only from **ANTHROPIC_API_KEY_SELECTIONS**; ANTHROPIC_API_KEY is gone from the Function App. Note: `generateOpening` (Scope Letter) still reads ANTHROPIC_API_KEY, so it answers "Server not configured" until it gets a key of its own (Byron: no Scope Letter key now).
 - **2026-12-02** — **gatherProduct function** (Byron renamed the setting): reads the Anthropic key from **ANTHROPIC_API_KEY_SELECTIONS**, falling back to ANTHROPIC_API_KEY; the health check reports which setting it found (`keySetting`). No page change.
 - **2026-12-02** — **Change Order Estimator v5 → v6** (Byron): the AI estimator is connected. New server function **`coPricing`** (azure-function-proxy, deploys with it) handles all five actions the page sends: `generateEstimate` and `reviseEstimate` (claude-opus-5-5, medium effort, JSON schema, refusal fallback; the cost database is sent cached; PM and superintendent lines stay sized by the page's rule, and the server drops any the model adds or edits), `extractPrices` (PDF, photo or CSV/text quote → unit prices, low effort), `materialPrices` (Claude web search limited to homedepot.com and lowes.com, then a schema-checked read of its report; only those sites' product links are returned) and `laborWages` (BLS OEWS hourly medians, national and metro; no Claude call). It checks the caller's Microsoft sign-in against BWCore, like `gatherProduct`. **Its own key:** app setting `ANTHROPIC_API_CO_ESTIMATING_KEY` (separate from the Selections key), plus optional `ANTHROPIC_CO_ESTIMATING_WORKSPACE_ID` and `BLS_API_KEY`. GET `/api/coPricing` is a health check (`anthropicKey`, `workspaceId`, `blsKey`, never the values). Page: every call now sends the Microsoft sign-in, errors show the server's own message, the "couldn't reach" message points to the health check, and the four-link favicon block is added.
