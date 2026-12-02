@@ -274,13 +274,15 @@ app.http('coPricing', {
       if (!actions[action]) return { status: 400, jsonBody: { error: 'bad_request', message: 'Unknown action: ' + action } };
       const rawKey = String(process.env[KEY_VAR] || '');
       const apiKey = rawKey.replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
+      if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: KEY_VAR + ' holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
       if (!apiKey) { context.error(KEY_VAR + ' app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The estimator server has no Anthropic key: an administrator adds ' + KEY_VAR + ' under the Function App’s Settings > Environment variables.' } }; }
       const ws = str(process.env[WS_VAR], 200).trim();
-      // The key goes in x-api-key. @anthropic-ai/sdk 1.16 sends an apiKey as "Authorization: Bearer", which Anthropic rejects for this key
-      // ("Invalid bearer token", Byron 2026-12-02); an explicit x-api-key header is the SDK's own escape hatch. apiKey/authToken null and
-      // authorization null so nothing else (such as the Selections ANTHROPIC_API_KEY setting) is ever sent.
-      const client = new Anthropic({ apiKey: null, authToken: null, timeout: 200000, maxRetries: 1,
-        defaultHeaders: { 'x-api-key': apiKey, authorization: null, ...(ws ? { 'anthropic-workspace-id': ws } : {}) } });
+      // Classic keys (sk-ant-api…) go in x-api-key; newer ones (e.g. sk-ant-usr…) go the SDK's default way (Authorization: Bearer).
+      // apiKey/authToken are set explicitly so another setting (such as the Selections key) is never picked up from the environment.
+      const wsH = ws ? { 'anthropic-workspace-id': ws } : {};
+      const client = /^sk-ant-api/.test(apiKey)
+        ? new Anthropic({ apiKey: null, authToken: null, timeout: 200000, maxRetries: 1, defaultHeaders: { 'x-api-key': apiKey, authorization: null, ...wsH } })
+        : new Anthropic({ apiKey, authToken: null, timeout: 200000, maxRetries: 1, defaultHeaders: wsH });
       return { status: 200, jsonBody: await actions[action](client, body) };
     } catch (e) {
       if (e instanceof Fail) return { status: e.status, jsonBody: { error: e.code, message: e.message } };
@@ -291,7 +293,7 @@ app.http('coPricing', {
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
         // Describes the stored value without revealing it (only to signed-in callers): length, prefix, last 4 to match the Console's key list
         const k = String(process.env[KEY_VAR] || ''), t = k.replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');
-        const about = t.length + ' characters, ' + (/^sk-ant-api\d\d-/.test(t) ? 'starts with sk-ant-api' : 'does NOT start with sk-ant-api (not an Anthropic API key)') +
+        const about = t.length + ' characters, ' + (/^sk-ant-/.test(t) ? 'starts with ' + t.slice(0, 10) : 'does NOT start with sk-ant- (not an Anthropic API key)') +
           ', ends …' + t.slice(-4) + (k !== t ? ' (spaces or quotes were removed)' : '');
         context.error('Anthropic key rejected', e.status, said, about);
         return { status: 502, jsonBody: { error: 'bad_key', message: 'Anthropic refused the server’s key (' + KEY_VAR + ', error ' + e.status + '): ' + said + '. The stored value: ' + about + '. Compare it with the key list in the Anthropic Console (API keys), or paste a fresh key.' } };
