@@ -119,7 +119,7 @@ function pageFacts(html, base) {
 /* ---------- Claude: the option's fields ---------- */
 const SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['title', 'manufacturer', 'model', 'finish', 'size', 'price', 'priceNote', 'leadTime', 'quantity', 'unit', 'installNotes', 'specSheetUrl', 'imageUrls', 'companions', 'summary', 'notFound'],
+  required: ['title', 'manufacturer', 'model', 'finish', 'size', 'price', 'priceNote', 'leadTime', 'quantity', 'unit', 'installNotes', 'specSheetUrl', 'documents', 'imageUrls', 'companions', 'summary', 'notFound'],
   properties: {
     title: { type: 'string', description: 'Short option name a designer would use: product name, with finish if it distinguishes it. Empty if no product found.' },
     manufacturer: { type: 'string' }, model: { type: 'string', description: 'Model, SKU or item number as the maker writes it.' },
@@ -130,12 +130,19 @@ const SCHEMA = {
     quantity: { type: 'string', description: 'A quantity the page or pasted text gives for this purchase as a plain number: a quantity chosen or entered, a minimum order, or a count included in the price (pack of 4). Empty if none is given; never guess.' },
     unit: { type: 'string', description: 'What one unit is, if not a single item: box, carton, pack of 4, sq ft, linear ft, set, pair. Empty for single items.' },
     companions: { type: 'array', description: 'Other items this product needs or that the page offers to add with it: parts sold separately (rough-in valve, trim, drain, mounting kit, bulbs, canopy, transformer), required accessories, and add-ons or variants the page lets the buyer choose with this product. Not unrelated recommendations.',
-      items: { type: 'object', additionalProperties: false, required: ['name', 'model', 'price', 'link', 'required', 'note'],
+      items: { type: 'object', additionalProperties: false, required: ['name', 'model', 'price', 'quantity', 'link', 'listedOn', 'required', 'included', 'note'],
         properties: { name: { type: 'string' }, model: { type: 'string' }, price: { type: 'string', description: 'Plain number in US dollars, or empty.' },
+          quantity: { type: 'string', description: 'How many of this add-on the buyer chose, as a plain number; empty if not shown.' },
           link: { type: 'string', description: 'The add-on’s own page, from the page links given; empty if not listed. Never the main product’s link.' },
-          required: { type: 'boolean', description: 'true if the product needs it to work or install; false if optional.' }, note: { type: 'string', description: 'Short: why it’s needed, or which choice it is.' } } } },
+          listedOn: { type: 'string', description: 'The address of the page where this add-on is listed or named (often the product page itself, or a spec sheet). Empty if unknown.' },
+          required: { type: 'boolean', description: 'true if the product needs it to work or install; false if optional.' },
+          included: { type: 'boolean', description: 'true if this item is already part of the designer’s selection: chosen in the attachments, in the cart or package shown, or included in the product’s price. false if it is needed or offered but not chosen or included.' }, note: { type: 'string', description: 'Short: why it’s needed, or which choice it is.' } } } },
     installNotes: { type: 'string', description: 'What an installer needs to know: rough-in and mounting, electrical (voltage, wattage, dimmable), water connections, clearances, certifications. Short, but complete.' },
     specSheetUrl: { type: 'string', description: 'The best spec sheet, installation guide or product data PDF from the listed links. Empty if none.' },
+    documents: { type: 'array', description: 'Every document the page or attachments mention or link for this product: installation instructions, manuals, spec sheets, rough-in or dimension drawings, warranty, care and maintenance, parts diagrams. Include one even when its link is not available.',
+      items: { type: 'object', additionalProperties: false, required: ['name', 'url'],
+        properties: { name: { type: 'string', description: 'As the page names it, e.g. Installation Instructions.' },
+          url: { type: 'string', description: 'Its address, only from the PDF links and page links given; empty if the link is not available (for example, only the name shows in a PDF or screenshot).' } } } },
     imageUrls: { type: 'array', items: { type: 'string' }, description: 'Up to 4 picture URLs of this product from the listed candidates, best (main product shot) first. No logos or unrelated products.' },
     summary: { type: 'string', description: 'One or two plain sentences describing the product for a designer.' },
     notFound: { type: 'array', items: { type: 'string' }, description: 'Fields from this list the page did not give: manufacturer, model, finish, size, price, leadTime, quantity, installNotes, specSheetUrl, imageUrls.' },
@@ -190,7 +197,31 @@ async function findElsewhere(client, url, context) {
     text: 'Report from Claude, who read or searched for the product because the shop refused our server:\n' + report + (facts ? '\n\nText of ' + source + ':\n' + facts.text : ''),
   };
 }
-async function extract(client, src) {
+/* v54 page (2026-12-03): the designer can send a PDF of the product page (Print > Save as PDF) and screenshots with the link.
+   They show the choices made in the browser (quantity, finish, add-ons and their quantities), which a link can't carry. */
+const MAX_ATT_IMG = 5 * 1024 * 1024, MAX_ATT_PDF = 20 * 1024 * 1024, MAX_ATT_ALL = 24 * 1024 * 1024;   // base64 characters
+function attachments(body) {
+  const out = [], b64 = v => typeof v === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(v.slice(0, 2000)) ? v.replace(/\s+/g, '') : '';
+  let total = 0;
+  for (const d of (Array.isArray(body.pdfs) ? body.pdfs : []).slice(0, 2)) {
+    const data = b64(d && d.data); if (!data || data.length > MAX_ATT_PDF || total + data.length > MAX_ATT_ALL) throw Object.assign(new Error('The PDF is too large to read (about 15 MB at most). Save the page again with fewer pages, or use screenshots.'), { code: 'too_large' });
+    if (!Buffer.from(data.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw Object.assign(new Error('That file isn’t a PDF Claude can read.'), { code: 'bad_file' });
+    total += data.length; out.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data }, title: String(d.name || 'page.pdf').slice(0, 120) });
+  }
+  for (const im of (Array.isArray(body.images) ? body.images : []).slice(0, 6)) {
+    const data = b64(im && im.data), type = String(im && im.type || '').toLowerCase();
+    if (!data || !/^image\/(jpeg|png|webp|gif)$/.test(type)) continue;
+    if (data.length > MAX_ATT_IMG || total + data.length > MAX_ATT_ALL) throw Object.assign(new Error('The screenshots are too large to read together; use fewer.'), { code: 'too_large' });
+    total += data.length; out.push({ type: 'image', source: { type: 'base64', media_type: type, data } });
+  }
+  return out;
+}
+const ATT_NOTE = 'The designer attached the PDF(s) and/or screenshot(s) above: they show the product page as the designer saw it, with their choices made. ' +
+  'For what was chosen (quantity, finish or colour, size, which add-ons and how many of each, and the prices shown for those choices) the attachments win over the page text. ' +
+  'List every add-on or required item shown with the product (e.g. a valve the trim needs, a package’s included items) in companions, with its quantity. ' +
+  'Also list any item the attachments or page say the product needs (requires, sold separately, rough-in valve required, must be purchased separately) that is not in the designer’s selection, with included false, so it can be flagged. ' +
+  'If a cart or package subtotal is shown, put it in priceNote. Use the page facts and text for anything the attachments do not show.';
+async function extract(client, src, att) {
   const facts = { pageAddress: src.url || '', pageTitle: src.title || '', structuredProductData: src.products || [], metaTags: src.meta || {},
     pictureCandidates: src.images || [], pdfLinks: src.pdfs || [], pageLinks: src.links || [] };
   const text = String(src.text || ''), cut = text.length > MAX_TEXT;
@@ -199,7 +230,7 @@ async function extract(client, src) {
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },   // medium (was low): Byron found some reads thin, 2026-12-03
     system: 'You read product pages for an interior design and construction firm and record everything a designer, the ordering coordinator and the installer need for one selection option. Be thorough: read the whole page, including specification tables, “what’s included”, “sold separately”, “required items”, option pickers and add-on choices. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture, spec sheet and add-on links only from the candidates and page links given.',
-    messages: [{ role: 'user', content: 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + text.slice(0, MAX_TEXT) }],
+    messages: [{ role: 'user', content: [...(att || []), { type: 'text', text: (att && att.length ? ATT_NOTE + '\n\n' : '') + 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + (text.slice(0, MAX_TEXT) || '(none: read the attachments)') }] }],
   });
   if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to read this page.'), { code: 'refusal' });
   if (msg.stop_reason === 'max_tokens') throw Object.assign(new Error('The answer was cut off; try again.'), { code: 'truncated' });
@@ -230,6 +261,7 @@ app.http('gatherProduct', {
       : new Anthropic({ apiKey, authToken: null, timeout: 150000, defaultHeaders: wsH });
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000);
     try {
+      const att = attachments(body);
       let src;
       if (url) {
         await checkUrl(url);   // never ask Claude to fetch an address this server wouldn't
@@ -238,13 +270,20 @@ app.http('gatherProduct', {
         catch (e) { if (!['blocked', 'http', 'timeout', 'too_large'].includes(e.code)) throw e; context.warn('page refused', url, e.code, e.status || ''); }
         if (page && !/html|xml|text\/plain/i.test(page.type)) return { status: 200, jsonBody: { error: 'not_a_page', message: 'That link isn’t a web page. If it is a PDF, add it as the spec sheet.' } };
         const facts = page ? pageFacts(page.buf.toString('utf8'), page.url) : null;
-        if (!facts || (facts.text.length < 200 && !facts.products.length)) src = await findElsewhere(client, url, context);   // fallbacks 1 and 2
-        else src = Object.assign({ url: page.url, via: 'direct' }, facts);
+        if (facts && (facts.text.length >= 200 || facts.products.length)) src = Object.assign({ url: page.url, via: 'direct' }, facts);
+        else if (att.length) src = Object.assign({ url, via: 'attachments', title: '', products: [], meta: {}, images: [], pdfs: [], links: [], text: '' }, facts || {}, { url: facts ? page.url : url, via: 'attachments' });   // the shop refused: the designer's PDF or screenshots carry the page
+        else src = await findElsewhere(client, url, context);   // fallbacks 1 and 2
       } else if (pasted.trim()) {
         const links = [...pasted.matchAll(/https?:\/\/[^\s<>"')\]]+/g)].map(m => m[0]);
         src = { url: body.pageUrl || '', title: '', products: [], meta: {}, images: links.filter(l => /\.(jpe?g|png|webp)(\?|$)/i.test(l)).slice(0, 8), pdfs: links.filter(l => /\.pdf(\?|$)/i.test(l)).map(u => ({ url: u, text: '' })), text: pasted };
-      } else return { status: 400, jsonBody: { error: 'bad_request', message: 'Paste a link or some text.' } };
-      const out = await extract(client, src);
+      } else if (att.length) src = { url: '', via: 'attachments', title: '', products: [], meta: {}, images: [], pdfs: [], text: '' };
+      else return { status: 400, jsonBody: { error: 'bad_request', message: 'Paste a link or some text, or add a PDF or screenshot of the page.' } };
+      const out = await extract(client, src, att);
+      // documents: keep only addresses this server was given (page PDF and page links, pasted text, the page's own site); the rest are
+      // left without a link, so the page flags them for someone to find (Byron, 2026-12-03)
+      const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
+      const pageHost = hostOf(src.url || url);
+      out.documents = (out.documents || []).map(d => { const u = String(d.url || '').trim(); return { name: String(d.name || '').trim(), url: /^https:\/\//.test(u) && (known.has(u) || (pageHost && hostOf(u) === pageHost)) ? u : '' }; }).filter(d => d.name);
       const keep = new Set(src.images), pics = [];
       for (const u of (out.imageUrls || []).filter(x => keep.has(x)).slice(0, 4)) {
         try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) pics.push({ url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }); }
@@ -262,4 +301,4 @@ app.http('gatherProduct', {
   },
 });
 
-module.exports = { pageFacts, privateIp, SCHEMA };   // for tests
+module.exports = { pageFacts, privateIp, SCHEMA, attachments };   // for tests
