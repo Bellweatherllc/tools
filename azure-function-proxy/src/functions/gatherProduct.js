@@ -290,6 +290,33 @@ async function findDocs(client, p, pageUrl, missing) {
 }
 /* Every document keeps its link only if the page itself showed it, or this server finds a PDF there. Then, if documents are still
    missing links (or none were found), search the maker's site, check what comes back, and fill the gaps. */
+/* Copies of documents (Byron, 2026-12-03: "yes, save copies into files library"): {fetchDoc: url} returns the PDF itself, so the page can
+   save it to the files library (a browser can't read another site's PDF). Same address checks as pages; PDFs only; at most 25 MB. */
+const DOC_MAX = 25 * 1024 * 1024;
+async function fetchDoc(raw) {
+  try { return await fetchDoc1(raw); } catch (e) { return e.code === 'bad_url' ? { error: 'blocked', message: 'That address can’t be fetched.' } : { error: 'unreachable', message: 'The document’s site didn’t answer.' }; }
+}
+async function fetchDoc1(raw) {
+  let url = raw;
+  for (let hop = 0; hop <= 4; hop++) {
+    const u = await checkUrl(url), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(u, { redirect: 'manual', signal: ctl.signal, headers: { 'User-Agent': UA, Accept: 'application/pdf,*/*' } });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), u).toString(); continue; }
+      if (!r.ok) return { error: 'not_found', message: `The document's site answered ${r.status}.` };
+      if (Number(r.headers.get('content-length') || 0) > DOC_MAX) return { error: 'too_big', message: 'The document is over 25 MB.' };
+      const parts = []; let n = 0;
+      for await (const c of r.body) { n += c.length; if (n > DOC_MAX) return { error: 'too_big', message: 'The document is over 25 MB.' }; parts.push(Buffer.from(c)); }
+      const buf = Buffer.concat(parts);
+      if (buf.slice(0, 5).toString('latin1') !== '%PDF-') return { error: 'not_pdf', message: 'That link doesn’t open a PDF.' };
+      let name = ''; const cd = r.headers.get('content-disposition') || '', m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+      try { name = decodeURIComponent((m && m[1]) || new URL(u).pathname.split('/').pop() || ''); } catch (e) {}
+      return { doc: { name: name.replace(/[\\/:*?"<>|#%]+/g, ' ').trim().slice(0, 120) || 'document.pdf', bytes: buf.length, data: buf.toString('base64') } };
+    } catch (e) { if (e.code === 'blocked_address' || e.code === 'bad_url') return { error: 'blocked', message: 'That address can’t be fetched.' }; return { error: 'unreachable', message: 'The document’s site didn’t answer.' }; }
+    finally { clearTimeout(t); ctl.abort(); }
+  }
+  return { error: 'unreachable', message: 'Too many redirects.' };
+}
 async function settleDocs(client, out, src, pasted, pageUrl, t0, context) {
   const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
   const ok = new Map(), check = async u => { if (!ok.has(u)) ok.set(u, probePdf(u)); return ok.get(u); };
@@ -343,6 +370,8 @@ app.http('gatherProduct', {
     if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
+    if (body.fetchDoc) { const u = String(body.fetchDoc).trim().slice(0, 2000); if (!/^https:\/\//i.test(u)) return { status: 400, jsonBody: { error: 'bad_url', message: 'Only https links.' } };
+      const r = await fetchDoc(u); return { status: r.error ? 422 : 200, jsonBody: r }; }
     const apiKey = (keyName ? String(process.env[keyName]) : '').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
     if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: 'ANTHROPIC_API_KEY_SELECTIONS holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
     if (!apiKey) { context.error('ANTHROPIC_API_KEY_SELECTIONS app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY_SELECTIONS under the Function App’s Settings > Environment variables.' } }; }
@@ -393,4 +422,4 @@ app.http('gatherProduct', {
   },
 });
 
-module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf };   // for tests
+module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf, fetchDoc };   // for tests

@@ -20,6 +20,8 @@ const { app } = require('@azure/functions');
 //   only if each is a picture in this job's files, and never for a hidden room.
 // - Options (Byron, 2026-12-03): an option leaves here only once it is chosen (ChoiceStatus Selected, or the selection's approval names
 //   it) or the designer ticked "Show client" on it (DesignData.clientShow). Other options, and their pictures, never reach the client.
+// - Prices (Byron, 2026-12-03): settings.clientPrice 'none' means no money leaves here: option prices (PriceCents, eachCents), selection
+//   totals, allowance amounts and the prices in meeting recaps are removed. 'delta' (over/under only) and 'full' send prices as before.
 //
 // App settings (Function App > Configuration), never in code:
 //   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
@@ -144,8 +146,13 @@ app.http('clientView', {
           return { id: x.id, sel: String(x.fields.SelectionLookupId || ''), choice: x.fields.ChoiceLookupId != null ? String(x.fields.ChoiceLookupId) : '', kind: 'Image', name: (x.driveItem && x.driveItem.name) || x.fields.FileLeafRef || '', thumb: (s && ((s.c640x640 && s.c640x640.url) || (s.large && s.large.url) || (s.medium && s.medium.url))) || '' };
         } catch (e) { return null; } })).filter(Boolean);
       context.log(`clientView: ${job} opened`);
-      const choices = visC.map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description) } }));
-      const allows = A.filter(a => allowIds.has(String(a.id)));
+      const noMoney = settings.clientPrice === 'none';
+      const choices = visC.map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description), ...(noMoney ? { PriceCents: null, DesignData: strip(c.fields.DesignData, ['eachCents']) } : {}) } }));
+      const allows = A.filter(a => allowIds.has(String(a.id))).map(a => noMoney ? { id: a.id, fields: { ...a.fields, AllowanceCents: null } } : a);
+      if (noMoney) {
+        for (const x of sels) x.fields.SelectionTotalCents = null;
+        for (const d of docs) if (d.fields.Collection === 'meetings') { const m = parseJ(d.fields.Data); for (const g of ['decisions', 'elsewhere']) if (m[g] && typeof m[g] === 'object') for (const k of Object.keys(m[g])) if (m[g][k] && typeof m[g][k] === 'object') delete m[g][k].PriceCents; d.fields = { ...d.fields, Data: JSON.stringify(m) }; }
+      }
       return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide } };
     } catch (e) {
       context.error('clientView failed:', e.message);

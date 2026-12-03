@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v61 |
+| Selections · Design | `selections/design.html` | v62 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v61 → v62** (Byron: apples to apples; save document copies): **What your client sees**, in Project settings. Each category has one list of details (Bellweather standard in the page; a project can change any category), and every option the client sees in that category, chosen or not, shows the same rows in the same order; a missing one says “To come”. One **price rule** per project: prices and over/under (standard), over/under only, or no prices or allowances. With no prices, the client-link server (`clientView.js`) sends no money at all. **Copies of documents**: when Gather saves an option, each linked PDF (spec sheet, installation, manual, warranty…) is fetched by the Gather server (`gatherProduct.js`, `fetchDoc`) and saved to the files library under its document type, tagged to the option; the card says how many copies are saved and offers to retry any that failed.
 - **2026-12-03** — **Selections Design v60 → v61** (Byron: “no pictures in the thumbnail view”): the client view now loads pictures for open selections whose options are shown to the client; before, it loaded pictures only for selections with a choice, so shown options appeared as initials.
 - **2026-12-03** — **Selections Design v59 → v60** (Byron: “clicking Show client didn't include the choice”): **Show client** now works on a selection that already has a choice too. Before, ticked options showed only while nothing was chosen, and most selections already have a choice. The chosen one stays first; the panel then lists the ticked ones under “Other options your designer is showing you”, and the card says “+ N other options to look at”.
 - **2026-12-03** — **Selections Design v58 → v59** (Byron, Gather and client view): Gather pictures **fit their box whole** (a tall or wide picture no longer stretches the box and gets cut off). **Show client** on each option of an open selection: the client view then shows those options, in priority order, while the selection is still open (“2 options to consider”, a panel listing each with picture, maker, price and links, and “Ask about these options”). The client link server (`azure-function-proxy/src/functions/clientView.js`) now sends only options that are chosen or marked Show client, with their pictures, and asks for whole-picture thumbnails. **Remove background moved into Edit** (off the cards). The ← → reorder arrows are gone; drag a card to reorder.
