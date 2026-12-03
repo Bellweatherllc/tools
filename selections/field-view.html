@@ -232,7 +232,7 @@ textarea{width:100%;font:400 16px/1.4 var(--sans);padding:10px;border:1px solid 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v29';
+const CORE_VERSION = 'v30';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* The top bar's Sales · Design · LC · Warehouse · FM links (lib/selections-nav.js) replace the old "← <X> View" Back button (2026-12-01).
    They open on the project shown here: window.__backJob below. */
@@ -274,7 +274,7 @@ async function loadNames(){ try{ const rows=await gAll(`${LISTS}/CORE_Projects/i
   catch(e){ console.warn('Field: could not read Project Names from CORE_Projects; showing Job Codes',e); } }
 const jobFilter=job=>`$filter=fields/Job eq '${encodeURIComponent(String(job).replace(/'/g,"''"))}'`;
 const SEL_FIELDS='Title,Job,Category,Location,DueDate,Ordered,OrderDate,LeadTime,OnHandLocation,DateReceived,Notes,DesignStatus,DesignKey,OpsData,CoreEditedFields';
-const CH_FIELDS='Title,Job,SelectionLookupId,Description,ChoiceStatus';
+const CH_FIELDS='Title,Job,SelectionLookupId,Description,ChoiceStatus,DesignData';   // DesignData: Design's main picture (thumbRow, cutoutOff)
 const day=v=>v?String(v).slice(0,10):null;
 
 async function loadJobs(){
@@ -292,7 +292,7 @@ async function loadJob(job){
     gAll(`${LISTS}/CORE_Selections/items?${jobFilter(job)}&$expand=fields($select=${SEL_FIELDS})&$top=999`),
     gAll(`${LISTS}/CORE_SelectionChoices/items?${jobFilter(job)}&$expand=fields($select=${CH_FIELDS})&$top=999`)]);
   const chBy=new Map();
-  for(const c of cho){ if(c.fields.ChoiceStatus&&c.fields.ChoiceStatus!=='Selected') continue; const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push(c.fields); }
+  for(const c of cho){ if(c.fields.ChoiceStatus&&c.fields.ChoiceStatus!=='Selected') continue; const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push({...c.fields,_id:String(c.id)}); }
   const items=sel.filter(x=>x.fields.DesignStatus!=='removed').map(x=>{ const f=x.fields; const loc=f.Location||'Unassigned';
     const ops=parseJ(f.OpsData), ck=ops.checkin||{};
     return {id:String(x.id), key:f.DesignKey||('sp-'+x.id), edited:edSet(f.CoreEditedFields), ops, installed:ck.installedAt||null, job:f.Job, title:f.Title||'', room:loc, short:shortTitle(f.Title||'',loc), category:f.Category||'',
@@ -320,7 +320,7 @@ async function save(i,changes,checkin){
 const filesCache=new Map(), filesDone=new Map();   // filesDone: rows once the library has answered, so a sheet can draw them at once
 function jobFiles(job){
   if(!filesCache.has(job)){
-    const p=gAll(`${LISTS}/CORE_SelectionFiles/items?${jobFilter(job)}&$expand=fields($select=Job,SelectionLookupId,Kind,FileLeafRef),driveItem($select=id,name,webUrl)&$top=999`).catch(e=>{ if(e&&e.status===404) return []; throw e; });
+    const p=gAll(`${LISTS}/CORE_SelectionFiles/items?${jobFilter(job)}&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name,webUrl)&$top=999`).catch(e=>{ if(e&&e.status===404) return []; throw e; });
     filesCache.set(job,p); p.then(r=>filesDone.set(job,r),()=>filesCache.delete(job));
   }
   return filesCache.get(job);
@@ -372,14 +372,29 @@ function imagesFor(j,rows){ if(!imgIdx.has(j)){ const m=new Map(); for(const x o
 /* v29 (Byron: pictures didn't fit): SharePoint's "medium" thumbnail is cropped to a square; c640x640 keeps the whole picture (as Design v58). Older libraries without it fall back to medium. */
 const thumbSet=fid=>SherpaAuth.graph(`${LISTS}/CORE_SelectionFiles/items/${fid}/driveItem/thumbnails?$select=c640x640,large`).then(t=>{ const o=(t&&t.value&&t.value[0])||{}; if(!(o.c640x640&&o.c640x640.url)) throw 0; return t; }).catch(()=>SherpaAuth.graph(`${LISTS}/CORE_SelectionFiles/items/${fid}/driveItem/thumbnails?$select=medium,large`));
 function thumbOf(fid){ if(!thumbP.has(fid)) thumbP.set(fid,thumbSet(fid).then(t=>{ const o=(t&&t.value&&t.value[0])||{}; const r={medium:(o.c640x640&&o.c640x640.url)||(o.medium&&o.medium.url)||null,large:(o.large&&o.large.url)||null}; if(r.medium) thumbUrl.set(fid,r.medium); return r; }).catch(()=>({medium:null,large:null}))); return thumbP.get(fid); }
-function thumbHtml(i){ const f=(imgIdx.get(i.job)||new Map()).get(i.id), u=f&&thumbUrl.get(f[0].id); return `<div class="thumb${u?' has':''}" data-sel="${i.id}">${u?`<img src="${esc(u)}" alt="">`:PH(22)}</div>`; }
+/* v30 (Byron): the picture Design marks as main comes first, as in Design and the client view. Per chosen option: the picture named by
+   Make main picture (DesignData thumbRow), else its newest cut-out (unless set back to originals), else its newest picture. Otherwise
+   the order the library gives. */
+const isCutRow=x=>/-cutout\.png$/i.test((x.driveItem&&x.driveItem.name)||x.fields.FileLeafRef||'');
+function mainFirst(i,imgs){
+  if(!i||!imgs||imgs.length<2) return imgs||[];
+  let main=null;
+  for(const c of i.choices||[]){ const d=parseJ(c.DesignData);
+    if(d.thumbRow) main=imgs.find(x=>String(x.id)===String(d.thumbRow))||null;
+    if(!main){ const mine=imgs.filter(x=>String(x.fields.ChoiceLookupId)===String(c._id)).sort((a,b)=>(Number(b.id)-Number(a.id))||0), cut=mine.filter(isCutRow), orig=mine.filter(x=>!isCutRow(x));
+      main=(d.cutoutOff?orig[0]||cut[0]:cut[0]||orig[0])||null; }
+    if(main) break; }
+  return main?[main,...imgs.filter(x=>x!==main)]:imgs;
+}
+const itemOf=(j,id)=>(cache.get(j)||[]).find(x=>x.id===id);
+function thumbHtml(i){ const f=mainFirst(i,(imgIdx.get(i.job)||new Map()).get(i.id)), u=f.length&&thumbUrl.get(f[0].id); return `<div class="thumb${u?' has':''}" data-sel="${i.id}">${u?`<img src="${esc(u)}" alt="">`:PH(22)}</div>`; }
 let thumbIO=null;
 async function lazyThumbs(){   // only cards scrolled near the screen ask Graph for their picture
   const j=job; let rows; try{ rows=await jobFiles(j); }catch(e){ return; }
   if(job!==j) return;
   const idx=imagesFor(j,rows); if(!idx.size||!('IntersectionObserver' in window)) return;
   if(thumbIO) thumbIO.disconnect();
-  thumbIO=new IntersectionObserver(es=>{ for(const en of es){ if(!en.isIntersecting) continue; thumbIO.unobserve(en.target); const el=en.target; thumbOf(idx.get(el.dataset.sel)[0].id).then(t=>{ if(t.medium&&el.isConnected){ el.innerHTML=`<img src="${esc(t.medium)}" alt="">`; el.classList.add('has'); } }); } },{rootMargin:'300px'});
+  thumbIO=new IntersectionObserver(es=>{ for(const en of es){ if(!en.isIntersecting) continue; thumbIO.unobserve(en.target); const el=en.target; thumbOf(mainFirst(itemOf(j,el.dataset.sel),idx.get(el.dataset.sel))[0].id).then(t=>{ if(t.medium&&el.isConnected){ el.innerHTML=`<img src="${esc(t.medium)}" alt="">`; el.classList.add('has'); } }); } },{rootMargin:'300px'});
   document.querySelectorAll('.thumb[data-sel]').forEach(el=>{ if(idx.has(el.dataset.sel)&&!el.classList.contains('has')) thumbIO.observe(el); });
 }
 
@@ -600,7 +615,7 @@ function openSheet(id,keepTop){
   jobFiles(i.job).then(async rows=>{
     const hero=$('sHero'); if(!hero||hero.dataset.id!==i.id) return;
     const mine=(rows||[]).filter(x=>String(x.fields.SelectionLookupId)===i.id);
-    const imgs=mine.filter(isImg), other=mine.filter(x=>!isImg(x)&&fileKind(x)!=='quote');
+    const imgs=mainFirst(i,mine.filter(isImg)), other=mine.filter(x=>!isImg(x)&&fileKind(x)!=='quote');
     renderFiles(i,other);
     if(!imgs.length){ hero.classList.add('none'); hero.querySelector('.note').textContent='No picture yet'; return; }
     hero.classList.remove('none');

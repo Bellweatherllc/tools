@@ -29,7 +29,7 @@ Last updated: 2026-11-30
 | Selections · Design | `selections/design.html` | v67 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
-| Selections · Field Mechanic | `selections/field-view.html` | v29 |
+| Selections · Field Mechanic | `selections/field-view.html` | v30 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Field Mechanic v29 → v30** (Byron): the picture Design marks as main (**Make main picture**) shows first, on the card and when the item opens, as in Design and the client view. With none marked: the chosen option’s newest cut-out (unless set back to originals), else its newest picture; else the library order as before. Reads `DesignData` on `CORE_SelectionChoices` and `ChoiceLookupId` on `CORE_SelectionFiles`.
 - **2026-12-03** — **Selections Field Mechanic v28 → v29** (Byron): pictures fit their thumbnails. Card thumbnails, the extra pictures under the main one and the picture grid show the whole picture (`contain` on white) instead of cropping it, and thumbnails ask SharePoint for `c640x640` (its `medium` size is already cropped square), falling back to `medium` where that size isn’t offered. Same fix as Design v58.
 - **2026-12-03** — **Selections Design v66 → v67** (Byron): **Gather layout.** The show chips are now **All** (first, and the default) · **Not chosen** · **No options yet** (was “Needs options”: selections with no options gathered). The Gathered / Approved rings and the three tier labels moved above the screen tabs, smaller; **each tier is a button** that groups the list by tier and shows that tier (click again for all). The selection list now runs **across the page** (scroll sideways) with a menu of rooms, or tiers (**Group by Room / Tier**), above it, so the options get the full width. **Delete picture** on an option’s card and on each picture in its form: asks once more, then the file goes to the SharePoint site’s recycle bin (a picture that is only a web address is taken off the option).
 - **2026-12-03** — **Selections Design v65 → v66** (Byron): **side by side** in the client view. A panel with two or more options to look at (an open selection’s shown options, or the client’s choice with the others shown) shows them as a table: a column per option (picture, “Your choice” / “Option N”), a row per detail the client sees for the category, then the price by the price rule, and the designer’s note. Rows where the options differ are marked. **List** switches back. On a phone the table scrolls inside its box.
