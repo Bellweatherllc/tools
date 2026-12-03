@@ -140,8 +140,9 @@ const SCHEMA = {
     installNotes: { type: 'string', description: 'What an installer needs to know: rough-in and mounting, electrical (voltage, wattage, dimmable), water connections, clearances, certifications. Short, but complete.' },
     specSheetUrl: { type: 'string', description: 'The best spec sheet, installation guide or product data PDF from the listed links. Empty if none.' },
     documents: { type: 'array', description: 'Every document the page or attachments mention or link for this product: installation instructions, manuals, spec sheets, rough-in or dimension drawings, warranty, care and maintenance, parts diagrams. Include one even when its link is not available.',
-      items: { type: 'object', additionalProperties: false, required: ['name', 'url'],
+      items: { type: 'object', additionalProperties: false, required: ['name', 'type', 'url'],
         properties: { name: { type: 'string', description: 'As the page names it, e.g. Installation Instructions.' },
+          type: { type: 'string', enum: ['Cut sheet', 'Installation', 'Manual', 'Warranty', 'Care and maintenance', 'Drawing', 'Quote', 'Other'], description: 'Cut sheet = spec sheet or product data sheet; Installation = install instructions or rough-in guide; Drawing = dimension or parts drawing.' },
           url: { type: 'string', description: 'Its address, only from the PDF links and page links given; empty if the link is not available (for example, only the name shows in a PDF or screenshot).' } } } },
     imageUrls: { type: 'array', items: { type: 'string' }, description: 'Up to 4 picture URLs of this product from the listed candidates, best (main product shot) first. No logos or unrelated products.' },
     summary: { type: 'string', description: 'One or two plain sentences describing the product for a designer.' },
@@ -283,7 +284,7 @@ app.http('gatherProduct', {
       // left without a link, so the page flags them for someone to find (Byron, 2026-12-03)
       const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
       const pageHost = hostOf(src.url || url);
-      out.documents = (out.documents || []).map(d => { const u = String(d.url || '').trim(); return { name: String(d.name || '').trim(), url: /^https:\/\//.test(u) && (known.has(u) || (pageHost && hostOf(u) === pageHost)) ? u : '' }; }).filter(d => d.name);
+      out.documents = (out.documents || []).map(d => { const u = String(d.url || '').trim(); return { name: String(d.name || '').trim(), type: String(d.type || ''), url: /^https:\/\//.test(u) && (known.has(u) || (pageHost && hostOf(u) === pageHost)) ? u : '' }; }).filter(d => d.name);
       const keep = new Set(src.images), pics = [];
       for (const u of (out.imageUrls || []).filter(x => keep.has(x)).slice(0, 4)) {
         try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) pics.push({ url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }); }

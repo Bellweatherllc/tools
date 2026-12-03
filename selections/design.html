@@ -467,7 +467,7 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .gx-hint{font-size:13px;color:var(--muted)}
 .docs{grid-column:1/-1;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fbfaf8}
 .docs-h{font-size:13px;font-weight:600;margin-bottom:6px}.docs-h span{font-weight:400;color:var(--muted)}
-.docrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto auto;gap:6px;align-items:center;margin-bottom:6px;border-radius:8px}
+.docrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.4fr) auto auto;gap:6px;align-items:center;margin-bottom:6px;border-radius:8px}
 .docrow.need input[data-docf="url"]{border-color:#f59e0b;background:#fffbeb}
 .docrow.over,.docdrop.over{outline:2px dashed var(--navy,#263860);outline-offset:2px}
 .docneed{font-size:12px;color:#92400e;font-weight:600;white-space:nowrap}
@@ -475,7 +475,7 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .docx{width:24px;height:24px;border:0;border-radius:50%;background:rgba(0,0,0,.08);cursor:pointer;font-size:13px;line-height:24px;padding:0}
 .docdrop{font-size:12.5px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;text-align:center}
 .docdrop .linkish{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
-@media (max-width:640px){.docrow{grid-template-columns:1fr auto auto}.docrow input[data-docf="url"]{grid-column:1/-1;grid-row:2}}
+@media (max-width:640px){.docrow{grid-template-columns:1fr 1fr auto auto}.docrow input[data-docf="url"]{grid-column:1/-1;grid-row:2}}
 .gx-miss{margin-top:8px;padding:8px 10px;border:1px solid #f59e0b;border-left-width:4px;border-radius:8px;background:#fffbeb;color:#78350f;font-size:13px}
 .gx-docl{margin-top:6px;font-size:13px}
 .gx-docl a{font-weight:600}
@@ -1062,7 +1062,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v55';
+const CORE_VERSION = 'v56';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -1085,12 +1085,16 @@ const CORE_VERSION = 'v55';
 (()=>{
   const GRAPH='https://graph.microsoft.com/v1.0';
   const LISTS=GRAPH+'/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
-  const L={S:'CORE_Selections',C:'CORE_SelectionChoices',A:'CORE_SelectionAllowances',D:'CORE_SelectionDesignDocs',J:'CORE_SelectionJobs'};
+  const L={S:'CORE_Selections',C:'CORE_SelectionChoices',A:'CORE_SelectionAllowances',D:'CORE_SelectionDesignDocs',J:'CORE_SelectionJobs',X:'CORE_SelectionDocuments'};
   const SEL={
     S:'Title,Job,Category,Location,SelectionTotalCents,AllowanceLookupId,ImportTitle,DesignKey,DesignStatus,DesignData,CoreEditedFields',
     C:'Title,Job,SelectionLookupId,Description,PriceCents,ChoiceStatus,ImportTitle,DesignKey,DesignData,CoreEditedFields',
     A:'Title,Job,AllowanceCents,ImportTitle,CoreEditedFields',
-    D:'Title,Job,Collection,DocId,Data'};
+    D:'Title,Job,Collection,DocId,Data',
+    X:'Title,Job,SelectionLookupId,ChoiceLookupId,DocType,Url,NeedsLink,DesignKey,SortOrder'};
+  /* v56 (Byron, 2026-12-03): an option's documents are rows of CORE_SelectionDocuments (one per document: Title, DocType, Url, NeedsLink),
+     so SharePoint can list every warranty or manual. Until Setup has made that list (404), they stay in the choice's DesignData. */
+  let XOK=false;
   const SHARED=new Set(['library','choicelib']);
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   /* Client link mode: client.html#k=<code>&f=<function address>. No Microsoft sign-in; one job's data comes from the
@@ -1126,14 +1130,16 @@ const CORE_VERSION = 'v55';
   const OPT_KEYS=new Set(['id','Title','PriceCents','desc']);
   const stamp=()=>({CoreEditedAt:new Date().toISOString(),CoreEditedBy:ME});
 
-  function buildItem(s,chs,alw){
+  function buildItem(s,chs,alw,xBy){
     const f=s.fields, dd=parseJ(f.DesignData), id=f.DesignKey||('sp-'+s.id);
     const live=chs.filter(c=>c.fields.ChoiceStatus!=='Removed').map(c=>({c,cd:parseJ(c.fields.DesignData)}))
       .sort((a,b)=>((a.cd.ord??1e9)-(b.cd.ord??1e9))||(Number(a.c.id)-Number(b.c.id)));
     const cm=new Map(), opts=[];
     for(const {c,cd} of live){ const cf=c.fields, oid=cf.DesignKey||('sp-'+c.id); delete cd.ord;
+      const xr=((xBy&&xBy.get(String(c.id)))||[]).slice().sort((a,b)=>(a.fields.SortOrder??1e9)-(b.fields.SortOrder??1e9));
+      if(xr.length) cd.docs=xr.map(x=>({name:x.fields.Title||'',url:x.fields.Url||'',type:x.fields.DocType||''}));
       opts.push({...cd,id:oid,Title:cf.Title||'',PriceCents:cf.PriceCents??null,desc:cf.Description||''});
-      cm.set(oid,{spId:String(c.id),canon:{Title:cf.Title||'',PriceCents:cf.PriceCents??null,Description:cf.Description||'',ChoiceStatus:cf.ChoiceStatus||''},edited:edSet(cf.CoreEditedFields),importTitle:cf.ImportTitle||'',dd:JSON.stringify(cd)}); }
+      cm.set(oid,{xRows:xr.map((x,i)=>{ const xf=x.fields; return {spId:String(x.id),sig:JSON.stringify({Title:xf.Title||'',Job:xf.Job||'',SelectionLookupId:String(s.id),ChoiceLookupId:String(c.id),DocType:xf.DocType||'',Url:xf.Url||null,NeedsLink:!!xf.NeedsLink,DesignKey:oid,SortOrder:i})}; }),spId:String(c.id),canon:{Title:cf.Title||'',PriceCents:cf.PriceCents??null,Description:cf.Description||'',ChoiceStatus:cf.ChoiceStatus||''},edited:edSet(cf.CoreEditedFields),importTitle:cf.ImportTitle||'',dd:JSON.stringify(cd)}); }
     const sel=live.filter(x=>x.c.fields.ChoiceStatus==='Selected');
     const item={allowanceType:'amount',...dd,id,Title:f.Title||'',Location:f.Location||'',Category:catNum(f.Category),
       AllowanceCents:alw?(alw.fields.AllowanceCents??0):0,Choices:opts,DesignStatus:f.DesignStatus||(sel.length?'selected':'open')};
@@ -1146,8 +1152,9 @@ const CORE_VERSION = 'v55';
   }
 
   async function load(){
-    const [S,C,A,D,DS]=await Promise.all([byJob(L.S,JOB,SEL.S),byJob(L.C,JOB,SEL.C),byJob(L.A,JOB,SEL.A),byJob(L.D,JOB,SEL.D),byJob(L.D,'_shared',SEL.D)]);
-    await fromRows(S,C,A,D,DS);
+    const [S,C,A,D,DS,X]=await Promise.all([byJob(L.S,JOB,SEL.S),byJob(L.C,JOB,SEL.C),byJob(L.A,JOB,SEL.A),byJob(L.D,JOB,SEL.D),byJob(L.D,'_shared',SEL.D),
+      byJob(L.X,JOB,SEL.X).then(r=>{ XOK=true; return r; }).catch(e=>{ if(e&&e.status===404){ console.warn('Selections: CORE_SelectionDocuments not set up yet (run Selections Setup); documents stay with the choice.'); return []; } throw e; })]);
+    await fromRows(S,C,A,D,DS,X);
   }
   async function loadLink(){
     if(!LINK_FN) throw new Error('This link is incomplete. Ask your designer for a new one.');
@@ -1157,10 +1164,11 @@ const CORE_VERSION = 'v55';
     LINKDATA=await r.json(); JOB=LINKDATA.job; window.spContacts=Array.isArray(LINKDATA.contacts)?LINKDATA.contacts:[];
     await fromRows(LINKDATA.S||[],LINKDATA.C||[],LINKDATA.A||[],LINKDATA.D||[],[]);
   }
-  async function fromRows(S,C,A,D,DS){
-    const alw=new Map(A.map(a=>[String(a.id),a])), chBy=new Map();
+  async function fromRows(S,C,A,D,DS,X){
+    const alw=new Map(A.map(a=>[String(a.id),a])), chBy=new Map(), xBy=new Map();
+    for(const x of (X||[])){ const k=String(x.fields.ChoiceLookupId||''); if(!k) continue; if(!xBy.has(k)) xBy.set(k,[]); xBy.get(k).push(x); }
     for(const c of C){ const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push(c); }
-    for(const s of S){ if(s.fields.DesignStatus==='removed') continue; const it=buildItem(s,chBy.get(String(s.id))||[],s.fields.AllowanceLookupId!=null?alw.get(String(s.fields.AllowanceLookupId)):null); items.set(it.id,it); }
+    for(const s of S){ if(s.fields.DesignStatus==='removed') continue; const it=buildItem(s,chBy.get(String(s.id))||[],s.fields.AllowanceLookupId!=null?alw.get(String(s.fields.AllowanceLookupId)):null,xBy); items.set(it.id,it); }
     for(const d of [...D,...DS]){ const f=d.fields; if(!f.Collection||!f.DocId) continue; if(!docs.has(f.Collection)) docs.set(f.Collection,new Map()); docs.get(f.Collection).set(f.DocId,parseJ(f.Data)); docSp.set(f.Collection+'/'+f.DocId,String(d.id)); }
     if(!docs.has('portal')) docs.set('portal',new Map());
     if(!docs.get('portal').has('settings')){ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB); docs.get('portal').set('settings',{projectName:String(pr&&pr.fields.ProjectName||'').trim()||JOB}); }   // the Projects Manager's Project Name, until someone saves settings
@@ -1235,7 +1243,7 @@ const CORE_VERSION = 'v55';
       let status=cm?cm.canon.ChoiceStatus:'Considering';
       if(approvalChanged||!cm) status=(decided&&o.id===approved)?'Selected':(cm&&cm.canon.ChoiceStatus==='Selected'?'Considering':(cm?cm.canon.ChoiceStatus||'Considering':'Considering'));
       const canonC={Title:String(o.Title||'').slice(0,255),PriceCents:o.PriceCents==null||o.PriceCents===''?null:Math.round(Number(o.PriceCents)),Description:String(o.desc||''),ChoiceStatus:status};
-      const cd={}; for(const [k,v] of Object.entries(o)) if(!OPT_KEYS.has(k)&&!k.startsWith('_')) cd[k]=v; cd.ord=n;
+      const cd={}; for(const [k,v] of Object.entries(o)) if(!OPT_KEYS.has(k)&&!k.startsWith('_')&&!(XOK&&k==='docs')) cd[k]=v; cd.ord=n;
       const cdj=JSON.stringify(cd);
       if(!cm){
         const r=await post(L.C,{...canonC,Job:JOB,SelectionLookupId:m.spId,DesignKey:o.id,DesignData:cdj,CoreEditedFields:'Title,PriceCents,Description,ChoiceStatus',...stamp()});
@@ -1249,6 +1257,7 @@ const CORE_VERSION = 'v55';
         if(Object.keys(f).length) await patch(L.C,cm.spId,f);
         cm.canon=canonC; cm.dd=cdj;
       }
+      if(XOK) await syncDocRows(m,o,m.choices.get(o.id));
       if(status==='Selected') total+=canonC.PriceCents||0;
     }
     for(const [oid,cm] of m.choices) if(!seen.has(oid)&&cm.canon.ChoiceStatus!=='Removed'){
@@ -1258,6 +1267,19 @@ const CORE_VERSION = 'v55';
     m.approvalKey=akey;
     // Selection Total follows what's selected, so LC / Warehouse stay right
     if((choicesChanged||approvalChanged)&&total!==(m.total??0)){ m.edited.add('SelectionTotalCents'); await patch(L.S,m.spId,{SelectionTotalCents:total,CoreEditedFields:[...m.edited].join(','),...stamp()}); m.total=total; }
+  }
+  /* one row per document, in order; rows are matched by position and only changed ones are written; extra rows are deleted (CORE-only data) */
+  async function syncDocRows(m,o,cm){
+    if(!cm) return; const want=(Array.isArray(o.docs)?o.docs:[]).filter(d=>d&&(String(d.name||'').trim()||String(d.url||'').trim()));
+    const have=cm.xRows||(cm.xRows=[]);
+    for(const [i,d] of want.entries()){
+      const url=String(d.url||'').trim();
+      const f={Title:String(d.name||'').trim().slice(0,255)||'Document',Job:JOB,SelectionLookupId:m.spId,ChoiceLookupId:cm.spId,DocType:d.type||(typeof docTypeOf==='function'?docTypeOf(d.name,url):'Other'),Url:url||null,NeedsLink:!url,DesignKey:o.id,SortOrder:i};
+      const sig=JSON.stringify(f), h=have[i];
+      if(h&&h.sig===sig) continue;
+      if(h){ await patch(L.X,h.spId,f); h.sig=sig; } else { const r=await post(L.X,f); have.push({spId:String(r.id),sig}); }
+    }
+    while(have.length>want.length){ const h=have.pop(); try{ await del(L.X,h.spId); }catch(e){ console.warn('Selections: a removed document row could not be deleted',e); } }
   }
   async function persistDoc(c,id,data){
     const key=c+'/'+id, sp=docSp.get(key);
@@ -2973,7 +2995,7 @@ async function saveOpt() {
   const it = byId(S.drawerId); if (!it || !S.optDraft) return;
   const o = S.optDraft;
   if (!String(o.Title || "").trim()) { toast("Give the choice a name."); $("#o-name").focus(); return; }
-  const clean = { id: o.id || rid("o"), Title: String(o.Title).trim(), PriceCents: toCents(num(o._priceDollars)), desc: o.desc || "", why: o.why || "", recommended: !!o.recommended,
+  const clean = { id: o.id || rid("o"), Title: String(o.Title).trim(), PriceCents: toCents(num(o._priceDollars)), desc: withDocsLine(o.desc || "", o.docs), why: o.why || "", recommended: !!o.recommended,
     maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "", LeadTime: o.LeadTime || "", sample: o.sample || "",
     link: safeUrl(o.link), install: o.install || "", image: o.image || null, images: (o.images || []).filter(x => x && x.url), spec: o.spec || null, specUrl: safeUrl(o.specUrl), cutout: o.cutout || null, docs: docsOut(o.docs) };
   const opts = (it.Choices || []).slice();
@@ -3554,7 +3576,11 @@ function gxParse(text) {
    paste one, or drop / upload a PDF: the PDF goes to the files library (CORE_SelectionFiles, Kind Manual or Cut sheet) and its
    SharePoint link fills the row. Rows Claude found named but without a link wait in amber until someone adds it.
    ctx "gx" = the Gather editor (GX.docs), "od" = the selection drawer's option form (S.optDraft.docs). */
-const DOC_KIND = n => /manual|instruction|install|guide|warranty|care|mainten/i.test(n) ? "Manual" : "Cut sheet";
+const DOC_TYPES = ["Cut sheet","Installation","Manual","Warranty","Care and maintenance","Drawing","Quote","Other"];   // = Selections Setup DOC_TYPES (CORE_SelectionDocuments.DocType, CORE_SelectionFiles.Kind)
+function docTypeOf(name, url) { const t = String(name || "") + " " + String(url || "");
+  return /warrant/i.test(t) ? "Warranty" : /install|rough.?in|mounting/i.test(t) ? "Installation" : /care|clean|mainten/i.test(t) ? "Care and maintenance" : /manual|owner|guide|instruction/i.test(t) ? "Manual"
+    : /drawing|dimension|diagram|cad\b|dwg|exploded|parts/i.test(t) ? "Drawing" : /quote|estimate|proposal/i.test(t) ? "Quote" : /spec|cut ?sheet|data ?sheet|submittal/i.test(t) ? "Cut sheet" : "Other"; }
+const DOC_KIND = n => docTypeOf(n);
 function docName(u, t) {
   t = String(t || "").replace(/\s+/g, " ").trim(); if (t && !/^https?:/i.test(t)) return t.slice(0, 80);
   try { const x = new URL(u), p = decodeURIComponent(x.pathname.split("/").filter(Boolean).pop() || "");
@@ -3566,11 +3592,16 @@ function docsOf(ctx) {
   if (!o._docsOwn) { o.docs = (o.docs || []).map(x => Object.assign({}, x)); o._docsOwn = true; }   // edit a copy; Cancel leaves the option as it was
   return o.docs;
 }
-const docsOut = L => (L || []).map(d => ({ name: String(d.name || "").trim(), url: safeUrl(String(d.url || "").trim()) || "" })).filter(d => d.name || d.url).map(d => ({ name: d.name || docName(d.url), url: d.url }));
+const docsOut = L => (L || []).map(d => ({ name: String(d.name || "").trim(), url: safeUrl(String(d.url || "").trim()) || "", type: DOC_TYPES.includes(d.type) ? d.type : "" })).filter(d => d.name || d.url)
+  .map(d => { const name = d.name || docName(d.url); return { name, url: d.url, type: d.type || docTypeOf(name, d.url) }; });
+/* the plain-text Description keeps a Documents line, for anyone copying the option into BuilderTrend */
+function withDocsLine(desc, docs) { const L = docsOut(docs), base = String(desc || "").split("\n").filter(l => !/^Documents: /.test(l)).join("\n").replace(/\s+$/, "");
+  return L.length ? (base ? base + "\n" : "") + "Documents: " + L.map(d => d.name + (d.url ? " " + d.url : " (no link yet)")).join("; ") : base; }
 function docsHtml(ctx) {
   const L = docsOf(ctx);
   const rows = L.map((d, i) => { const u = safeUrl(d.url);
     return `<div class="docrow${u ? "" : " need"}" data-docrow="${ctx}" data-i="${i}"><input class="input" data-docf="name" data-ctx="${ctx}" data-i="${i}" value="${esc(d.name || "")}" placeholder="Installation Instructions" aria-label="Document name">`
+      + `<select class="input" data-docf="type" data-ctx="${ctx}" data-i="${i}" aria-label="Type of ${esc(d.name || "document")}">${DOC_TYPES.map(t => `<option ${(d.type || docTypeOf(d.name, d.url)) === t ? "selected" : ""}>${t}</option>`).join("")}</select>`
       + `<input class="input" data-docf="url" data-ctx="${ctx}" data-i="${i}" value="${esc(d.url || "")}" placeholder="Paste or drop its link here" aria-label="Link for ${esc(d.name || "this document")}">`
       + (u ? `<a class="btn small" href="${esc(u)}" target="_blank" rel="noopener">Open</a>` : `<span class="docneed">Needs a link</span>`)
       + `<button class="docx" type="button" data-docact="del" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(d.name || "document")}">×</button></div>`; }).join("");
@@ -3584,8 +3615,8 @@ function docsRepaint(ctx) {
 function docsDirty(ctx) { if (ctx === "od") S.drawerDirty = true; docsRepaint(ctx); }
 function docPut(ctx, i, url, text) {
   const L = docsOf(ctx);
-  if (i >= 0 && L[i]) { L[i].url = url; if (!String(L[i].name || "").trim()) L[i].name = docName(url, text); }
-  else L.push({ name: docName(url, text), url });
+  if (i >= 0 && L[i]) { L[i].url = url; if (!String(L[i].name || "").trim()) L[i].name = docName(url, text); if (!L[i].type) L[i].type = docTypeOf(L[i].name, url); }
+  else { const nm = docName(url, text); L.push({ name: nm, url, type: docTypeOf(nm, url) }); }
   docsDirty(ctx);
 }
 async function docUpload(ctx, files, i) {
@@ -3595,11 +3626,12 @@ async function docUpload(ctx, files, i) {
   const oid = ctx === "gx" ? (GX.editing || null) : ((S.optDraft && S.optDraft.id) || null);
   for (const f of files) {
     toast(`Uploading ${f.name}…`);
-    try { const r = await S.files.add(it.id, f, { kind: DOC_KIND(f.name), choiceId: oid });
+    const row = i >= 0 ? docsOf(ctx)[i] : null;
+    try { const r = await S.files.add(it.id, f, { kind: (row && row.type) || DOC_KIND((row && row.name) || f.name), choiceId: oid });
       const u = safeUrl(r && r.webUrl); if (!u) throw new Error("no link");
       const nm = f.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim();
       const L = docsOf(ctx);
-      if (i >= 0 && L[i] && !safeUrl(L[i].url)) { L[i].url = u; if (!String(L[i].name || "").trim()) L[i].name = nm; i = -1; } else L.push({ name: nm, url: u });
+      if (i >= 0 && L[i] && !safeUrl(L[i].url)) { L[i].url = u; if (!String(L[i].name || "").trim()) L[i].name = nm; if (!L[i].type) L[i].type = docTypeOf(L[i].name, u); i = -1; } else L.push({ name: nm, url: u, type: docTypeOf(nm, u) });
       docsDirty(ctx); toast(`${f.name} added to the files library.`); }
     catch (err) { toast(S.files.errText ? S.files.errText(err, f.name) : `${f.name} didn’t upload.`); }
   }
@@ -3611,6 +3643,7 @@ function docLinksHtml(o) {
     + (need.length ? `<div class="docneed-l">Needs a link: ${esc(need.map(d => d.name).join(", "))}</div>` : "");
 }
 document.addEventListener("input", e => { const t = e.target; if (!t.dataset || !t.dataset.docf) return; const d = docsOf(t.dataset.ctx)[+t.dataset.i]; if (!d) return; d[t.dataset.docf] = t.value; if (t.dataset.ctx === "od") S.drawerDirty = true; });
+document.addEventListener("change", e => { const t = e.target; if (!t.dataset || t.dataset.docf !== "type") return; const d = docsOf(t.dataset.ctx)[+t.dataset.i]; if (d) { d.type = t.value; if (t.dataset.ctx === "od") S.drawerDirty = true; } });
 document.addEventListener("change", e => { const t = e.target; if (!t.dataset) return;
   if (t.dataset.docf === "url") { const v = String(t.value || "").trim(); if (v && !safeUrl(v)) toast("That isn’t a web link (it should start with https://)."); docsRepaint(t.dataset.ctx); }
   if (t.dataset.docfile) { const fl = [...(t.files || [])]; t.value = ""; docUpload(t.dataset.docfile, fl, -1); } });
@@ -3634,7 +3667,7 @@ function gxOption(d, it, prev) {
   const each = toCents(num(String(d.each ?? "").replace(/[$,\s]/g, ""))), q = num(d.qty) || (it ? qtyOf(it) : 1);
   return Object.assign({}, prev || {}, { id: (prev && prev.id) || rid("o"), Title: String(d.Title || "").trim().slice(0, 200) || "Option", maker: d.maker || "", model: d.model || "", finish: d.finish || "", size: d.size || "",
     LeadTime: d.LeadTime || "", install: d.install || "", companions: d.companions || "", link: safeUrl(d.link), specUrl: safeUrl(d.specUrl), unit: d.unit || "ea",
-    eachCents: each, qtyAt: q, PriceCents: each != null ? Math.round(each * q) : null, desc: gxDesc(d), imgUse: (prev && prev.imgUse) || { render: true, schedule: true },
+    eachCents: each, qtyAt: q, PriceCents: each != null ? Math.round(each * q) : null, desc: withDocsLine(gxDesc(d), d.docs !== undefined ? d.docs : prev && prev.docs), imgUse: (prev && prev.imgUse) || { render: true, schedule: true },
     docs: d.docs !== undefined ? docsOut(d.docs) : ((prev && prev.docs) || []) });
 }
 const gxFields = o => ({ Title: o.Title, maker: o.maker, model: o.model, finish: o.finish, size: o.size, LeadTime: o.LeadTime, install: o.install, companions: o.companions, link: o.link, specUrl: o.specUrl, unit: o.unit || "ea",
@@ -3926,7 +3959,7 @@ async function gxRead() {
     _docs: 1,
     _missing: (p.companions || []).filter(c => c.required !== false && c.included === false).map(c => ({ name: c.name + (c.model ? " " + c.model : ""), link: safeUrl(c.link) || safeUrl(c.listedOn) || safeUrl(j.page || url) || "" })),
     _by: "claude", _from: fromWhat, _att: shots.length + docs.length, _host: host || (j.page ? (() => { try { return new URL(j.page).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })() : ""), _notFound: p.notFound || [], _priceNote: p.priceNote || "", _via: j.via || "", _src: (() => { try { return j.source ? new URL(j.source).hostname.replace(/^www\./, "") : ""; } catch (_) { return ""; } })() };
-  GX.docs = (p.documents || []).map(x => ({ name: String(x && x.name || "").trim(), url: safeUrl(x && x.url) || "" })).filter(x => x.name && !(x.url && x.url === safeUrl(p.specSheetUrl)));   // the spec sheet keeps its own field
+  GX.docs = (p.documents || []).map(x => ({ name: String(x && x.name || "").trim(), url: safeUrl(x && x.url) || "", type: DOC_TYPES.includes(x && x.type) ? x.type : "" })).filter(x => x.name && !(x.url && x.url === safeUrl(p.specSheetUrl)));   // the spec sheet keeps its own field
   gxPaint();
   const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) n.focus();
 }

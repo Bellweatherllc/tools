@@ -25,8 +25,8 @@ Last updated: 2026-11-30
 | **Permits** | | |
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
-| Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v55 |
+| Selections List Setup | `selections/selections-setup.html` | v15 |
+| Selections · Design | `selections/design.html` | v56 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -51,7 +51,7 @@ Last updated: 2026-11-30
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v31 |
+| BW Tool Index | `bw-tool-index.html` | v32 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections List Setup v14 → v15, Design v55 → v56, BW Tool Index v31 → v32** (Byron, cross-page): documents get their own list, **`CORE_SelectionDocuments`** (Title, Job, Selection, Choice, DocType, Url, NeedsLink, DesignKey, SortOrder), one row per document, so SharePoint can list every warranty or manual. **DocType**: Cut sheet, Installation, Manual, Warranty, Care and maintenance, Drawing, Quote, Other; the files library's **Kind** gains the same values (Setup now adds missing choice values to an existing choice column: state "Choices missing"). Design writes the rows when a choice is saved and reads them with the job; each Documents row has a **Type** picker (guessed from the name; Claude now returns the type); the choice's Description gets a `Documents:` line for copying into BuilderTrend. Until Setup's **Create what's missing** has made the list, documents stay in DesignData. Tool Index: **Selections List Setup** tile is back (new tile id).
 - **2026-12-03** — **Selections Design v54 → v55** (Byron): **Documents** on every option (Gather editor and the choice form): a list of name + link for installation instructions, manuals, spec sheets, warranty. Drop a link dragged from the browser onto the list (new row, named from the link text) or onto a row waiting for its link; Add a link by hand; drop or upload a PDF (goes to the files library as Manual or Cut sheet, its link fills the row). Documents Claude found fill the list; ones without a link wait in amber and the Gather alert clears as they're filled. Shown on option cards, the details panel and the schedule (on screen and in the PDF, each a link). Saved in the option's DesignData; carried by the library. Found links no longer go into Install notes.
 - **2026-12-03** — **Selections Design v53 → v54** (Byron): Gather reads a **PDF of the product page** (Print › Save as PDF) and **screenshots** with the link, so the choices made in the browser (quantity, finish, add-ons and their quantities) come through. Add pictures or PDF / drop / paste; Fill in with Claude sends them together; what's attached wins for what was chosen. PDFs are never saved; screenshots sent to Claude are marked *For Claude* and saved only with **Use as picture**. Also needs lines carry each add-on's quantity (×3). **Alerts:** an item the product needs that isn't in the selection is flagged with a link to where it's listed; documents the page mentions (installation instructions, manuals, warranty) without a usable link are flagged to find; found ones are listed and kept in the install notes. `gatherProduct`: takes `pdfs` / `images`, skips the web search when a shop refuses but attachments came, keeps only document links it was given. Button reads **Fill in again** after a read.
 - **2026-12-03** — **Selections Design v52 → v53** (Byron, first real tries): Gather pictures show whole, never cropped. **Also needs** is a multi-line box, one add-on per line with its own link; Claude now looks for parts sold separately, required accessories and add-ons the page offers, and is given the page's product links so each add-on gets its own. **Quantity** and unit (box, sq ft, pack) are read when the page or pasted text states them. Extraction runs at medium effort (was low), with fuller size and install notes. Note: a link can't carry what was chosen in the browser (quantity box, ticked add-on); pasting the page's text can.
