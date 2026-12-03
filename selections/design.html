@@ -465,6 +465,17 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .gx-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .gx-row label.btn{cursor:pointer}
 .gx-hint{font-size:13px;color:var(--muted)}
+.docs{grid-column:1/-1;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fbfaf8}
+.docs-h{font-size:13px;font-weight:600;margin-bottom:6px}.docs-h span{font-weight:400;color:var(--muted)}
+.docrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto auto;gap:6px;align-items:center;margin-bottom:6px;border-radius:8px}
+.docrow.need input[data-docf="url"]{border-color:#f59e0b;background:#fffbeb}
+.docrow.over,.docdrop.over{outline:2px dashed var(--navy,#263860);outline-offset:2px}
+.docneed{font-size:12px;color:#92400e;font-weight:600;white-space:nowrap}
+.docneed-l{font-size:12.5px;color:#92400e;margin-top:4px}
+.docx{width:24px;height:24px;border:0;border-radius:50%;background:rgba(0,0,0,.08);cursor:pointer;font-size:13px;line-height:24px;padding:0}
+.docdrop{font-size:12.5px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;text-align:center}
+.docdrop .linkish{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+@media (max-width:640px){.docrow{grid-template-columns:1fr auto auto}.docrow input[data-docf="url"]{grid-column:1/-1;grid-row:2}}
 .gx-miss{margin-top:8px;padding:8px 10px;border:1px solid #f59e0b;border-left-width:4px;border-radius:8px;background:#fffbeb;color:#78350f;font-size:13px}
 .gx-docl{margin-top:6px;font-size:13px}
 .gx-docl a{font-weight:600}
@@ -1051,7 +1062,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v54';
+const CORE_VERSION = 'v55';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -2198,7 +2209,8 @@ async function schedPdfDraw(pdf, d, meta) {
     if (y > 500) { pdf.addPage(); meta[pdf.internal.getNumberOfPages()] = info; y = 66; }
     pdf.setFont("times", "normal"); pdf.setFontSize(12); pdf.setTextColor(30, 35, 38); pdf.text(String(g.key), 36, y + 8);
     const rows = g.items.map(it => { const c = chosen(it), changed = !!(c && li && li.rows && li.rows[it.id] !== schedSig(it)), spec = c && (safeUrl(c.specUrl) || (c.spec && safeUrl(c.spec.url)));
-      return { id: it.id, spec, cells: ["", it.Title + (changed ? `\n${li.rows[it.id] ? "Changed" : "New"} since Rev ${li.rev}` : ""), c ? c.Title : "Selection pending", c ? c.maker || "" : "", c ? c.model || "" : "", c ? c.finish || "" : "", c ? c.size || "" : "", String(it.qty ?? ""), (c ? c.install || "" : "") + (spec ? `${c.install ? "\n" : ""}Spec sheet` : "")] }; });
+      const links = [...(spec ? [{ name: "Spec sheet", url: spec }] : []), ...(c ? docsOut(c.docs).filter(d => d.url) : [])];
+      return { id: it.id, links, cells: ["", it.Title + (changed ? `\n${li.rows[it.id] ? "Changed" : "New"} since Rev ${li.rev}` : ""), c ? c.Title : "Selection pending", c ? c.maker || "" : "", c ? c.model || "" : "", c ? c.finish || "" : "", c ? c.size || "" : "", String(it.qty ?? ""), [c ? c.install || "" : "", ...links.map(l => l.name)].filter(Boolean).join("\n")] }; });
     pdf.autoTable({ startY: y + 14, head: [["", "Item", "Selection", "Manufacturer", "Model or SKU", "Finish", "Size", "Qty", "Install notes"]], body: rows.map(r => r.cells.map(String)),
       margin: { left: 36, right: 36, top: 66, bottom: 40 }, theme: "plain", rowPageBreak: "avoid",
       styles: { font: "helvetica", fontSize: 8, cellPadding: 4, textColor: [30, 35, 38], valign: "top", lineColor: [218, 220, 216], lineWidth: { bottom: 0.5 } },
@@ -2207,7 +2219,10 @@ async function schedPdfDraw(pdf, d, meta) {
       didAddPage: () => { meta[pdf.internal.getNumberOfPages()] = info; },
       didDrawCell: dc => { if (dc.section !== "body") return; const r = rows[dc.row.index];
         if (dc.column.index === 0 && thumbs[r.id]) pdf.addImage(thumbs[r.id], "JPEG", dc.cell.x + 3, dc.cell.y + 4, 30, 30);
-        if (dc.column.index === 8 && r.spec) pdf.link(dc.cell.x, dc.cell.y, dc.cell.width, dc.cell.height, { url: r.spec }); } });
+        if (dc.column.index === 8 && r.links.length) {   // one link per document line (the last lines of the cell)
+          const lines = dc.cell.text || [], lh = dc.cell.styles.fontSize * pdf.getLineHeightFactor(), top = dc.cell.y + 4;
+          r.links.forEach((l, k) => { const at = lines.length - r.links.length + k; if (at >= 0) pdf.link(dc.cell.x, top + at * lh, dc.cell.width, lh, { url: l.url }); });
+        } } });
     y = pdf.lastAutoTable.finalY + 20;
   }
   return Object.assign({ d, n: its.length }, info);
@@ -2300,7 +2315,7 @@ function schedulesHtml() {
       h += `<tr><td><div class="thumb">${c ? (schedPic(c) ? picHtml(it, c) : imgOrMono("", c.Title)) : ""}</div></td>
         <td><b>${esc(it.Title)}</b>${changed ? `<div class="chg">${li.rows[it.id] ? "Changed" : "New"} since Rev ${li.rev}</div>` : ""}</td>
         <td>${c ? esc(c.Title) : `<span class="muted">Selection pending</span>`}</td><td>${esc(c ? c.maker : "")}</td><td>${esc(c ? c.model : "")}</td><td>${esc(c ? c.finish : "")}</td><td>${esc(c ? c.size : "")}</td><td>${esc(it.qty ?? "")}</td>
-        <td>${esc(c ? c.install : "")}${spec ? `<div><a href="${esc(spec)}" target="_blank" rel="noopener">Spec sheet</a></div>` : ""}</td></tr>`;
+        <td>${esc(c ? c.install : "")}${spec ? `<div><a href="${esc(spec)}" target="_blank" rel="noopener">Spec sheet</a></div>` : ""}${c ? docsOut(c.docs).filter(d => d.url).map(d => `<div><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a></div>`).join("") : ""}</td></tr>`;
     }
     h += `</tbody></table></div>`;
   }
@@ -2669,7 +2684,7 @@ function teamDrawerHtml(it) {
       <div><div class="nm">${esc(o.Title)}${o.recommended ? `<span class="tag">Recommended</span>` : ""}${isSel ? (statusOf(it) === "decided" ? `<span class="pill decided" style="margin-left:8px;vertical-align:1px">Decided</span>` : `<span class="pill selected" style="margin-left:8px;vertical-align:1px">Selected</span>`) : ""}<span class="opt-chev" aria-hidden="true">${S.optOpen === o.id ? "▾" : "▸"}</span></div>
       ${meta ? `<div class="meta">${esc(meta)}</div>` : ""}
       <div class="meta">${num(o.PriceCents) != null ? money(o.PriceCents) : "No price"}${vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents) ? `, ${esc(vsAllow(it.AllowanceCents, it.allowanceType, o.PriceCents))}` : ""}${o.LeadTime ? `. Lead time ${esc(o.LeadTime)}` : ""}${o.sample ? `. Sample ${esc(o.sample)}` : ""}</div>
-      ${(() => { const io = (((S.internal[it.id] || {}).opts) || {})[o.id] || {}, su = safeUrl(o.specUrl) || (o.spec && safeUrl(o.spec.url)); const bits = []; if (num(io.costCents) != null) bits.push(`Builder cost ${money(io.costCents)}`); if ((io.files || []).length) bits.push(`${io.files.length} ${io.files.length === 1 ? "file" : "files"}`); return (bits.length ? `<div class="meta">${bits.join(", ")}</div>` : "") + (su ? `<div class="meta"><a href="${esc(su)}" target="_blank" rel="noopener">Spec sheet</a></div>` : ""); })()}</div>
+      ${(() => { const io = (((S.internal[it.id] || {}).opts) || {})[o.id] || {}, su = safeUrl(o.specUrl) || (o.spec && safeUrl(o.spec.url)); const bits = []; if (num(io.costCents) != null) bits.push(`Builder cost ${money(io.costCents)}`); if ((io.files || []).length) bits.push(`${io.files.length} ${io.files.length === 1 ? "file" : "files"}`); return (bits.length ? `<div class="meta">${bits.join(", ")}</div>` : "") + (su ? `<div class="meta"><a href="${esc(su)}" target="_blank" rel="noopener">Spec sheet</a></div>` : "") + docLinksHtml(o); })()}</div>
       <div class="opt-acts"><button class="btn small" data-act="edit-opt" data-i="${i}">Edit</button>
       ${isSel ? `<button class="btn small" data-act="clear-sel">Reset selection</button>` : `<button class="btn small" data-act="record-sel" data-oid="${esc(o.id)}">Record as selected</button>`}
       <button class="btn small" data-act="lib-save" data-i="${i}">Save to library</button>
@@ -2711,6 +2726,7 @@ function optFormHtml() {
     <div class="field"><label class="f" for="o-finish">Finish or color</label><input class="input" id="o-finish" data-od="finish" value="${v("finish")}"></div>
     <div class="field"><label class="f" for="o-size">Size</label><input class="input" id="o-size" data-od="size" value="${v("size")}"></div></div>
     <div class="field"><label class="f" for="o-install">Install notes</label><textarea class="input" id="o-install" data-od="install" placeholder="Mounting height, handing, grout color and joint">${v("install")}</textarea></div>
+    ${clientUI() ? "" : docsHtml("od")}
     ${pricingHtml(o)}
     <div class="field"><label class="f" for="o-why">Description <span class="muted" style="font-weight:400">(the client sees this)</span></label><textarea class="input" id="o-why" data-od="why" rows="${Math.min(18, Math.max(3, String(o.why || "").split("\n").length + 1))}">${v("why")}</textarea></div>
     <div class="field"><label class="f" for="o-notes">Internal notes<span class="team-tag">Team only</span></label><textarea class="input" id="o-notes" data-od="_notes" rows="4" placeholder="Quote details, pricing contacts, notes for production">${v("_notes")}</textarea></div>
@@ -2802,7 +2818,7 @@ function libPickHtml(it) {
 }
 function libDraft(e) {
   return { Title: e.Title || "", _priceDollars: dollars(e.PriceCents) ?? "", why: e.desc || "", maker: e.maker || "", model: e.model || "", finish: e.finish || "", size: e.size || "", link: e.link || "", specUrl: e.specUrl || "", install: e.install || "",
-    image: e.image || null, images: (e.images || []).slice(), recommended: false, _unitCostDollars: dollars(e.unitCostCents) ?? "", _qty: "1", _unit: e.unit || "", _markupPct: e.markupPct ?? "", _files: [], _notes: "" };
+    image: e.image || null, images: (e.images || []).slice(), docs: docsOut(e.docs), recommended: false, _unitCostDollars: dollars(e.unitCostCents) ?? "", _qty: "1", _unit: e.unit || "", _markupPct: e.markupPct ?? "", _files: [], _notes: "" };
 }
 function libTabList() {
   const words = (S.libTabQ || "").trim().toLowerCase().split(/\s+/).filter(Boolean), cat = num(S.libTabCat);
@@ -2959,7 +2975,7 @@ async function saveOpt() {
   if (!String(o.Title || "").trim()) { toast("Give the choice a name."); $("#o-name").focus(); return; }
   const clean = { id: o.id || rid("o"), Title: String(o.Title).trim(), PriceCents: toCents(num(o._priceDollars)), desc: o.desc || "", why: o.why || "", recommended: !!o.recommended,
     maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "", LeadTime: o.LeadTime || "", sample: o.sample || "",
-    link: safeUrl(o.link), install: o.install || "", image: o.image || null, images: (o.images || []).filter(x => x && x.url), spec: o.spec || null, specUrl: safeUrl(o.specUrl), cutout: o.cutout || null };
+    link: safeUrl(o.link), install: o.install || "", image: o.image || null, images: (o.images || []).filter(x => x && x.url), spec: o.spec || null, specUrl: safeUrl(o.specUrl), cutout: o.cutout || null, docs: docsOut(o.docs) };
   const opts = (it.Choices || []).slice();
   if (o._index != null && opts[o._index]) opts[o._index] = clean; else opts.push(clean);
   try {
@@ -3432,7 +3448,7 @@ const actions = {
     const id = o._lid || rid("c");
     const e = { kind: o._kind === "template" ? "template" : "product", Category: num(o._Category) || 1, group: String(o._group || "").trim(), Title: String(o.Title).trim(), desc: o.why || "",
       maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "", link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "",
-      PriceCents: toCents(num(o._priceDollars)), image: o.image || null, images: (o.images || []).filter(x => x && x.url), unitCostCents: toCents(num(o._unitCostDollars)), unit: o._unit || "", markupPct: num(o._markupPct),
+      PriceCents: toCents(num(o._priceDollars)), image: o.image || null, images: (o.images || []).filter(x => x && x.url), docs: docsOut(o.docs), unitCostCents: toCents(num(o._unitCostDollars)), unit: o._unit || "", markupPct: num(o._markupPct),
       order: num(o._order) ?? Date.now() / 1000, at: nowIso(), by: S.myId };
     try { await setDoc("choicelib/" + id, e); S.optDraft = null; S.libEditing = false; toast("Library entry saved."); renderToolbar(); renderContent(); } catch (_) {}
   },
@@ -3446,7 +3462,7 @@ const actions = {
     const it = byId(S.drawerId); if (!it) return; const o = (it.Choices || [])[+a.dataset.i]; if (!o) return;
     const io = (((S.internal[it.id] || {}).opts) || {})[o.id] || {};
     const e = { kind: "product", Category: divNum(it.Category), group: it.Title || "", Title: o.Title || "", desc: o.why || "", maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "",
-      link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "", PriceCents: num(o.PriceCents), image: o.image || null, images: o.images || [],
+      link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "", PriceCents: num(o.PriceCents), image: o.image || null, images: o.images || [], docs: docsOut(o.docs),
       unitCostCents: num(io.unitCostCents), unit: io.unit || "", markupPct: num(io.markupPct), order: Date.now() / 1000, at: nowIso(), by: S.myId };
     try { await setDoc("choicelib/" + rid("c"), e); toast(`\u201c${o.Title}\u201d saved to the library.`); } catch (_) {}
   },
@@ -3533,12 +3549,93 @@ function gxParse(text) {
   return o;
 }
 /* the choice Description carries the specs, as BuilderTrend does, so Field and imports see them */
+/* ---------- Documents on an option (v55, Byron 2026-12-03): install instructions, manuals, spec sheets, warranty. A list of
+   {name, url} on the option (saved in DesignData). Drop a link (from the browser) onto the list or onto a row waiting for its link,
+   paste one, or drop / upload a PDF: the PDF goes to the files library (CORE_SelectionFiles, Kind Manual or Cut sheet) and its
+   SharePoint link fills the row. Rows Claude found named but without a link wait in amber until someone adds it.
+   ctx "gx" = the Gather editor (GX.docs), "od" = the selection drawer's option form (S.optDraft.docs). */
+const DOC_KIND = n => /manual|instruction|install|guide|warranty|care|mainten/i.test(n) ? "Manual" : "Cut sheet";
+function docName(u, t) {
+  t = String(t || "").replace(/\s+/g, " ").trim(); if (t && !/^https?:/i.test(t)) return t.slice(0, 80);
+  try { const x = new URL(u), p = decodeURIComponent(x.pathname.split("/").filter(Boolean).pop() || "");
+    return p.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || x.hostname.replace(/^www\./, ""); } catch (_) { return "Document"; }
+}
+function docsOf(ctx) {
+  if (ctx === "gx") return GX.docs || (GX.docs = []);
+  const o = S.optDraft; if (!o) return [];
+  if (!o._docsOwn) { o.docs = (o.docs || []).map(x => Object.assign({}, x)); o._docsOwn = true; }   // edit a copy; Cancel leaves the option as it was
+  return o.docs;
+}
+const docsOut = L => (L || []).map(d => ({ name: String(d.name || "").trim(), url: safeUrl(String(d.url || "").trim()) || "" })).filter(d => d.name || d.url).map(d => ({ name: d.name || docName(d.url), url: d.url }));
+function docsHtml(ctx) {
+  const L = docsOf(ctx);
+  const rows = L.map((d, i) => { const u = safeUrl(d.url);
+    return `<div class="docrow${u ? "" : " need"}" data-docrow="${ctx}" data-i="${i}"><input class="input" data-docf="name" data-ctx="${ctx}" data-i="${i}" value="${esc(d.name || "")}" placeholder="Installation Instructions" aria-label="Document name">`
+      + `<input class="input" data-docf="url" data-ctx="${ctx}" data-i="${i}" value="${esc(d.url || "")}" placeholder="Paste or drop its link here" aria-label="Link for ${esc(d.name || "this document")}">`
+      + (u ? `<a class="btn small" href="${esc(u)}" target="_blank" rel="noopener">Open</a>` : `<span class="docneed">Needs a link</span>`)
+      + `<button class="docx" type="button" data-docact="del" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(d.name || "document")}">×</button></div>`; }).join("");
+  return `<div class="docs" data-docs="${ctx}"><div class="docs-h">Documents <span>install instructions, manuals, spec sheets, warranty</span></div>${rows}`
+    + `<div class="docdrop" data-docdrop="${ctx}">Drop a link or a PDF here · <button class="linkish" type="button" data-docact="add" data-ctx="${ctx}">Add a link</button>${S.files && !clientUI() ? ` · <label class="linkish">Upload a PDF<input type="file" accept="application/pdf,.pdf" multiple hidden data-docfile="${ctx}"></label>` : ""}</div></div>`;
+}
+function docsRepaint(ctx) {
+  const b = document.querySelector(`[data-docs="${ctx}"]`); if (b) b.outerHTML = docsHtml(ctx);
+  if (ctx === "gx" && GX.draft) { const n = document.querySelector("#gx .gx-filled"); if (n) n.outerHTML = gxFilledNote(GX.draft); }
+}
+function docsDirty(ctx) { if (ctx === "od") S.drawerDirty = true; docsRepaint(ctx); }
+function docPut(ctx, i, url, text) {
+  const L = docsOf(ctx);
+  if (i >= 0 && L[i]) { L[i].url = url; if (!String(L[i].name || "").trim()) L[i].name = docName(url, text); }
+  else L.push({ name: docName(url, text), url });
+  docsDirty(ctx);
+}
+async function docUpload(ctx, files, i) {
+  if (!S.files) { toast("Files can’t be added in this view."); return; }
+  const it = ctx === "gx" ? (gxIsInbox() ? null : byId(GX.sel)) : byId(S.drawerId);
+  if (!it) { toast("Move this option into a selection first, then add its PDFs."); return; }
+  const oid = ctx === "gx" ? (GX.editing || null) : ((S.optDraft && S.optDraft.id) || null);
+  for (const f of files) {
+    toast(`Uploading ${f.name}…`);
+    try { const r = await S.files.add(it.id, f, { kind: DOC_KIND(f.name), choiceId: oid });
+      const u = safeUrl(r && r.webUrl); if (!u) throw new Error("no link");
+      const nm = f.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim();
+      const L = docsOf(ctx);
+      if (i >= 0 && L[i] && !safeUrl(L[i].url)) { L[i].url = u; if (!String(L[i].name || "").trim()) L[i].name = nm; i = -1; } else L.push({ name: nm, url: u });
+      docsDirty(ctx); toast(`${f.name} added to the files library.`); }
+    catch (err) { toast(S.files.errText ? S.files.errText(err, f.name) : `${f.name} didn’t upload.`); }
+  }
+}
+function docLinksHtml(o) {
+  const L = docsOut(o && o.docs); if (!L.length) return "";
+  const has = L.filter(d => d.url), need = L.filter(d => !d.url);
+  return (has.length ? `<div class="gx-links">${has.map(d => `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join("")}</div>` : "")
+    + (need.length ? `<div class="docneed-l">Needs a link: ${esc(need.map(d => d.name).join(", "))}</div>` : "");
+}
+document.addEventListener("input", e => { const t = e.target; if (!t.dataset || !t.dataset.docf) return; const d = docsOf(t.dataset.ctx)[+t.dataset.i]; if (!d) return; d[t.dataset.docf] = t.value; if (t.dataset.ctx === "od") S.drawerDirty = true; });
+document.addEventListener("change", e => { const t = e.target; if (!t.dataset) return;
+  if (t.dataset.docf === "url") { const v = String(t.value || "").trim(); if (v && !safeUrl(v)) toast("That isn’t a web link (it should start with https://)."); docsRepaint(t.dataset.ctx); }
+  if (t.dataset.docfile) { const fl = [...(t.files || [])]; t.value = ""; docUpload(t.dataset.docfile, fl, -1); } });
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-docact]"); if (!b) return; e.preventDefault(); e.stopPropagation(); const ctx = b.dataset.ctx, L = docsOf(ctx);
+  if (b.dataset.docact === "add") { L.push({ name: "", url: "" }); docsDirty(ctx); const ins = document.querySelectorAll(`[data-docs="${ctx}"] [data-docf="name"]`); if (ins.length) ins[ins.length - 1].focus(); }
+  else if (b.dataset.docact === "del") { L.splice(+b.dataset.i, 1); docsDirty(ctx); } }, true);
+const docZone = e => e.target && e.target.closest && e.target.closest("[data-docdrop],[data-docrow]");
+document.addEventListener("dragover", e => { const z = docZone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.add("over"); }, true);
+document.addEventListener("dragleave", e => { const z = docZone(e); if (z) z.classList.remove("over"); }, true);
+document.addEventListener("drop", e => { const z = docZone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.remove("over");
+  const ctx = z.dataset.docdrop || z.dataset.docrow, i = z.dataset.docrow ? +z.dataset.i : -1, dt = e.dataTransfer;
+  const files = [...(dt.files || [])].filter(f => f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""));
+  if (files.length) { docUpload(ctx, files, i); return; }
+  if ((dt.files || []).length) { toast("Only PDFs go here. Pictures go in the pictures box."); return; }
+  const url = safeUrl((String(dt.getData("text/uri-list") || "").split(/\r?\n/).find(x => x && !x.startsWith("#")) || (String(dt.getData("text/plain") || "").match(/https?:\/\/\S+/) || [])[0] || "").trim());
+  if (!url) { toast("Drop a link (dragged from the browser) or a PDF file."); return; }
+  let text = ""; const h = dt.getData("text/html"); if (h) { const doc = new DOMParser().parseFromString(h, "text/html"), a = doc.querySelector("a"); text = (a ? a.textContent : doc.body.textContent) || ""; }
+  docPut(ctx, i, url, text); }, true);
 const gxDesc = d => [["Manufacturer", d.maker], ["Model", d.model], ["Finish", d.finish], ["Size", d.size], ["Lead time", d.LeadTime], ["Install", d.install], ["Also needs", String(d.companions || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join("; ")], ["Link", safeUrl(d.link)], ["Spec sheet", safeUrl(d.specUrl)]].filter(r => r[1]).map(r => r[0] + ": " + r[1]).join("\n");
 function gxOption(d, it, prev) {
   const each = toCents(num(String(d.each ?? "").replace(/[$,\s]/g, ""))), q = num(d.qty) || (it ? qtyOf(it) : 1);
   return Object.assign({}, prev || {}, { id: (prev && prev.id) || rid("o"), Title: String(d.Title || "").trim().slice(0, 200) || "Option", maker: d.maker || "", model: d.model || "", finish: d.finish || "", size: d.size || "",
     LeadTime: d.LeadTime || "", install: d.install || "", companions: d.companions || "", link: safeUrl(d.link), specUrl: safeUrl(d.specUrl), unit: d.unit || "ea",
-    eachCents: each, qtyAt: q, PriceCents: each != null ? Math.round(each * q) : null, desc: gxDesc(d), imgUse: (prev && prev.imgUse) || { render: true, schedule: true } });
+    eachCents: each, qtyAt: q, PriceCents: each != null ? Math.round(each * q) : null, desc: gxDesc(d), imgUse: (prev && prev.imgUse) || { render: true, schedule: true },
+    docs: d.docs !== undefined ? docsOut(d.docs) : ((prev && prev.docs) || []) });
 }
 const gxFields = o => ({ Title: o.Title, maker: o.maker, model: o.model, finish: o.finish, size: o.size, LeadTime: o.LeadTime, install: o.install, companions: o.companions, link: o.link, specUrl: o.specUrl, unit: o.unit || "ea",
   each: num(o.eachCents) != null ? o.eachCents / 100 : (num(o.PriceCents) != null && !(num(o.qtyAt) > 1) ? o.PriceCents / 100 : ""), qty: o.qtyAt || "" });
@@ -3584,13 +3681,14 @@ function gxFilledNote(d) {
   if (!d || !d._by) return "";
   const nf = (d._notFound || []).map(k => ({ manufacturer: "manufacturer", model: "model", finish: "finish", size: "size", price: "price", leadTime: "lead time", installNotes: "install notes", specSheetUrl: "spec sheet", imageUrls: "pictures", quantity: "quantity" })[k]).filter(Boolean);
   const other = d._via === "search" && d._src && d._src !== d._host;
-  return `<div class="gx-filled"><b>Filled in by Claude from ${esc(other ? d._src : (d._from || d._host || "the pasted text"))}.</b>${d._att ? " What you attached decides quantities, finish and add-ons." : ""}${(d._docs || []).some(x => !x.url) ? `<div class="gx-miss" role="alert"><b>Mentioned, but no link found: find these and add them.</b>${d._docs.filter(x => !x.url).map(x => `<div>${esc(x.name)}${d.link ? ` · <a href="${esc(d.link)}" target="_blank" rel="noopener">product page</a>` : ""}</div>`).join("")}</div>` : ""}${(d._docs || []).some(x => x.url) ? `<div class="gx-docl"><b>Documents:</b> ${d._docs.filter(x => x.url).map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(" · ")}</div>` : ""}${(d._missing || []).length ? `<div class="gx-miss gx-needs" role="alert"><b>Needs an item that isn’t in your selection:</b>${d._missing.map(m => `<div>${esc(m.name)}${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">where it’s listed</a>` : ""}</div>`).join("")}</div>` : ""}${other ? ` The shop’s page (${esc(d._host)}) couldn’t be read, so Claude found the same product there: check the price and finish against the shop.` : ""} Check each field, then Save.${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}${d.companions ? ` <span>Also needs: ${String(d.companions).split("\n").filter(Boolean).length} item(s) found; check each has its own link.</span>` : ""}</div>`;
+  return `<div class="gx-filled"><b>Filled in by Claude from ${esc(other ? d._src : (d._from || d._host || "the pasted text"))}.</b>${d._att ? " What you attached decides quantities, finish and add-ons." : ""}${(() => { const need = d._docs && d === GX.draft ? (GX.docs || []).filter(x => String(x.name || "").trim() && !safeUrl(x.url)) : [];
+      return need.length ? `<div class="gx-miss" role="alert"><b>Mentioned, but no link found:</b> add each one’s link under Documents below (drop the link or the PDF on its row).${need.map(x => `<div>${esc(x.name)}${d.link ? ` · <a href="${esc(d.link)}" target="_blank" rel="noopener">product page</a>` : ""}</div>`).join("")}</div>` : ""; })()}${(d._missing || []).length ? `<div class="gx-miss gx-needs" role="alert"><b>Needs an item that isn’t in your selection:</b>${d._missing.map(m => `<div>${esc(m.name)}${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">where it’s listed</a>` : ""}</div>`).join("")}</div>` : ""}${other ? ` The shop’s page (${esc(d._host)}) couldn’t be read, so Claude found the same product there: check the price and finish against the shop.` : ""} Check each field, then Save.${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}${d.companions ? ` <span>Also needs: ${String(d.companions).split("\n").filter(Boolean).length} item(s) found; check each has its own link.</span>` : ""}</div>`;
 }
 function gxForm(d, it, mode) {
   const f = (k, l, w) => `<label class="${w ? "w" : ""}">${l}<input class="input" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`;
   return `<article class="gx-card gx-edit"><div class="gx-ph">${mode === "new" ? (GX.capImgs.find(x => !x.shot) ? `<img src="${esc(GX.capImgs.find(x => !x.shot).url)}" alt="">` : `<span class="gx-none">No picture</span>`) : gxPic(it, d._o || {})}</div>
     <div class="gx-ed">${f("Title", "Name", 1)}${f("maker", "Maker")}${f("model", "Model or SKU")}${f("finish", "Finish")}${f("size", "Size")}${f("each", "Price each ($)")}${f("qty", "Quantity")}${f("unit", "Unit")}${f("LeadTime", "Lead time")}
-    ${f("link", "Product page", 1)}${f("specUrl", "Spec sheet link", 1)}${f("install", "Install notes", 1)}<label class="w">Also needs: one item per line, with its own link<textarea class="input" data-gxf="companions" rows="${Math.min(6, Math.max(2, String(d.companions || "").split("\n").length + 1))}" placeholder="Rough-in valve R11000 — $180 — https://…">${esc(d.companions ?? "")}</textarea></label></div>
+    ${f("link", "Product page", 1)}${f("specUrl", "Spec sheet link", 1)}${f("install", "Install notes", 1)}<label class="w">Also needs: one item per line, with its own link<textarea class="input" data-gxf="companions" rows="${Math.min(6, Math.max(2, String(d.companions || "").split("\n").length + 1))}" placeholder="Rough-in valve R11000 — $180 — https://…">${esc(d.companions ?? "")}</textarea></label>${docsHtml("gx")}</div>
     <div class="gx-acts"><button class="btn primary" data-act="gx-save" data-mode="${mode}">${mode === "new" ? (gxIsInbox() ? "Save to Inbox" : "Save option to this selection") : "Save changes"}</button><button class="btn small quiet" data-act="gx-cancel">Cancel</button></div></article>`;
 }
 function gxCard(o, it) {
@@ -3602,7 +3700,7 @@ function gxCard(o, it) {
     <div class="gx-cb"><div class="gx-ti">${esc(o.Title)}</div>${meta ? `<div class="gx-meta">${esc(meta)}</div>` : ""}
       <div class="gx-price">${num(o.eachCents) != null ? `${money(o.eachCents)} ${esc(o.unit || "ea")}${num(o.qtyAt) > 1 ? ` × ${esc(o.qtyAt)} = <b>${money(o.PriceCents)}</b>` : ""}` : num(o.PriceCents) != null ? money(o.PriceCents) : `<span class="gx-meta">No price yet</span>`}</div>
       ${gxVs(it, num(o.PriceCents))}${o.LeadTime ? `<div class="gx-meta">Lead time ${esc(o.LeadTime)}</div>` : ""}${o.companions ? `<div class="gx-meta">Also needs: ${esc(o.companions)}</div>` : ""}
-      <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>
+      <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>${docLinksHtml(o)}
       ${hasPic && !gxIsInbox() ? `<div class="gx-uses">${gxBgCtl(it, o)}<label><input type="checkbox" data-gxuse="schedule" data-oid="${esc(o.id)}" ${use.schedule !== false ? "checked" : ""}> Show on schedule</label></div>` : ""}</div>
     <div class="gx-acts">${gxIsInbox() ? moveTo : `<button class="btn small ${ch ? "" : "primary"}" data-act="gx-choose" data-oid="${esc(o.id)}">${ch ? "Unchoose" : "Choose"}</button>`}<button class="btn small quiet" data-act="gx-edit" data-oid="${esc(o.id)}">Edit</button><span class="spacer"></span>${gxIsInbox() ? "" : `<button class="btn small quiet" data-act="gx-tolib" data-oid="${esc(o.id)}">Save to library</button>`}<button class="btn small quiet" data-act="gx-rm" data-oid="${esc(o.id)}" data-confirm="Click again to remove" aria-label="Remove ${esc(o.Title)}">Remove</button></div></article>`;
 }
@@ -3721,14 +3819,14 @@ Object.assign(actions, {
     const t = ($("#gxT") || {}).value; if (t != null) GX.capText = t;
     if (!GX.capText.trim() && !GX.capImgs.length) { toast("Paste a link or some text, or add a picture first."); return; }
     const it = gxIsInbox() ? null : byId(GX.sel);
-    GX.draft = Object.assign(gxParse(GX.capText), { qty: it && it.qty ? it.qty : "", unit: "ea" }); GX.editing = null; gxPaint();
+    GX.draft = Object.assign(gxParse(GX.capText), { qty: it && it.qty ? it.qty : "", unit: "ea" }); GX.editing = null; GX.docs = []; gxPaint();
     const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) { n.focus(); n.select(); }
   },
-  "gx-cancel": () => { GX.draft = null; GX.editing = null; GX.readMsg = null; gxPaint(); },
+  "gx-cancel": () => { GX.draft = null; GX.editing = null; GX.readMsg = null; GX.docs = []; gxPaint(); },
   "gx-read": () => gxRead(),
   "gx-read-stop": () => { GX.readSeq = (GX.readSeq || 0) + 1; GX.reading = null; GX.readMsg = { text: "Stopped. Nothing was filled in." }; gxPaint(); },
   "gx-save": async a => {
-    const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; } GX.readMsg = null;
+    const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; } GX.readMsg = null; d.docs = docsOut(GX.docs); GX.docs = [];
     if (gxIsInbox()) {
       if (a.dataset.mode === "new") { const o = gxOption(d, null); GX.inbox.unshift(o); GX.inboxPics[o.id] = GX.capImgs.filter(x => !x.shot); GX.capText = ""; GX.capImgs = []; GX.capDocs = []; GX.draft = null; gxPaint(); gxSaveInbox().then(() => gxInboxUpload(o.id)); return; }
       else { const i = GX.inbox.findIndex(x => x.id === GX.editing); if (i >= 0) GX.inbox[i] = gxOption(d, null, GX.inbox[i]); GX.editing = null; }
@@ -3747,7 +3845,7 @@ Object.assign(actions, {
     }
     GX.busy = false; gxPaint();
   },
-  "gx-edit": a => { GX.editing = a.dataset.oid; GX.draft = null; gxPaint(); },
+  "gx-edit": a => { GX.editing = a.dataset.oid; GX.draft = null; const it = gxIsInbox() ? null : byId(GX.sel), o = it ? (it.Choices || []).find(x => x.id === GX.editing) : GX.inbox.find(x => x.id === GX.editing); GX.docs = ((o && o.docs) || []).map(x => Object.assign({}, x)); gxPaint(); },
   "gx-choose": async a => { const it = byId(GX.sel); if (!it) return; const o = (it.Choices || []).find(x => x.id === a.dataset.oid); if (!o) return; const on = chosen(it) && chosen(it).id === o.id;
     try { await recordSelection(it, on ? null : o, null); toast(on ? "No longer chosen." : "Chosen."); } catch (_) {} gxPaint(); },
   "gx-rm": async a => { if (!armConfirm(a)) return; const id = a.dataset.oid;
@@ -3757,13 +3855,13 @@ Object.assign(actions, {
     try { await upd("items/" + it.id, data); } catch (_) {} gxPaint(); },
   "gx-tolib": async a => { const it = byId(GX.sel); const o = it && (it.Choices || []).find(x => x.id === a.dataset.oid); if (!o) return;
     const e = { kind: "product", Category: divNum(it.Category), group: it.Title || "", Title: o.Title || "", desc: o.why || "", maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "",
-      link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "", PriceCents: num(o.eachCents) ?? num(o.PriceCents), unit: o.unit || "", image: o.image || null, images: o.images || [], order: Date.now() / 1000, at: nowIso(), by: S.myId };
+      link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "", PriceCents: num(o.eachCents) ?? num(o.PriceCents), unit: o.unit || "", image: o.image || null, images: o.images || [], docs: docsOut(o.docs), order: Date.now() / 1000, at: nowIso(), by: S.myId };
     try { await setDoc("choicelib/" + rid("c"), e); toast(`“${o.Title}” saved to the library.`); } catch (_) {} },
   "gx-lib-open": () => { GX.lib = true; gxPaint(); setTimeout(() => { const q = $("#gxLibQ"); if (q) q.focus(); }, 0); },
   "gx-lib-close": () => { GX.lib = false; gxPaint(); },
   "gx-libadd": async a => { const e = (S.choicelib || []).find(x => x.id === a.dataset.lid); if (!e) return; const it = gxIsInbox() ? null : byId(GX.sel);
     const o = gxOption({ Title: e.Title, maker: e.maker, model: e.model, finish: e.finish, size: e.size, link: e.link, specUrl: e.specUrl, install: e.install, unit: e.unit || "ea", each: num(e.PriceCents) != null ? e.PriceCents / 100 : "", qty: it && it.qty ? it.qty : "" }, it);
-    if (e.image) o.image = e.image; if ((e.images || []).length) o.images = e.images.slice();
+    if (e.image) o.image = e.image; if ((e.images || []).length) o.images = e.images.slice(); if ((e.docs || []).length) o.docs = docsOut(e.docs);
     GX.lib = false;
     if (!it) { GX.inbox.unshift(o); gxPaint(); gxSaveInbox(); return; }
     try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([o]) }); toast("Added from the library."); } catch (_) {} gxPaint(); },
@@ -3788,7 +3886,7 @@ async function gxRead() {
   const url = gxOnlyUrl(text), seq = GX.readSeq = (GX.readSeq || 0) + 1;
   let host = ""; try { host = url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch (_) {}
   const what = [host || (text ? "the pasted text" : ""), docs.length ? (docs.length === 1 ? "the PDF" : docs.length + " PDFs") : "", shots.length ? (shots.length === 1 ? "the screenshot" : shots.length + " screenshots") : ""].filter(Boolean);
-  const fromWhat = what.length > 1 ? what.slice(0, -1).join(", ") + " and " + what.slice(-1) : what[0]; GX.reading = { what: fromWhat }; GX.readMsg = null; GX.draft = null; GX.editing = null;
+  const fromWhat = what.length > 1 ? what.slice(0, -1).join(", ") + " and " + what.slice(-1) : what[0]; GX.reading = { what: fromWhat }; GX.readMsg = null; GX.draft = null; GX.editing = null; GX.docs = [];
   GX.capImgs = GX.capImgs.filter(x => !x.fromPage); shots.forEach(x => { if (!x.kept) x.shot = true; }); gxPaint();   // a re-read replaces the pictures the last read brought
   let j;
   try { const api = await window.claude.use("gather"); if (!api) throw Object.assign(new Error("no api"), { code: "not_set_up" });
@@ -3821,14 +3919,14 @@ async function gxRead() {
       GX.capImgs.push({ file: f, url: URL.createObjectURL(f), fromPage: true }); } catch (_) {}
   }
   GX.draft = { Title: p.title || "", maker: p.manufacturer || "", model: p.model || "", finish: p.finish || "", size: p.size || "", each: String(p.price || "").replace(/[^\d.]/g, ""), LeadTime: p.leadTime || "",
-    // found document links are kept in the install notes (saved with the option); the spec sheet keeps its own field
-    install: [p.installNotes || "", ...(p.documents || []).filter(x => x && x.name && safeUrl(x.url) && safeUrl(x.url) !== safeUrl(p.specSheetUrl)).map(x => x.name + ": " + safeUrl(x.url))].filter(Boolean).join("\n"),
+    install: p.installNotes || "",
     link: safeUrl(j.page || url) || "", specUrl: safeUrl(p.specSheetUrl) || "",
     qty: /^\d+(\.\d+)?$/.test(String(p.quantity || "").trim()) ? String(p.quantity).trim() : (it && it.qty ? it.qty : ""), unit: String(p.unit || "").trim() || "ea",
     companions: (p.companions || []).map(c => [c.name + (c.model ? " " + c.model : ""), c.quantity && String(c.quantity) !== "1" ? "×" + c.quantity : "", c.price ? "$" + String(c.price).replace(/^\$/, "") : "", c.required === false ? "optional" : "", c.required !== false && c.included === false ? "NOT IN YOUR SELECTION" : "", safeUrl(c.link) || safeUrl(c.listedOn) || ""].filter(Boolean).join(" — ")).join("\n"),
-    _docs: (p.documents || []).map(x => ({ name: String(x.name || ""), url: safeUrl(x.url) || "" })).filter(x => x.name),
+    _docs: 1,
     _missing: (p.companions || []).filter(c => c.required !== false && c.included === false).map(c => ({ name: c.name + (c.model ? " " + c.model : ""), link: safeUrl(c.link) || safeUrl(c.listedOn) || safeUrl(j.page || url) || "" })),
     _by: "claude", _from: fromWhat, _att: shots.length + docs.length, _host: host || (j.page ? (() => { try { return new URL(j.page).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })() : ""), _notFound: p.notFound || [], _priceNote: p.priceNote || "", _via: j.via || "", _src: (() => { try { return j.source ? new URL(j.source).hostname.replace(/^www\./, "") : ""; } catch (_) { return ""; } })() };
+  GX.docs = (p.documents || []).map(x => ({ name: String(x && x.name || "").trim(), url: safeUrl(x && x.url) || "" })).filter(x => x.name && !(x.url && x.url === safeUrl(p.specSheetUrl)));   // the spec sheet keeps its own field
   gxPaint();
   const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) n.focus();
 }
