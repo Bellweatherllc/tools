@@ -86,7 +86,7 @@ main{padding:10px 12px 110px;max-width:720px;margin:0 auto}
 .card .specs{flex:1 0 100%;min-width:0;max-width:100%;margin-top:0}   /* chips run the full card width, under the thumbnail row */
 .thumb{flex:none;width:52px;height:52px;border-radius:8px;background:var(--cotton);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#b3ad9f;overflow:hidden}
 .thumb.has{background:#fff}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}   /* v29 (Byron): the whole picture, never cropped */
 .hero{margin:10px 0 2px;width:100%;aspect-ratio:4/3;max-height:260px;border-radius:10px;background:var(--cotton);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#a39d90;overflow:hidden}
 .hero a{display:block;width:100%;height:100%}
 .hero img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
@@ -94,7 +94,7 @@ main{padding:10px 12px 110px;max-width:720px;margin:0 auto}
 .hero.none .note{font-size:14px}
 .imgs{display:flex;gap:8px;margin-top:8px;overflow-x:auto}
 .imgs a{flex:none;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--cotton);display:block}
-.imgs img{width:100%;height:100%;object-fit:cover;display:block}
+.imgs img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
 .sgh{display:flex;justify-content:space-between;align-items:baseline;font:600 12px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 4px 8px}
 .chip .n{opacity:.6;font-weight:500;margin-left:4px}
 .lrow{display:flex;align-items:center;gap:10px;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:56px;margin-bottom:6px}
@@ -155,7 +155,7 @@ details summary{cursor:pointer;color:var(--navy);font-weight:600;font-size:14.5p
 textarea{width:100%;font:400 16px/1.4 var(--sans);padding:10px;border:1px solid var(--line);border-radius:8px}
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .thumbs a{display:block;aspect-ratio:1;background:var(--cotton);border-radius:8px;overflow:hidden;border:1px solid var(--line)}
-.thumbs img{width:100%;height:100%;object-fit:cover}
+.thumbs img{width:100%;height:100%;object-fit:contain;background:#fff}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#282828;color:#fff;padding:11px 14px;border-radius:10px;font-size:14px;z-index:60;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 #gate{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
@@ -232,7 +232,7 @@ textarea{width:100%;font:400 16px/1.4 var(--sans);padding:10px;border:1px solid 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v28';
+const CORE_VERSION = 'v29';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* The top bar's Sales · Design · LC · Warehouse · FM links (lib/selections-nav.js) replace the old "← <X> View" Back button (2026-12-01).
    They open on the project shown here: window.__backJob below. */
@@ -369,7 +369,9 @@ const PH=sz=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" 
 const isImg=x=>x.fields.Kind==='Image'||(!x.fields.Kind&&/\.(jpe?g|png|gif|webp|heic)$/i.test((x.driveItem&&x.driveItem.name)||x.fields.FileLeafRef||''));
 const imgIdx=new Map(), thumbP=new Map(), thumbUrl=new Map();   // job -> Map(selection id -> image rows); file id -> promise / medium URL
 function imagesFor(j,rows){ if(!imgIdx.has(j)){ const m=new Map(); for(const x of rows||[]){ if(!isImg(x)) continue; const k=String(x.fields.SelectionLookupId); if(!m.has(k)) m.set(k,[]); m.get(k).push(x); } imgIdx.set(j,m); } return imgIdx.get(j); }
-function thumbOf(fid){ if(!thumbP.has(fid)) thumbP.set(fid,SherpaAuth.graph(`${LISTS}/CORE_SelectionFiles/items/${fid}/driveItem/thumbnails?$select=medium,large`).then(t=>{ const o=(t&&t.value&&t.value[0])||{}; const r={medium:(o.medium&&o.medium.url)||null,large:(o.large&&o.large.url)||null}; if(r.medium) thumbUrl.set(fid,r.medium); return r; }).catch(()=>({medium:null,large:null}))); return thumbP.get(fid); }
+/* v29 (Byron: pictures didn't fit): SharePoint's "medium" thumbnail is cropped to a square; c640x640 keeps the whole picture (as Design v58). Older libraries without it fall back to medium. */
+const thumbSet=fid=>SherpaAuth.graph(`${LISTS}/CORE_SelectionFiles/items/${fid}/driveItem/thumbnails?$select=c640x640,large`).then(t=>{ const o=(t&&t.value&&t.value[0])||{}; if(!(o.c640x640&&o.c640x640.url)) throw 0; return t; }).catch(()=>SherpaAuth.graph(`${LISTS}/CORE_SelectionFiles/items/${fid}/driveItem/thumbnails?$select=medium,large`));
+function thumbOf(fid){ if(!thumbP.has(fid)) thumbP.set(fid,thumbSet(fid).then(t=>{ const o=(t&&t.value&&t.value[0])||{}; const r={medium:(o.c640x640&&o.c640x640.url)||(o.medium&&o.medium.url)||null,large:(o.large&&o.large.url)||null}; if(r.medium) thumbUrl.set(fid,r.medium); return r; }).catch(()=>({medium:null,large:null}))); return thumbP.get(fid); }
 function thumbHtml(i){ const f=(imgIdx.get(i.job)||new Map()).get(i.id), u=f&&thumbUrl.get(f[0].id); return `<div class="thumb${u?' has':''}" data-sel="${i.id}">${u?`<img src="${esc(u)}" alt="">`:PH(22)}</div>`; }
 let thumbIO=null;
 async function lazyThumbs(){   // only cards scrolled near the screen ask Graph for their picture
