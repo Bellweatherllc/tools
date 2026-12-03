@@ -239,6 +239,7 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .cv-opt .m{margin:0 0 4px;color:#6B645E;font-size:14.5px}.cv-opt .p{margin:6px 0 0}.cv-opt .p span{font-size:14px}.cv-opt .why{margin:6px 0 0}
 .cv-opt .links{margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap}
 .cv-optn{font-weight:500}
+.trk-scope{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}
 .cv-sheetv{padding:56px 0 72px}
 .cv-shbar{margin:14px 0 26px}
 .cv-shwrap{overflow-x:auto}
@@ -1124,7 +1125,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v63';
+const CORE_VERSION = 'v64';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -2510,6 +2511,8 @@ function trackerSummaryInner() {
     <div><dt>Target material budget</dt><dd class="tb-wrap"><span>$</span><input class="cell tb" data-target inputmode="decimal" value="${esc(fmtNum(dollars(target)))}" placeholder="Set budget" aria-label="Target material budget"></dd></div>
     ${diff == null ? "" : `<div><dt>${diff >= 0 ? "Remaining to target" : "Over target"}</dt><dd class="${diff >= 0 ? "under" : "over"}">${money(Math.abs(diff))}</dd></div>`}`;
 }
+try { S.trkHideOut = localStorage.getItem("sel.trkHideOut") === "1"; } catch (_) {}
+const trkOutOfScope = g => !g.items.length || g.items.every(it => isDollar(it) && !num(it.AllowanceCents) && !chosen(it) && !(it.Choices || []).length);
 function trackerHtml() {
   const list = S.items.filter(matches), lk = isLocked();
   let h = `<dl class="summary" id="trkSummary">${trackerSummaryInner()}</dl>`;
@@ -2517,8 +2520,13 @@ function trackerHtml() {
      : `<p class="note-line">Click a name to open its details. Click a room, quantity or allowance to edit it in place; totals update as you type, and Enter moves down a row.</p>`;
   if (!S.items.length) return h + `<div class="empty"><h3>Start this project\u2019s budget</h3><p>Start from the Bellweather template, with every standard room and line at $0, then remove what this project doesn\u2019t need. Or start blank.</p><div class="actions" style="justify-content:center"><button class="btn primary" data-act="trk-template">Start from the template</button><button class="btn" data-act="add-line">Start blank</button></div></div>`;
   if (!list.length) return h + `<div class="empty"><p>No selections match \u201c${esc(S.search)}\u201d.</p></div>`;
-  const groups = groupItems(list, S.group), byCat = S.group === "category";
+  let groups = groupItems(list, S.group); const byCat = S.group === "category";
   if (byCat && !lk && !S.search) { const have = new Set(groups.map(g => g.key)); DIVS.forEach((d, i) => { if (!have.has(i + 1)) groups.push({ key: i + 1, mode: "category", items: [] }); }); groups.sort((a, b) => a.key - b.key); }
+  /* v64 (Byron, 2026-12-03): hide or show the categories not in scope: no lines, or every line still at $0 with nothing chosen
+     (the template's untouched lines). Grouped by category only; remembered in this browser. */
+  if (byCat) { const out = groups.filter(trkOutOfScope);
+    if (out.length) h += `<div class="toolbar trk-scope"><button type="button" class="btn small" data-act="trk-scope" aria-pressed="${S.trkHideOut ? "true" : "false"}" data-tip="${S.trkHideOut ? "Show every category again" : "Hides categories with no lines, or with every line at $0 and nothing chosen"}">${S.trkHideOut ? `Show ${out.length} ${out.length === 1 ? "category" : "categories"} not in scope` : `Hide ${out.length} ${out.length === 1 ? "category" : "categories"} not in scope`}</button>${S.trkHideOut ? `<span class="muted" style="font-size:13px">Hidden: ${esc(out.map(g => DIVS[g.key - 1]).join(", "))}</span>` : ""}</div>`;
+    if (S.trkHideOut) groups = groups.filter(g => !trkOutOfScope(g)); }
   const roomOpts = [...new Set(rooms().concat((S.library || []).map(k => k.name).filter(Boolean)))].map(r => `<option value="${esc(r)}">`).join("");
   h += `<datalist id="trkRooms">${roomOpts}</datalist><div class="scroll"><table class="sheet trk"><thead><tr><th>Selection</th><th>${byCat ? "Room" : "Category"}</th><th class="num" style="width:90px">Qty</th><th class="num" style="width:150px">Allowance</th></tr></thead><tbody>`;
   for (const g of groups) {
@@ -3502,6 +3510,7 @@ const actions = {
   "ll-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } loadLink(); },
   "settings-insp": () => { settingsDlg(); setTimeout(() => { const i = $("#s-insp"); if (i) { i.focus(); i.scrollIntoView({ block: "center" }); } }, 0); },
   "save-settings": () => saveSettings(),
+  "trk-scope": () => { S.trkHideOut = !S.trkHideOut; try { localStorage.setItem("sel.trkHideOut", S.trkHideOut ? "1" : ""); } catch (_) {} renderContent(); },
   "cf-std": () => { document.querySelectorAll("[data-cfrow]").forEach(r => { const st = cfStd(+r.dataset.cfrow); r.querySelectorAll("[data-cf]").forEach(b => { b.checked = st.includes(b.dataset.cf); }); }); },
   "finalize": async a => { if (!armConfirm(a)) return; try { await setDoc("portal/settings", Object.assign({}, S.settings, { finalized: { at: nowIso(), by: S.myId } })); toast("Selection sheet finalized."); } catch (_) {} },
   "lock": async () => { try { await setDoc("portal/settings", Object.assign({}, S.settings, { finalized: S.settings.finalized || { at: nowIso(), by: S.myId }, locked: true, lockedAt: nowIso(), lockedBy: S.myId })); toast("Allowances locked. The selection sheet is ready."); } catch (_) {} },

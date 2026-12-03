@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v63 |
+| Selections · Design | `selections/design.html` | v64 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v63 → v64** (Byron): Budget tracker, grouped by category: **Hide / Show N categories not in scope** (no lines, or every line still at $0 with nothing chosen). The hidden ones are listed beside the button; the choice is remembered in this browser.
 - **2026-12-03** — **Selections Design v62 → v63** (Byron): a **client selection sheet** in the client view (Selection sheet, in its menu): every selection by room with a small picture, the choice (or the options to consider), money by the project’s price rule, room and overall totals, and status; a line opens its panel; Print. **Schedule pictures**: a picture saved on a selection but not tagged to an option now stands in for its chosen option on the schedules, the schedule PDF and the team sheet, as the client view already did (they showed initials before).
 - **2026-12-03** — **Selections Design v61 → v62** (Byron: apples to apples; save document copies): **What your client sees**, in Project settings. Each category has one list of details (Bellweather standard in the page; a project can change any category), and every option the client sees in that category, chosen or not, shows the same rows in the same order; a missing one says “To come”. One **price rule** per project: prices and over/under (standard), over/under only, or no prices or allowances. With no prices, the client-link server (`clientView.js`) sends no money at all. **Copies of documents**: when Gather saves an option, each linked PDF (spec sheet, installation, manual, warranty…) is fetched by the Gather server (`gatherProduct.js`, `fetchDoc`) and saved to the files library under its document type, tagged to the option; the card says how many copies are saved and offers to retry any that failed.
 - **2026-12-03** — **Selections Design v60 → v61** (Byron: “no pictures in the thumbnail view”): the client view now loads pictures for open selections whose options are shown to the client; before, it loaded pictures only for selections with a choice, so shown options appeared as initials.
