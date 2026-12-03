@@ -101,28 +101,44 @@ function pageFacts(html, base) {
   for (const m of html.matchAll(/<img\s[^>]*>/gi)) { if (images.length >= 16) break; const s = (m[0].match(/\s(?:data-src|src)\s*=\s*["']([^"']+)["']/i) || [])[1]; if (s && !/\.svg(\?|$)|sprite|logo|icon|pixel|spacer/i.test(s)) addImg(s); }
   const pdfs = [];
   for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"']+\.pdf[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) { if (pdfs.length >= 12) break; const u = abs(m[1]); if (u) pdfs.push({ url: u, text: decode(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 80) }); }
+  const links = [], seenL = new Set(), baseHost = (() => { try { return new URL(base).hostname; } catch (e) { return ''; } })();
+  for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (links.length >= 80) break;
+    const u = abs(m[1]), t = decode(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!u || !/^https?:/.test(u) || seenL.has(u) || t.length < 4 || t.length > 120 || /\.pdf(\?|$)/i.test(u)) continue;
+    let h = ''; try { h = new URL(u).hostname; } catch (e) {}
+    if (h !== baseHost || /^(home|cart|sign in|log ?in|account|help|contact|menu|search|shop all|view all|next|previous|privacy|terms)/i.test(t)) continue;
+    seenL.add(u); links.push({ url: u, text: t.slice(0, 100) });
+  }
   const title = decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim();
   const text = decode(html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d|section|dd|dt)>/gi, '\n').replace(/<[^>]+>/g, ' '))
     .replace(/[ \t\r\f\v]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-  return { title, meta, products: products.slice(0, 3), images: images.slice(0, 16), pdfs, text };
+  return { title, meta, products: products.slice(0, 3), images: images.slice(0, 16), pdfs, links, text };
 }
 
 /* ---------- Claude: the option's fields ---------- */
 const SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['title', 'manufacturer', 'model', 'finish', 'size', 'price', 'priceNote', 'leadTime', 'installNotes', 'specSheetUrl', 'imageUrls', 'summary', 'notFound'],
+  required: ['title', 'manufacturer', 'model', 'finish', 'size', 'price', 'priceNote', 'leadTime', 'quantity', 'unit', 'installNotes', 'specSheetUrl', 'imageUrls', 'companions', 'summary', 'notFound'],
   properties: {
     title: { type: 'string', description: 'Short option name a designer would use: product name, with finish if it distinguishes it. Empty if no product found.' },
     manufacturer: { type: 'string' }, model: { type: 'string', description: 'Model, SKU or item number as the maker writes it.' },
-    finish: { type: 'string', description: 'Finish or colour of the variant shown.' }, size: { type: 'string', description: 'Overall dimensions or size, with units.' },
+    finish: { type: 'string', description: 'Finish or colour of the variant shown.' }, size: { type: 'string', description: 'All dimensions the page gives (width, depth, height, diameter, length, weight where useful), with units.' },
     price: { type: 'string', description: 'Price per unit as a plain number in US dollars, e.g. 1249.00. Empty if not shown.' },
     priceNote: { type: 'string', description: 'Anything that qualifies the price (sale, per box, per square foot, starting at, trade). Empty if none.' },
     leadTime: { type: 'string', description: 'Lead time or availability, as stated.' },
-    installNotes: { type: 'string', description: 'What an installer needs to know: rough-in, mounting, required parts sold separately, electrical. Short.' },
+    quantity: { type: 'string', description: 'A quantity the page or pasted text gives for this purchase as a plain number: a quantity chosen or entered, a minimum order, or a count included in the price (pack of 4). Empty if none is given; never guess.' },
+    unit: { type: 'string', description: 'What one unit is, if not a single item: box, carton, pack of 4, sq ft, linear ft, set, pair. Empty for single items.' },
+    companions: { type: 'array', description: 'Other items this product needs or that the page offers to add with it: parts sold separately (rough-in valve, trim, drain, mounting kit, bulbs, canopy, transformer), required accessories, and add-ons or variants the page lets the buyer choose with this product. Not unrelated recommendations.',
+      items: { type: 'object', additionalProperties: false, required: ['name', 'model', 'price', 'link', 'required', 'note'],
+        properties: { name: { type: 'string' }, model: { type: 'string' }, price: { type: 'string', description: 'Plain number in US dollars, or empty.' },
+          link: { type: 'string', description: 'The add-on’s own page, from the page links given; empty if not listed. Never the main product’s link.' },
+          required: { type: 'boolean', description: 'true if the product needs it to work or install; false if optional.' }, note: { type: 'string', description: 'Short: why it’s needed, or which choice it is.' } } } },
+    installNotes: { type: 'string', description: 'What an installer needs to know: rough-in and mounting, electrical (voltage, wattage, dimmable), water connections, clearances, certifications. Short, but complete.' },
     specSheetUrl: { type: 'string', description: 'The best spec sheet, installation guide or product data PDF from the listed links. Empty if none.' },
     imageUrls: { type: 'array', items: { type: 'string' }, description: 'Up to 4 picture URLs of this product from the listed candidates, best (main product shot) first. No logos or unrelated products.' },
     summary: { type: 'string', description: 'One or two plain sentences describing the product for a designer.' },
-    notFound: { type: 'array', items: { type: 'string' }, description: 'Fields from this list the page did not give: manufacturer, model, finish, size, price, leadTime, installNotes, specSheetUrl, imageUrls.' },
+    notFound: { type: 'array', items: { type: 'string' }, description: 'Fields from this list the page did not give: manufacturer, model, finish, size, price, leadTime, quantity, installNotes, specSheetUrl, imageUrls.' },
   },
 };
 /* ---------- fallbacks for shops that refuse this server ---------- */
@@ -135,7 +151,8 @@ async function findElsewhere(client, url, context) {
     `and use web_search to find the same product: prefer the manufacturer's own product page, then other sellers. Fetch the best page.\n` +
     `3. Then write a plain-text report using only what the pages said, in this shape:\n` +
     `ORIGINAL_PAGE_READ: yes or no\nNAME:\nMANUFACTURER:\nMODEL:\nFINISH:\nSIZE:\nPRICE: US dollars, and which site it is from (prefer the original shop's price)\n` +
-    `LEAD_TIME:\nINSTALL_NOTES:\nSPEC_SHEET: URL\nPICTURES: direct image URLs you saw, one per line\nSOURCES: one URL per line, the page the facts came from first\n` +
+    `LEAD_TIME:\nQUANTITY: pack size, minimum order or sold-by unit, if stated\nINSTALL_NOTES:\nCOMPANIONS: items sold separately, required accessories, and add-ons the page offers with this product, one per line as name | model | price | URL | required or optional\n` +
+    `SPEC_SHEET: URL\nPICTURES: direct image URLs you saw, one per line\nSOURCES: one URL per line, the page the facts came from first\n` +
     `If you cannot identify the product with confidence, write NOT_FOUND and the reason instead.`;
   const content = [];
   let msg;
@@ -175,13 +192,13 @@ async function findElsewhere(client, url, context) {
 }
 async function extract(client, src) {
   const facts = { pageAddress: src.url || '', pageTitle: src.title || '', structuredProductData: src.products || [], metaTags: src.meta || {},
-    pictureCandidates: src.images || [], pdfLinks: src.pdfs || [] };
+    pictureCandidates: src.images || [], pdfLinks: src.pdfs || [], pageLinks: src.links || [] };
   const text = String(src.text || ''), cut = text.length > MAX_TEXT;
   const msg = await client.beta.messages.create({
     model: MODEL, max_tokens: 4000,
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    system: 'You read product pages for an interior design and construction firm and pull out the facts a designer records for one selection option. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture and spec sheet URLs only from the candidates given.',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },   // medium (was low): Byron found some reads thin, 2026-12-03
+    system: 'You read product pages for an interior design and construction firm and record everything a designer, the ordering coordinator and the installer need for one selection option. Be thorough: read the whole page, including specification tables, “what’s included”, “sold separately”, “required items”, option pickers and add-on choices. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture, spec sheet and add-on links only from the candidates and page links given.',
     messages: [{ role: 'user', content: 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + text.slice(0, MAX_TEXT) }],
   });
   if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to read this page.'), { code: 'refusal' });

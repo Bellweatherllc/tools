@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v14 |
-| Selections · Design | `selections/design.html` | v52 |
+| Selections · Design | `selections/design.html` | v53 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v52 → v53** (Byron, first real tries): Gather pictures show whole, never cropped. **Also needs** is a multi-line box, one add-on per line with its own link; Claude now looks for parts sold separately, required accessories and add-ons the page offers, and is given the page's product links so each add-on gets its own. **Quantity** and unit (box, sq ft, pack) are read when the page or pasted text states them. Extraction runs at medium effort (was low), with fuller size and install notes. Note: a link can't carry what was chosen in the browser (quantity box, ticked add-on); pasting the page's text can.
 - **2026-12-02** — **Azure functions, Anthropic key handling** (Byron; cross-lane: `coPricing` and Selections' `gatherProduct`): both now strip spaces, line breaks and quotes from a pasted key; send classic keys (`sk-ant-api…`) in `x-api-key` and newer ones (`sk-ant-usr…`) the SDK's default way (Authorization: Bearer), so the current Selections key is sent exactly as before; and say plainly when a workspace id (`wrkspc_…`) is stored instead of a key (that was the cause of the estimator's "Invalid bearer token"). A refused key on `coPricing` reports Anthropic's own wording and the stored value's length, first 10 and last 4 characters (signed-in callers only). Change Order Estimator: first real Generate worked; the CORE_ChangeOrders and CORE_ChangeOrderSettings lists are created.
 - **2026-12-02** — **Change Order Estimator v6 → v7** (Byron): the page called `bellweather-core-proxy.azurewebsites.net`, which doesn't exist (Azure gave the Function App a unique default domain), so every AI and BLS call failed with "couldn't reach". It now calls `bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/coPricing`.
 - **2026-12-02** — **gatherProduct function** (Byron): reads the key only from **ANTHROPIC_API_KEY_SELECTIONS**; ANTHROPIC_API_KEY is gone from the Function App. Note: `generateOpening` (Scope Letter) still reads ANTHROPIC_API_KEY, so it answers "Server not configured" until it gets a key of its own (Byron: no Scope Letter key now).
