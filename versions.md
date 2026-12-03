@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v57 |
+| Selections · Design | `selections/design.html` | v58 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v57 → v58** (Byron, Gather): options are **numbered in priority order** (Option 1, 2, 3…) and reordered with ← → or by dragging a card; the order is saved and used everywhere. **Edit can add pictures** to an existing option (Add pictures, or drop them on the edit form); before, pictures added while editing were never saved. Cards with several pictures **scroll through them** (‹ ›, 2 / 5) with **Make main picture**. **Thumbnails show the whole picture**: SharePoint's “medium” thumbnail is cropped square, so pages now ask for a 640 px box that keeps the shape. Adding pictures keeps the main picture; a new cut-out becomes the main one. A repaint no longer drops what was typed in an open option form.
 - **2026-12-03** — **Selections Design v56 → v57** (Byron): new **Verify** tab between Schedules and Library, a placeholder for an alignment check of the selections against the DA scope, the Scope Outline and the plans (quantities, missing or extra selections, overages not passed to Sales, scope changes). Nothing is checked yet; Run the check is disabled.
 - **2026-12-03** — **Selections Process Map v26 → v27** (Byron answered the BuilderTrend to-do): Sub/Vendor and Installer stay left out (TJM Handy was a one-off; suppliers rarely filled in BT; Ordered? and the choice title are enough). Dependent selections: not used in BT, so nothing to bring over; marked **◇ Planned in CORE** (dependency library + Claude flagging needed or missing ones). BuilderTrend ids: not needed (the print's Job is the job code, already imported); moved to Not brought over. No rows left "to confirm" or "ready but empty", so the summary drops those counts and adds "planned in CORE instead".
 - **2026-12-03** — **Selections Process Map v25 → v26** (Byron): links to **Selections List Setup** (under The data underneath, and in Everything from BuilderTrend). Data table: new row **CORE_SelectionDocuments** (Design writes); the files library's description names warranties and kinds. BuilderTrend matrix: new group **Added in CORE (not in BuilderTrend)** with **Option details** and **Documents on each option**, marked ◆ CORE only and counted apart in the summary; Cut sheets row explains BT's one-line field.
