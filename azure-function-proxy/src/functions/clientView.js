@@ -18,6 +18,8 @@ const { app } = require('@azure/functions');
 //   hiddenRooms, room keys) is dropped HERE, with its choices, allowance and pictures, so it never reaches the client.
 //   The cover photo (portal settings cover.fileId) and room pictures (roomPics {roomKey: [ids]}, renderings and room photos) are sent
 //   only if each is a picture in this job's files, and never for a hidden room.
+// - Options (Byron, 2026-12-03): an option leaves here only once it is chosen (ChoiceStatus Selected, or the selection's approval names
+//   it) or the designer ticked "Show client" on it (DesignData.clientShow). Other options, and their pictures, never reach the client.
 //
 // App settings (Function App > Configuration), never in code:
 //   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
@@ -124,7 +126,11 @@ app.http('clientView', {
         contacts = [['Your designer', pr.fields.DesignerName], ['Your project manager', pr.fields.PMName]].map(([role, n]) => ({ role, name: String(n || '').trim(), email: mail(n) })).filter(c => c.name);
       }
       const isPic = x => x.fields && (x.fields.Kind === 'Image' || (!x.fields.Kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(x.fields.FileLeafRef || '')));
-      const pics = F.filter(x => isPic(x) && selIds.has(String(x.fields.SelectionLookupId || ''))).slice(0, 300);
+      const selDD = new Map(sels.map(s => [String(s.id), parseJ(s.fields.DesignData)]));
+      const showC = c => { if (c.fields.ChoiceStatus === 'Selected') return true; if (c.fields.ChoiceStatus === 'Removed') return false; const key = c.fields.DesignKey || ('sp-' + c.id), a = (selDD.get(String(c.fields.SelectionLookupId)) || {}).approval || {};
+        return !!parseJ(c.fields.DesignData).clientShow || a.optionId === key || (Array.isArray(a.also) && a.also.includes(key)); };
+      const visC = C.filter(c => selIds.has(String(c.fields.SelectionLookupId)) && showC(c)), visCIds = new Set(visC.map(c => String(c.id)));
+      const pics = F.filter(x => isPic(x) && selIds.has(String(x.fields.SelectionLookupId || '')) && (x.fields.ChoiceLookupId == null || visCIds.has(String(x.fields.ChoiceLookupId)))).slice(0, 300);
       // wide pictures: the cover and each shown room's pictures, at most 60
       const rp = settings.roomPics && typeof settings.roomPics === 'object' ? settings.roomPics : {};
       const wideIds = [...new Set([coverId, ...Object.entries(rp).filter(([k]) => !hiddenRooms.has(k)).flatMap(([, v]) => Array.isArray(v) ? v.map(String) : [])].filter(Boolean))]
@@ -134,11 +140,11 @@ app.http('clientView', {
       (await pool(wideIds, 6, async id => [id, await wideThumb(id)])).forEach(([id, u]) => { if (u) wide[id] = u; });
       const cover = coverId && wide[coverId] ? { id: coverId, thumb: wide[coverId] } : null;
       const files = (await pool(pics, 8, async x => {
-        try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${x.id}/driveItem/thumbnails?$select=medium,large`); const s = t.value && t.value[0];
-          return { id: x.id, sel: String(x.fields.SelectionLookupId || ''), choice: x.fields.ChoiceLookupId != null ? String(x.fields.ChoiceLookupId) : '', kind: 'Image', name: (x.driveItem && x.driveItem.name) || x.fields.FileLeafRef || '', thumb: (s && ((s.large && s.large.url) || (s.medium && s.medium.url))) || '' };
+        try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${x.id}/driveItem/thumbnails?$select=c640x640,large,medium`); const s = t.value && t.value[0];
+          return { id: x.id, sel: String(x.fields.SelectionLookupId || ''), choice: x.fields.ChoiceLookupId != null ? String(x.fields.ChoiceLookupId) : '', kind: 'Image', name: (x.driveItem && x.driveItem.name) || x.fields.FileLeafRef || '', thumb: (s && ((s.c640x640 && s.c640x640.url) || (s.large && s.large.url) || (s.medium && s.medium.url))) || '' };
         } catch (e) { return null; } })).filter(Boolean);
       context.log(`clientView: ${job} opened`);
-      const choices = C.filter(c => selIds.has(String(c.fields.SelectionLookupId))).map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description) } }));
+      const choices = visC.map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description) } }));
       const allows = A.filter(a => allowIds.has(String(a.id)));
       return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide } };
     } catch (e) {
