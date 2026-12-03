@@ -360,6 +360,64 @@ async function extract(client, src, att, need) {
   return JSON.parse(t);
 }
 
+/* ---------- dependency check (Design v68; Byron, 2026-12-03: "build the dependency check") ----------
+   {depCheck: {selections: [...]}} — the Design page sends every selection of one job (title, room, category, tier, the chosen options
+   with their details, how many options, BuilderTrend notes, the links a designer already made). Claude reads them with Bellweather's
+   starter rules (src/dep-rules.json, a draft) and its own trade knowledge, and returns:
+     link     — this selection depends on another selection in the job (the designer can link them)
+     conflict — two chosen options don't work together (a 30 in hood over a 36 in range; single-hole faucets on a widespread top)
+     missing  — the job needs a selection it doesn't have (a range with no hood); with a suggested title, room and category
+   Nothing is saved here; the page keeps the result and the designer decides. One Claude call, about 20–50 thousand input tokens. */
+let DEP_RULES = null;
+const depRules = () => DEP_RULES || (DEP_RULES = (() => { try { return require('../dep-rules.json').rules || []; } catch (e) { return []; } })());
+const DEP_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['flags'],
+  properties: { flags: { type: 'array', items: { type: 'object', additionalProperties: false,
+    required: ['selection', 'kind', 'related', 'needs', 'why', 'newTitle', 'newRoom', 'newCategory', 'rule'],
+    properties: {
+      selection: { type: 'string', description: 'id of the selection this is about (for link: the one that depends on the other).' },
+      kind: { type: 'string', enum: ['link', 'conflict', 'missing'] },
+      related: { type: 'array', items: { type: 'string' }, description: 'ids of the other selections involved (for link: the one it depends on, first). Empty for missing.' },
+      needs: { type: 'string', description: 'Short, plain: what has to be decided or matched, e.g. "Hood at least 36 in wide, 600 CFM or more".' },
+      why: { type: 'string', description: 'One sentence a designer would accept: why it matters on site or in ordering.' },
+      newTitle: { type: 'string', description: 'missing only: title for the new selection, e.g. "Range Hood". Else empty.' },
+      newRoom: { type: 'string', description: 'missing only: the room it belongs in, using the job\'s room names. Else empty.' },
+      newCategory: { type: 'string', description: 'missing only: one of the category names given. Else empty.' },
+      rule: { type: 'string', description: 'id of the Bellweather rule it follows (r001…), or empty.' } } } } },
+};
+const clip = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+function depInput(raw) {
+  const sels = (Array.isArray(raw && raw.selections) ? raw.selections : []).slice(0, 400).map(x => ({
+    id: clip(x.id, 60), title: clip(x.title, 160), room: clip(x.room, 80), category: clip(x.category, 60), tier: Number(x.tier) || 0,
+    options: Math.max(0, Math.min(99, Number(x.options) || 0)), notes: clip(x.notes, 400),
+    chosen: (Array.isArray(x.chosen) ? x.chosen : []).slice(0, 3).map(c => ({ title: clip(c.title, 160), details: clip(c.details, 600) })),
+    dependsOn: (Array.isArray(x.dependsOn) ? x.dependsOn : []).slice(0, 12).map(d => clip(d, 60)) })).filter(x => x.id && x.title);
+  const cats = (Array.isArray(raw && raw.categories) ? raw.categories : []).slice(0, 20).map(c => clip(c, 60)).filter(Boolean);
+  return { sels, cats };
+}
+async function depCheck(client, raw) {
+  const { sels, cats } = depInput(raw);
+  if (!sels.length) return { error: 'bad_request', message: 'No selections to check.' };
+  const ids = new Set(sels.map(x => x.id));
+  const msg = await client.beta.messages.create({
+    model: MODEL, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: DEP_SCHEMA } },
+    system: 'You check a residential design-build job\'s selections for dependencies, for the designer. A dependency is when one selection decides, limits or must match another: size, rough-in, mounting, hole count, finish, voltage, order of work. Report only what matters on site or in ordering; no generic advice, no duplicates, no flags about selections that already match. Use only the selection ids given. At most 60 flags, the most important first.',
+    messages: [{ role: 'user', content: [{ type: 'text', text:
+      'Bellweather\'s starter rules (a draft: guidance, not a complete list; use your own trade knowledge too). Each: id | category | when | needs | why\n' +
+      depRules().map(r => r.join(' | ')).join('\n') +
+      '\n\nCategories: ' + cats.join('; ') +
+      '\n\nThe job\'s selections (JSON; chosen = the options the client chose, with their details; notes are the designer\'s or BuilderTrend\'s; dependsOn = links the designer already made, by id):\n' + JSON.stringify(sels) +
+      '\n\nReturn flags:\n- link: a selection depends on another selection in this job and they are not already linked (dependsOn). selection = the dependent one, related[0] = the one it depends on.\n- conflict: chosen options that do not work together (size, holes, finish meant to match, rough-in). selection and related = the selections involved; needs = what must change or be confirmed.\n- missing: the job needs a selection it does not have (an item a chosen product requires, or the usual partner of a selection). Give newTitle, newRoom (a room of this job) and newCategory (one of the categories).\nDo not flag a missing item that an existing selection already covers under another name.' }] }],
+  });
+  if (msg.stop_reason === 'refusal') return { error: 'refusal', message: 'Claude declined to check these selections.' };
+  if (msg.stop_reason === 'max_tokens') return { error: 'truncated', message: 'The answer was cut off; try again.' };
+  const out = JSON.parse(msg.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+  const flags = (out.flags || []).filter(f => ids.has(f.selection)).map(f => Object.assign(f, { related: (f.related || []).filter(r => ids.has(r) && r !== f.selection) }))
+    .filter(f => f.kind === 'missing' ? !!clip(f.newTitle, 1) : f.related.length).slice(0, 60);
+  return { flags, checked: sels.length, rules: depRules().length };
+}
+
 app.http('gatherProduct', {
   methods: ['GET', 'POST'],
   authLevel: 'anonymous', // the caller's Microsoft sign-in is checked below; CORS limits the calling pages
@@ -385,6 +443,7 @@ app.http('gatherProduct', {
       : new Anthropic({ apiKey, authToken: null, timeout: 150000, defaultHeaders: wsH });
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000), t0 = Date.now();
     try {
+      if (body.depCheck) { const r = await depCheck(client, body.depCheck); return { status: r.error === 'bad_request' ? 400 : 200, jsonBody: r }; }
       const att = attachments(body);
       let src;
       if (url) {
@@ -424,4 +483,4 @@ app.http('gatherProduct', {
   },
 });
 
-module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf, fetchDoc };   // for tests
+module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf, fetchDoc, depCheck, depInput, depRules, DEP_SCHEMA };   // for tests

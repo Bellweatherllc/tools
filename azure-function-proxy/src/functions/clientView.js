@@ -36,7 +36,7 @@ const SEL = {
 };
 const CODE = /^[A-Za-z0-9_-]{32,64}$/;
 const CLIENT_DOCS = new Set(['portal', 'boards', 'meetings']);
-const TEAM_ONLY_ITEM = ['followUp', 'basis', 'calc'];          // never shown to clients (team notes, follow-ups, quantity calculators)
+const TEAM_ONLY_ITEM = ['followUp', 'basis', 'calc', 'deps'];  // never shown to clients (team notes, follow-ups, quantity calculators, Design v68 dependency links)
 const TEAM_ONLY_SETTINGS = ['pipelineUrl', 'targetBudgetCents', 'hiddenRooms', 'cover'];
 // the same room key as design.html roomKey(): mood boards, room notes and hidden rooms are keyed by it
 const roomKey = r => 'r-' + (String(r || 'room').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'room');
