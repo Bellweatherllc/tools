@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v56 |
+| Selections · Design | `selections/design.html` | v57 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v56 → v57** (Byron): new **Verify** tab between Schedules and Library, a placeholder for an alignment check of the selections against the DA scope, the Scope Outline and the plans (quantities, missing or extra selections, overages not passed to Sales, scope changes). Nothing is checked yet; Run the check is disabled.
 - **2026-12-03** — **Selections Process Map v26 → v27** (Byron answered the BuilderTrend to-do): Sub/Vendor and Installer stay left out (TJM Handy was a one-off; suppliers rarely filled in BT; Ordered? and the choice title are enough). Dependent selections: not used in BT, so nothing to bring over; marked **◇ Planned in CORE** (dependency library + Claude flagging needed or missing ones). BuilderTrend ids: not needed (the print's Job is the job code, already imported); moved to Not brought over. No rows left "to confirm" or "ready but empty", so the summary drops those counts and adds "planned in CORE instead".
 - **2026-12-03** — **Selections Process Map v25 → v26** (Byron): links to **Selections List Setup** (under The data underneath, and in Everything from BuilderTrend). Data table: new row **CORE_SelectionDocuments** (Design writes); the files library's description names warranties and kinds. BuilderTrend matrix: new group **Added in CORE (not in BuilderTrend)** with **Option details** and **Documents on each option**, marked ◆ CORE only and counted apart in the summary; Cut sheets row explains BT's one-line field.
 - **2026-12-03** — **Selections List Setup v14 → v15, Design v55 → v56, BW Tool Index v31 → v32** (Byron, cross-page): documents get their own list, **`CORE_SelectionDocuments`** (Title, Job, Selection, Choice, DocType, Url, NeedsLink, DesignKey, SortOrder), one row per document, so SharePoint can list every warranty or manual. **DocType**: Cut sheet, Installation, Manual, Warranty, Care and maintenance, Drawing, Quote, Other; the files library's **Kind** gains the same values (Setup now adds missing choice values to an existing choice column: state "Choices missing"). Design writes the rows when a choice is saved and reads them with the job; each Documents row has a **Type** picker (guessed from the name; Claude now returns the type); the choice's Description gets a `Documents:` line for copying into BuilderTrend. Until Setup's **Create what's missing** has made the list, documents stay in DesignData. Tool Index: **Selections List Setup** tile is back (new tile id).
