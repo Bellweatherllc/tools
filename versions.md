@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v66 |
+| Selections · Design | `selections/design.html` | v67 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v66 → v67** (Byron): **Gather layout.** The show chips are now **All** (first, and the default) · **Not chosen** · **No options yet** (was “Needs options”: selections with no options gathered). The Gathered / Approved rings and the three tier labels moved above the screen tabs, smaller; **each tier is a button** that groups the list by tier and shows that tier (click again for all). The selection list now runs **across the page** (scroll sideways) with a menu of rooms, or tiers (**Group by Room / Tier**), above it, so the options get the full width. **Delete picture** on an option’s card and on each picture in its form: asks once more, then the file goes to the SharePoint site’s recycle bin (a picture that is only a web address is taken off the option).
 - **2026-12-03** — **Selections Design v65 → v66** (Byron): **side by side** in the client view. A panel with two or more options to look at (an open selection’s shown options, or the client’s choice with the others shown) shows them as a table: a column per option (picture, “Your choice” / “Option N”), a row per detail the client sees for the category, then the price by the price rule, and the designer’s note. Rows where the options differ are marked. **List** switches back. On a phone the table scrolls inside its box.
 - **2026-12-03** — **Selections Design v64 → v65** (Byron): **Gather warns about blanks the client will see.** Each option card lists the client details (from What your client sees) and the price that are still empty: quietly while the client doesn’t see the option, in amber once it does. The option form outlines those fields while empty. Fill in with Claude tells the Gather server (`gatherProduct.js`, `need`) which details the client sees, so Claude looks hardest for them. “Save copies” on the card now looks like a link, not a grey button.
 - **2026-12-03** — **Selections Design v63 → v64** (Byron): Budget tracker, grouped by category: **Hide / Show N categories not in scope** (no lines, or every line still at $0 with nothing chosen). The hidden ones are listed beside the button; the choice is remembered in this browser.
