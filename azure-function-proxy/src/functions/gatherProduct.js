@@ -27,7 +27,11 @@ const Anthropic = AnthropicMod.default || AnthropicMod;
 // App settings (Function App > Settings > Environment variables), never in code: ANTHROPIC_API_KEY_SELECTIONS (the Selections key;
 // Byron, 2026-12-02: the only Anthropic key on this Function App); and ANTHROPIC_WORKSPACE_ID only when
 // that key was made outside any workspace (Anthropic then asks for the workspace id on every request).
-// Cost: one Claude call per link, about 5–15 thousand input tokens.
+// Documents (Byron, 2026-12-03: "eliminate data entry"): PDFs are gathered from the page's links, links named like documents (any site,
+// e.g. a CDN), and PDF addresses inside the page's scripts. When documents are still missing their links, a second Claude call searches
+// the maker's site for them (web_search, web_fetch). Every link not seen on the page itself is checked by this server before it is kept:
+// it must answer as a PDF. A link that doesn't is dropped, so the page flags that document as "no link found" instead of a bad link.
+// Cost: one Claude call per link, about 5–15 thousand input tokens; plus one search call when documents are missing their links.
 
 const TENANT = 'ff0e3f46-615a-4a22-8a80-4bb83d627785';   // Bellweather's Microsoft tenant (a public identifier)
 const BWCORE = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore?$select=id';
@@ -101,6 +105,20 @@ function pageFacts(html, base) {
   for (const m of html.matchAll(/<img\s[^>]*>/gi)) { if (images.length >= 16) break; const s = (m[0].match(/\s(?:data-src|src)\s*=\s*["']([^"']+)["']/i) || [])[1]; if (s && !/\.svg(\?|$)|sprite|logo|icon|pixel|spacer/i.test(s)) addImg(s); }
   const pdfs = [];
   for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"']+\.pdf[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) { if (pdfs.length >= 12) break; const u = abs(m[1]); if (u) pdfs.push({ url: u, text: decode(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 80) }); }
+  /* documents also hide behind links named like documents (often on another host, without ".pdf") and in the page's scripts */
+  const DOCW = /spec(ification|s)?\b|install|instruction|manual|guide|warrant|care|maintenance|dimension|drawing|parts (list|diagram|breakdown)|data ?sheet|submittal|cut ?sheet|technical|owner|rough-in (drawing|guide|dimension|spec)/i, NOTDOC = /buying guide|size guide|style guide|gift guide|installation service|get it installed|pro install/i, seenP = new Set(pdfs.map(d => d.url));
+  for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (pdfs.length >= 24) break;
+    const u = abs(m[1]), t = decode(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!u || !/^https?:/.test(u) || seenP.has(u) || t.length < 4 || t.length > 120 || !DOCW.test(t) || NOTDOC.test(t) || /\.(jpe?g|png|webp|gif|svg)(\?|$)/i.test(u)) continue;
+    seenP.add(u); pdfs.push({ url: u, text: t.slice(0, 80) });
+  }
+  for (const m of html.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/').matchAll(/https?:\/\/[^"'\s<>\\]+?\.pdf(?:\?[^"'\s<>\\]*)?/gi)) {
+    if (pdfs.length >= 24) break;
+    const u = m[0].replace(/&amp;/g, '&'); if (seenP.has(u)) continue; seenP.add(u);
+    let nm = ''; try { nm = decodeURIComponent(new URL(u).pathname.split('/').pop()).replace(/\.pdf$/i, '').replace(/[-_+]+/g, ' ').trim(); } catch (e) {}
+    pdfs.push({ url: u, text: (nm || 'PDF').slice(0, 70) + ' (in the page’s scripts)' });
+  }
   const links = [], seenL = new Set(), baseHost = (() => { try { return new URL(base).hostname; } catch (e) { return ''; } })();
   for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     if (links.length >= 80) break;
@@ -222,6 +240,82 @@ const ATT_NOTE = 'The designer attached the PDF(s) and/or screenshot(s) above: t
   'List every add-on or required item shown with the product (e.g. a valve the trim needs, a package’s included items) in companions, with its quantity. ' +
   'Also list any item the attachments or page say the product needs (requires, sold separately, rough-in valve required, must be purchased separately) that is not in the designer’s selection, with included false, so it can be flagged. ' +
   'If a cart or package subtotal is shown, put it in priceNote. Use the page facts and text for anything the attachments do not show.';
+/* ---------- documents: check a link, and search the maker's site ---------- */
+const DOC_TYPES = ['Cut sheet', 'Installation', 'Manual', 'Warranty', 'Care and maintenance', 'Drawing', 'Quote', 'Other'];
+async function probePdf(raw) {   // true only if the address answers as a PDF (first bytes only; same address checks as pages)
+  let url = raw;
+  try {
+    for (let hop = 0; hop <= 4; hop++) {
+      const u = await checkUrl(url), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+      try {
+        const r = await fetch(u, { redirect: 'manual', signal: ctl.signal, headers: { 'User-Agent': UA, Accept: 'application/pdf,*/*', Range: 'bytes=0-2047' } });
+        if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), u).toString(); continue; }
+        if (!r.ok) return false;
+        if (/application\/(pdf|x-pdf)/i.test(r.headers.get('content-type') || '')) return true;
+        for await (const c of r.body) return Buffer.from(c).subarray(0, 5).toString('latin1') === '%PDF-';
+        return false;
+      } finally { clearTimeout(t); ctl.abort(); }
+    }
+  } catch (e) {}
+  return false;
+}
+const DOC_TOOLS = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 3 }];
+async function findDocs(client, p, pageUrl, missing) {
+  const prompt = `Find the official documents for this product, so a designer doesn't have to look them up by hand:\n` +
+    `Product: ${p.title || ''}\nManufacturer: ${p.manufacturer || ''}\nModel or SKU: ${p.model || ''}\nFinish: ${p.finish || ''}\nProduct page: ${pageUrl || ''}\n` +
+    (missing.length ? `Mentioned on the page but without a link: ${missing.join('; ')}\n` : '') +
+    `Use web_search, and web_fetch on the manufacturer's product or documents page, to find direct links to the specification sheet, installation instructions, ` +
+    `owner's manual or care and maintenance guide, warranty, and dimension, rough-in or parts drawings. Prefer the manufacturer's own site; a large retailer's copy ` +
+    `is fine when the maker has none. Only this exact model, or a document its product family shares. Never build or guess an address: list only links you saw.\n` +
+    `Answer with one line per document and nothing else, in this shape:\nTYPE | NAME | URL\nTYPE is one of: ${DOC_TYPES.join(', ')} (Cut sheet = spec sheet). If you find none, answer NONE.`;
+  const content = []; let msg;
+  for (let i = 0; i < 3; i++) {
+    msg = await client.beta.messages.create({
+      model: MODEL, max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' },
+      system: 'You find product documents (spec sheets, installation instructions, manuals, warranties, drawings) for an interior design and construction firm. List only links you actually saw.',
+      tools: DOC_TOOLS,
+      messages: content.length ? [{ role: 'user', content: prompt }, { role: 'assistant', content }] : [{ role: 'user', content: prompt }],
+    });
+    content.push(...msg.content);
+    if (msg.stop_reason !== 'pause_turn') break;
+  }
+  const text = content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+  const out = [];
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*[-*]?\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(https:\/\/[^\s<>"')\]]+)/); if (!m) continue;
+    const type = DOC_TYPES.find(t => t.toLowerCase() === m[1].trim().toLowerCase()) || 'Other';
+    out.push({ type, name: m[2].trim().slice(0, 120), url: m[3].replace(/[.,;]+$/, '') });
+  }
+  return out.slice(0, 10);
+}
+/* Every document keeps its link only if the page itself showed it, or this server finds a PDF there. Then, if documents are still
+   missing links (or none were found), search the maker's site, check what comes back, and fill the gaps. */
+async function settleDocs(client, out, src, pasted, pageUrl, t0, context) {
+  const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
+  const ok = new Map(), check = async u => { if (!ok.has(u)) ok.set(u, probePdf(u)); return ok.get(u); };
+  let docs = (out.documents || []).map(d => ({ name: String(d.name || '').trim(), type: DOC_TYPES.includes(d.type) ? d.type : 'Other', url: String(d.url || '').trim() })).filter(d => d.name);
+  docs = await Promise.all(docs.map(async d => ({ ...d, url: /^https:\/\//.test(d.url) && (known.has(d.url) || await check(d.url)) ? d.url : '' })));
+  if (out.specSheetUrl && !known.has(out.specSheetUrl) && !(await check(out.specSheetUrl))) out.specSheetUrl = '';
+  out.documentsNote = '';
+  const missing = docs.filter(d => !d.url).map(d => d.name), linked = docs.filter(d => d.url).length;
+  if ((out.manufacturer || out.model) && (missing.length || linked < 2) && Date.now() - t0 < 110000) {
+    try {
+      const found = await findDocs(client, out, pageUrl, missing), have = new Set(docs.map(d => d.url).concat(out.specSheetUrl || '').filter(Boolean));
+      const good = (await Promise.all(found.filter(f => !have.has(f.url)).map(async f => (await check(f.url)) ? f : null))).filter(Boolean);
+      let n = 0;
+      for (const f of good) {
+        if (have.has(f.url)) continue;
+        const gap = docs.find(d => !d.url && d.type === f.type) || docs.find(d => !d.url && f.name.toLowerCase().includes(d.name.toLowerCase().split(' ')[0]));
+        if (gap) gap.url = f.url; else docs.push(f);
+        if (!out.specSheetUrl && f.type === 'Cut sheet') out.specSheetUrl = f.url;
+        have.add(f.url); n++;
+      }
+      const hosts = [...new Set(good.map(f => hostOf(f.url)))];
+      out.documentsNote = n ? `${n} document link${n === 1 ? '' : 's'} found by searching ${hosts.slice(0, 2).join(' and ')}, each checked to open as a PDF` : 'Searched the maker’s site for documents; none found with a working link';
+    } catch (e) { context.warn('document search failed', e.code || e.message); }
+  }
+  out.documents = docs;
+}
 async function extract(client, src, att) {
   const facts = { pageAddress: src.url || '', pageTitle: src.title || '', structuredProductData: src.products || [], metaTags: src.meta || {},
     pictureCandidates: src.images || [], pdfLinks: src.pdfs || [], pageLinks: src.links || [] };
@@ -230,7 +324,7 @@ async function extract(client, src, att) {
     model: MODEL, max_tokens: 4000,
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },   // medium (was low): Byron found some reads thin, 2026-12-03
-    system: 'You read product pages for an interior design and construction firm and record everything a designer, the ordering coordinator and the installer need for one selection option. Be thorough: read the whole page, including specification tables, “what’s included”, “sold separately”, “required items”, option pickers and add-on choices. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture, spec sheet and add-on links only from the candidates and page links given.',
+    system: 'You read product pages for an interior design and construction firm and record everything a designer, the ordering coordinator and the installer need for one selection option. Be thorough: read the whole page, including specification tables, “what’s included”, “sold separately”, “required items”, option pickers and add-on choices. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture, spec sheet and add-on links only from the candidates and page links given. List every document link given (PDF links and links named like documents) that belongs to this product in documents, each with its link, so nobody has to copy it by hand.',
     messages: [{ role: 'user', content: [...(att || []), { type: 'text', text: (att && att.length ? ATT_NOTE + '\n\n' : '') + 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + (text.slice(0, MAX_TEXT) || '(none: read the attachments)') }] }],
   });
   if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to read this page.'), { code: 'refusal' });
@@ -260,7 +354,7 @@ app.http('gatherProduct', {
     const client = /^sk-ant-api/.test(apiKey)
       ? new Anthropic({ apiKey: null, authToken: null, timeout: 150000, defaultHeaders: { 'x-api-key': apiKey, authorization: null, ...wsH } })
       : new Anthropic({ apiKey, authToken: null, timeout: 150000, defaultHeaders: wsH });
-    const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000);
+    const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000), t0 = Date.now();
     try {
       const att = attachments(body);
       let src;
@@ -280,11 +374,8 @@ app.http('gatherProduct', {
       } else if (att.length) src = { url: '', via: 'attachments', title: '', products: [], meta: {}, images: [], pdfs: [], text: '' };
       else return { status: 400, jsonBody: { error: 'bad_request', message: 'Paste a link or some text, or add a PDF or screenshot of the page.' } };
       const out = await extract(client, src, att);
-      // documents: keep only addresses this server was given (page PDF and page links, pasted text, the page's own site); the rest are
-      // left without a link, so the page flags them for someone to find (Byron, 2026-12-03)
-      const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
-      const pageHost = hostOf(src.url || url);
-      out.documents = (out.documents || []).map(d => { const u = String(d.url || '').trim(); return { name: String(d.name || '').trim(), type: String(d.type || ''), url: /^https:\/\//.test(u) && (known.has(u) || (pageHost && hostOf(u) === pageHost)) ? u : '' }; }).filter(d => d.name);
+      // documents: links the page showed, or that answer as a PDF; then a search of the maker's site fills the gaps (Byron, 2026-12-03)
+      await settleDocs(client, out, src, pasted, src.url || url, t0, context);
       const keep = new Set(src.images), pics = [];
       for (const u of (out.imageUrls || []).filter(x => keep.has(x)).slice(0, 4)) {
         try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) pics.push({ url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }); }
@@ -302,4 +393,4 @@ app.http('gatherProduct', {
   },
 });
 
-module.exports = { pageFacts, privateIp, SCHEMA, attachments };   // for tests
+module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf };   // for tests
