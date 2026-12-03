@@ -343,7 +343,7 @@ async function settleDocs(client, out, src, pasted, pageUrl, t0, context) {
   }
   out.documents = docs;
 }
-async function extract(client, src, att) {
+async function extract(client, src, att, need) {
   const facts = { pageAddress: src.url || '', pageTitle: src.title || '', structuredProductData: src.products || [], metaTags: src.meta || {},
     pictureCandidates: src.images || [], pdfLinks: src.pdfs || [], pageLinks: src.links || [] };
   const text = String(src.text || ''), cut = text.length > MAX_TEXT;
@@ -352,7 +352,7 @@ async function extract(client, src, att) {
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },   // medium (was low): Byron found some reads thin, 2026-12-03
     system: 'You read product pages for an interior design and construction firm and record everything a designer, the ordering coordinator and the installer need for one selection option. Be thorough: read the whole page, including specification tables, “what’s included”, “sold separately”, “required items”, option pickers and add-on choices. Use only what the page says; leave a field empty rather than guess. Prices in US dollars. Choose picture, spec sheet and add-on links only from the candidates and page links given. List every document link given (PDF links and links named like documents) that belongs to this product in documents, each with its link, so nobody has to copy it by hand.',
-    messages: [{ role: 'user', content: [...(att || []), { type: 'text', text: (att && att.length ? ATT_NOTE + '\n\n' : '') + 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + (text.slice(0, MAX_TEXT) || '(none: read the attachments)') }] }],
+    messages: [{ role: 'user', content: [...(att || []), { type: 'text', text: (att && att.length ? ATT_NOTE + '\n\n' : '') + 'Product page facts (JSON):\n' + JSON.stringify(facts) + '\n\nPage text' + (cut ? ' (first ' + MAX_TEXT + ' characters of ' + text.length + ')' : '') + ':\n' + (text.slice(0, MAX_TEXT) || '(none: read the attachments)') + ((need || []).length ? '\n\nThe client will see these details for this product, so fill each one in whenever the page or attachments give it: ' + need.join(', ') + '.' : '') }] }],
   });
   if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to read this page.'), { code: 'refusal' });
   if (msg.stop_reason === 'max_tokens') throw Object.assign(new Error('The answer was cut off; try again.'), { code: 'truncated' });
@@ -402,7 +402,9 @@ app.http('gatherProduct', {
         src = { url: body.pageUrl || '', title: '', products: [], meta: {}, images: links.filter(l => /\.(jpe?g|png|webp)(\?|$)/i.test(l)).slice(0, 8), pdfs: links.filter(l => /\.pdf(\?|$)/i.test(l)).map(u => ({ url: u, text: '' })), text: pasted };
       } else if (att.length) src = { url: '', via: 'attachments', title: '', products: [], meta: {}, images: [], pdfs: [], text: '' };
       else return { status: 400, jsonBody: { error: 'bad_request', message: 'Paste a link or some text, or add a PDF or screenshot of the page.' } };
-      const out = await extract(client, src, att);
+      // the details the client will see for this category (Design v65), so Claude looks hardest for those; plain labels only
+      const need = (Array.isArray(body.need) ? body.need : []).map(x => String(x || '').replace(/[^A-Za-z /]/g, '').trim().slice(0, 30)).filter(Boolean).slice(0, 12);
+      const out = await extract(client, src, att, need);
       // documents: links the page showed, or that answer as a PDF; then a search of the maker's site fills the gaps (Byron, 2026-12-03)
       await settleDocs(client, out, src, pasted, src.url || url, t0, context);
       const keep = new Set(src.images), pics = [];

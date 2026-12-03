@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v64 |
+| Selections · Design | `selections/design.html` | v65 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v28 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-03** — **Selections Design v64 → v65** (Byron): **Gather warns about blanks the client will see.** Each option card lists the client details (from What your client sees) and the price that are still empty: quietly while the client doesn’t see the option, in amber once it does. The option form outlines those fields while empty. Fill in with Claude tells the Gather server (`gatherProduct.js`, `need`) which details the client sees, so Claude looks hardest for them. “Save copies” on the card now looks like a link, not a grey button.
 - **2026-12-03** — **Selections Design v63 → v64** (Byron): Budget tracker, grouped by category: **Hide / Show N categories not in scope** (no lines, or every line still at $0 with nothing chosen). The hidden ones are listed beside the button; the choice is remembered in this browser.
 - **2026-12-03** — **Selections Design v62 → v63** (Byron): a **client selection sheet** in the client view (Selection sheet, in its menu): every selection by room with a small picture, the choice (or the options to consider), money by the project’s price rule, room and overall totals, and status; a line opens its panel; Print. **Schedule pictures**: a picture saved on a selection but not tagged to an option now stands in for its chosen option on the schedules, the schedule PDF and the team sheet, as the client view already did (they showed initials before).
 - **2026-12-03** — **Selections Design v61 → v62** (Byron: apples to apples; save document copies): **What your client sees**, in Project settings. Each category has one list of details (Bellweather standard in the page; a project can change any category), and every option the client sees in that category, chosen or not, shows the same rows in the same order; a missing one says “To come”. One **price rule** per project: prices and over/under (standard), over/under only, or no prices or allowances. With no prices, the client-link server (`clientView.js`) sends no money at all. **Copies of documents**: when Gather saves an option, each linked PDF (spec sheet, installation, manual, warranty…) is fetched by the Gather server (`gatherProduct.js`, `fetchDoc`) and saved to the files library under its document type, tagged to the option; the card says how many copies are saved and offers to retry any that failed.

@@ -239,6 +239,11 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .cv-opt .m{margin:0 0 4px;color:#6B645E;font-size:14.5px}.cv-opt .p{margin:6px 0 0}.cv-opt .p span{font-size:14px}.cv-opt .why{margin:6px 0 0}
 .cv-opt .links{margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap}
 .cv-optn{font-weight:500}
+.gx-blank{font-size:12.5px;color:var(--muted);margin-top:6px}
+.gx-blank.on{color:#7a4f00;background:#fff6e0;border:1px solid #efd7a3;border-radius:6px;padding:4px 8px}
+.gx-ed input.gx-need{border-color:#d9a443;box-shadow:inset 0 0 0 1px #d9a443;background:#fffaf0}
+.gx-cfnote{grid-column:1/-1;margin:0;font-size:12.5px;color:#7a4f00}
+.gx-cfnote button{appearance:none;background:none;border:0;padding:0;margin-left:4px;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .trk-scope{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}
 .cv-sheetv{padding:56px 0 72px}
 .cv-shbar{margin:14px 0 26px}
@@ -265,6 +270,7 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .cv-opt .cv-spec{margin:10px 0 0;font-size:14.5px}
 .cv-allow{margin:6px 0 0;color:#6B645E}
 .gx-copies{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted);margin-top:4px}
+.gx-copies button{appearance:none;background:none;border:0;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .cf-tab{border-collapse:collapse;font-size:13px;width:100%}
 .cf-tab th,.cf-tab td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
 .cf-tab tbody th{text-align:left;font-weight:500}
@@ -1125,7 +1131,7 @@ button.bwtb-link{background:none;border:0;padding:0;cursor:pointer}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v64';
+const CORE_VERSION = 'v65';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -3892,10 +3898,29 @@ function gxFilledNote(d) {
   return `<div class="gx-filled"><b>Filled in by Claude from ${esc(other ? d._src : (d._from || d._host || "the pasted text"))}.</b>${d._att ? " What you attached decides quantities, finish and add-ons." : ""}${(() => { const need = d._docs && d === GX.draft ? (GX.docs || []).filter(x => String(x.name || "").trim() && !safeUrl(x.url)) : [];
       return need.length ? `<div class="gx-miss" role="alert"><b>Mentioned, but no link found:</b> add each one’s link under Documents below (drop the link or the PDF on its row).${need.map(x => `<div>${esc(x.name)}${d.link ? ` · <a href="${esc(d.link)}" target="_blank" rel="noopener">product page</a>` : ""}</div>`).join("")}</div>` : ""; })()}${(d._missing || []).length ? `<div class="gx-miss gx-needs" role="alert"><b>Needs an item that isn’t in your selection:</b>${d._missing.map(m => `<div>${esc(m.name)}${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">where it’s listed</a>` : ""}</div>`).join("")}</div>` : ""}${other ? ` The shop’s page (${esc(d._host)}) couldn’t be read, so Claude found the same product there: check the price and finish against the shop.` : ""} Check each field, then Save.${d._docNote ? ` <span>Documents: ${esc(d._docNote)}.</span>` : ""}${nf.length ? ` <span>Not on the page: ${esc(nf.join(", "))}.</span>` : ""}${d._priceNote ? ` <span>Price note: ${esc(d._priceNote)}.</span>` : ""}${d.companions ? ` <span>Also needs: ${String(d.companions).split("\n").filter(Boolean).length} item(s) found; check each has its own link.</span>` : ""}</div>`;
 }
+/* v65 (Byron, 2026-12-03): Gather warns about details the client will see blank ("To come"): the category's client details (CF, Project
+   settings) and the price, by the price rule. Cards say which are blank (amber when the client sees the option); the option form
+   outlines those fields while they are empty; "Fill in with Claude" tells the Gather server to look hardest for them. */
+const CF_GXF = { maker: "maker", model: "model", finish: "finish", size: "size", qty: "qty", lead: "LeadTime", link: "link", spec: "specUrl" };
+const cfPriceNeeded = it => !!it && cvPriceRule() !== "none" && isDollar(it);
+function gxBlanks(it, o) {
+  if (!it || gxIsInbox()) return [];
+  const out = cfFor(it).filter(k => !cvFactVal(it, o, k)).map(k => (CF.find(f => f[0] === k) || [k, k])[1]);
+  if (cfPriceNeeded(it) && num(o.PriceCents) == null) out.push("Price");
+  return out;
+}
+function gxBlankLine(it, o, ch) {
+  const b = gxBlanks(it, o); if (!b.length) return "";
+  const seen = ch || o.clientShow;
+  return `<div class="gx-blank${seen ? " on" : ""}" data-tip="${seen ? "Your client sees this option: these show as “To come”" : "If you show this option to your client, these show as “To come”"}">${seen ? "Client will see blank" : "Blank if shown to the client"}: ${esc(b.join(", "))}</div>`;
+}
+const gxNeedSet = it => it && !gxIsInbox() ? new Set(cfFor(it).map(k => CF_GXF[k]).filter(Boolean).concat(cfPriceNeeded(it) ? ["each"] : [])) : new Set();
+const gxNeedLabels = it => it && !gxIsInbox() ? cfFor(it).map(k => (CF.find(f => f[0] === k) || [k, k])[1]).concat(cfPriceNeeded(it) ? ["Price"] : []) : [];
 function gxForm(d, it, mode) {
-  const f = (k, l, w) => `<label class="${w ? "w" : ""}">${l}<input class="input" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`;
+  const need = gxNeedSet(it);
+  const f = (k, l, w) => { const nd = need.has(k), empty = !String(d[k] ?? "").trim(); return `<label class="${w ? "w" : ""}"${nd ? ` data-cfneed="1" data-tip="Your client sees this"` : ""}>${l}<input class="input${nd && empty ? " gx-need" : ""}" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`; };
   return `<article class="gx-card gx-edit"><div class="gx-ph">${mode === "new" ? (GX.capImgs.find(x => !x.shot) ? `<img src="${esc(GX.capImgs.find(x => !x.shot).url)}" alt="">` : `<span class="gx-none">No picture</span>`) : gxPic(it, d._o || {})}</div>
-    <div class="gx-ed">${mode === "edit" ? gxEdPicsHtml(it, d._o) : ""}${f("Title", "Name", 1)}${f("maker", "Maker")}${f("model", "Model or SKU")}${f("finish", "Finish")}${f("size", "Size")}${f("each", "Price each ($)")}${f("qty", "Quantity")}${f("unit", "Unit")}${f("LeadTime", "Lead time")}
+    <div class="gx-ed">${need.size ? `<p class="gx-cfnote w">Outlined: what your client sees for ${esc(DIVS[divNum(it.Category) - 1])}, still empty. <button type="button" class="linkish" data-act="settings">Change in Project settings</button></p>` : ""}${mode === "edit" ? gxEdPicsHtml(it, d._o) : ""}${f("Title", "Name", 1)}${f("maker", "Maker")}${f("model", "Model or SKU")}${f("finish", "Finish")}${f("size", "Size")}${f("each", "Price each ($)")}${f("qty", "Quantity")}${f("unit", "Unit")}${f("LeadTime", "Lead time")}
     ${f("link", "Product page", 1)}${f("specUrl", "Spec sheet link", 1)}${f("install", "Install notes", 1)}<label class="w">Also needs: one item per line, with its own link<textarea class="input" data-gxf="companions" rows="${Math.min(6, Math.max(2, String(d.companions || "").split("\n").length + 1))}" placeholder="Rough-in valve R11000 — $180 — https://…">${esc(d.companions ?? "")}</textarea></label>${docsHtml("gx")}</div>
     <div class="gx-acts"><button class="btn primary" data-act="gx-save" data-mode="${mode}">${mode === "new" ? (gxIsInbox() ? "Save to Inbox" : "Save option to this selection") : "Save changes"}</button><button class="btn small quiet" data-act="gx-cancel">Cancel</button></div></article>`;
 }
@@ -3910,10 +3935,11 @@ function gxCard(o, it, i, n) {
     <div class="gx-cb">${ord}<div class="gx-ti">${esc(o.Title)}</div>${meta ? `<div class="gx-meta">${esc(meta)}</div>` : ""}
       <div class="gx-price">${num(o.eachCents) != null ? `${money(o.eachCents)} ${esc(o.unit || "ea")}${num(o.qtyAt) > 1 ? ` × ${esc(o.qtyAt)} = <b>${money(o.PriceCents)}</b>` : ""}` : num(o.PriceCents) != null ? money(o.PriceCents) : `<span class="gx-meta">No price yet</span>`}</div>
       ${gxVs(it, num(o.PriceCents))}${o.LeadTime ? `<div class="gx-meta">Lead time ${esc(o.LeadTime)}</div>` : ""}${o.companions ? `<div class="gx-meta">Also needs: ${esc(o.companions)}</div>` : ""}
-      <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>${docLinksHtml(o)}${gxIsInbox() ? "" : docCopyHtml(it, o)}
+      <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>${docLinksHtml(o)}${gxIsInbox() ? "" : docCopyHtml(it, o) + gxBlankLine(it, o, ch)}
       ${gxIsInbox() ? "" : `<div class="gx-uses">${ch ? `<span data-tip="A chosen option always shows in the client view">Client sees it (chosen)</span>` : `<label data-tip="Your client sees this option in the client view (after a choice is made, listed under it)"><input type="checkbox" data-gxclient="${esc(o.id)}" ${o.clientShow ? "checked" : ""}> Show client</label>`}${hasPic ? `<label><input type="checkbox" data-gxuse="schedule" data-oid="${esc(o.id)}" ${use.schedule !== false ? "checked" : ""}> Show on schedule</label>` : ""}</div>`}</div>
     <div class="gx-acts">${gxIsInbox() ? moveTo : `<button class="btn small ${ch ? "" : "primary"}" data-act="gx-choose" data-oid="${esc(o.id)}">${ch ? "Unchoose" : "Choose"}</button>`}<button class="btn small quiet" data-act="gx-edit" data-oid="${esc(o.id)}">Edit</button><span class="spacer"></span>${gxIsInbox() ? "" : `<button class="btn small quiet" data-act="gx-tolib" data-oid="${esc(o.id)}">Save to library</button>`}<button class="btn small quiet" data-act="gx-rm" data-oid="${esc(o.id)}" data-confirm="Click again to remove" aria-label="Remove ${esc(o.Title)}">Remove</button></div></article>`;
 }
+document.addEventListener("input", e => { const t = e.target; if (!t.dataset || !t.dataset.gxf) return; const l = t.closest("[data-cfneed]"); if (l) t.classList.toggle("gx-need", !String(t.value || "").trim()); });
 function gxBgCtl(it, o) {
   if (!S.files) return "";
   if (GX.bgOpt[o.id]) return `<span class="gx-bgc muted">${esc(GX.bgOpt[o.id])}</span>`;
@@ -4136,6 +4162,7 @@ async function gxRead() {
   let j;
   try { const api = await window.claude.use("gather"); if (!api) throw Object.assign(new Error("no api"), { code: "not_set_up" });
     const body = url ? { url } : text ? { text } : {};
+    const needL = gxNeedLabels(byId(GX.sel)); if (needL.length) body.need = needL;   // v65: the details the client will see
     if (shots.length) body.images = await Promise.all(shots.slice(0, 6).map(x => gxShrink(x.file)));
     if (docs.length) body.pdfs = await Promise.all(docs.slice(0, 2).map(async d => ({ name: d.name, data: await gxB64(d.file) })));
     j = await api.read(body); }
