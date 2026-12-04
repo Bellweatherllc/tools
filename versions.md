@@ -11,7 +11,7 @@ Last updated: 2026-12-04
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1202 |
+| Project Pipeline | `project-pipeline.html` | v1203 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v86 |
 | Scout Board | `scout-board.html` | v15 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-04** — Project Pipeline v1202 → v1203: fixed the Sales screen's designer capacity chips reading a designer as over capacity when the Design screen's own tally showed them fine. Root cause: `designerTally()` (the Sales-screen-only parallel tally behind the capacity chips and 8-week detail panel) never got the v1174 two-designer split that `calcTally()` (Design screen) has — on a project with both a Designer 1 and a different Designer 2, Design correctly halves the phase hours between them, but Sales was still charging Designer 1 the full hours, doubling their apparent load on every shared project. `designerTally()` now applies the same 50/50 split.
 
 - **2026-12-04** — Project Pipeline v1201 → v1202: added an **Avg Job Size** row to the Production screen's weekly revenue popup (click a week in the Revenue/Week row) — average of the Budget column across that week's active projects. The popup already had an "Average / project" row, but that's the average *weekly* revenue rate (budget ÷ construction weeks), not average job size; this is a separate figure, average total contract value.
 - **2026-12-04** — **Selections Design v69 → v70** (Byron): Gather’s **Library** button sits right after **Fill in by hand** (was at the far right of the paste box).
