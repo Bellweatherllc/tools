@@ -26,7 +26,7 @@ Last updated: 2026-12-04
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v72 |
+| Selections · Design | `selections/design.html` | v73 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v30 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-04** — **Selections Design v72 → v73** (Byron): **Gather’s Inbox removed entirely** (the button, its view, Move to…, saving and loading). Every option now goes straight onto a selection.
 - **2026-12-04** — **Selections Design v71 → v72**: fix: on Gather, a drop with nothing usable (plain text, or no data) no longer opens an empty option form (the next link dropped then went into it as a document); a drop without data no longer throws.
 - **2026-12-04** — **Selections Design v70 → v71** (Byron): **Gather redesign.** Screen tabs right under the project name, then Gathered / Approved rings and a bar per tier in Roman numerals (a selection with no tier is Tier III). Menus: Group by Room / Tier, Show All · Gather · Unresolved · Approved (· Dependencies), search (a lens under 1180px); a tinted row beneath with the rooms or tiers and the Inbox. Each selection: a side panel with Add an option (drop square, **Auto Fill**, **Hand Fill**, Library) and Dependencies (**Check job**); drop or paste anywhere in the window. **Layered Auto Fill:** a dropped link saves the option at once (name, link, first picture, price), Auto Fill fills in from that page, documents are found in the background; More pictures and Look elsewhere (same product, other sites) on choice; a shop that blocks us says so and offers Look elsewhere or a screenshot/PDF. Cards: actions on top, Approve → ✓ Approved + Undo (BuilderTrend still stores Selected), Remove asks first. Editing saves as you type. Documents: name + link (type from the name). Server: `gatherProduct` answers in layers (`quick`, `pageOnly`/`docsLater`, `docs`, `elsewhere`, `pics`).
 - **2026-12-04** — Project Pipeline v1202 → v1203: fixed the Sales screen's designer capacity chips reading a designer as over capacity when the Design screen's own tally showed them fine. Root cause: `designerTally()` (the Sales-screen-only parallel tally behind the capacity chips and 8-week detail panel) never got the v1174 two-designer split that `calcTally()` (Design screen) has — on a project with both a Designer 1 and a different Designer 2, Design correctly halves the phase hours between them, but Sales was still charging Designer 1 the full hours, doubling their apparent load on every shared project. `designerTally()` now applies the same 50/50 split.
