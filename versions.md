@@ -4,14 +4,14 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-04
 
 ## Live tools
 
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1201 |
+| Project Pipeline | `project-pipeline.html` | v1203 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v86 |
 | Scout Board | `scout-board.html` | v15 |
@@ -86,6 +86,9 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 ## Log
 
 - **2026-12-04** — **Selections Design v70 → v71** (Byron): **Gather redesign.** Screen tabs right under the project name, then Gathered / Approved rings and a bar per tier in Roman numerals (a selection with no tier is Tier III). Menus: Group by Room / Tier, Show All · Gather · Unresolved · Approved (· Dependencies), search (a lens under 1180px); a tinted row beneath with the rooms or tiers and the Inbox. Each selection: a side panel with Add an option (drop square, **Auto Fill**, **Hand Fill**, Library) and Dependencies (**Check job**); drop or paste anywhere in the window. **Layered Auto Fill:** a dropped link saves the option at once (name, link, first picture, price), Auto Fill fills in from that page, documents are found in the background; More pictures and Look elsewhere (same product, other sites) on choice; a shop that blocks us says so and offers Look elsewhere or a screenshot/PDF. Cards: actions on top, Approve → ✓ Approved + Undo (BuilderTrend still stores Selected), Remove asks first. Editing saves as you type. Documents: name + link (type from the name). Server: `gatherProduct` answers in layers (`quick`, `pageOnly`/`docsLater`, `docs`, `elsewhere`, `pics`).
+- **2026-12-04** — Project Pipeline v1202 → v1203: fixed the Sales screen's designer capacity chips reading a designer as over capacity when the Design screen's own tally showed them fine. Root cause: `designerTally()` (the Sales-screen-only parallel tally behind the capacity chips and 8-week detail panel) never got the v1174 two-designer split that `calcTally()` (Design screen) has — on a project with both a Designer 1 and a different Designer 2, Design correctly halves the phase hours between them, but Sales was still charging Designer 1 the full hours, doubling their apparent load on every shared project. `designerTally()` now applies the same 50/50 split.
+
+- **2026-12-04** — Project Pipeline v1201 → v1202: added an **Avg Job Size** row to the Production screen's weekly revenue popup (click a week in the Revenue/Week row) — average of the Budget column across that week's active projects. The popup already had an "Average / project" row, but that's the average *weekly* revenue rate (budget ÷ construction weeks), not average job size; this is a separate figure, average total contract value.
 - **2026-12-04** — **Selections Design v69 → v70** (Byron): Gather’s **Library** button sits right after **Fill in by hand** (was at the far right of the paste box).
 - **2026-12-04** — **Selections Design v68 → v69** (Byron): **Gather fits a half-screen window** (designers work with Gather in one window and a shop in the other). The paste box sits right under the selection’s name, above Dependencies, and is in view without scrolling at 960×900. The Inbox is a small chip on the filter row (tooltip “Inbox: ideas not yet placed”), and spacing is tighter. The tier labels above the tabs are plain text, not buttons (the Tier group menu does the choosing). Tier 1–3 always show, greyed when empty, in the header and in the Tier group menu; No tier is unchanged. Fix: a selection’s empty Dependencies box picked up the page’s empty-state style (centred, large serif heading).
 - **2026-12-03** — **Selections Design v67 → v68** (Byron): **dependency check.** Gather’s **Check dependencies** sends every selection of the job (room, category, tier, chosen options and their details, BuilderTrend notes, existing links) to the Gather server, where Claude reads them with Bellweather’s 103 starter rules (draft, `azure-function-proxy/src/dep-rules.json`) and suggests: links between selections, chosen options that don’t work together, and selections the job is missing. Each selection has a **Dependencies** box: links (what the other one has chosen), Needed by, Claude’s suggestions with **Link them** / **Add selection** (made in the right room, linked) / **Not needed**, and a **Depends on…** picker to link by hand. Computed live from links, never stored: “decide it first” when the one it depends on is in a later tier, and “chosen before …”. The result is kept for the job (`gather/deps`) with a fingerprint per selection, so a conflict hides once a selection in it changes; the list can show only selections to look at. Links live in the selection’s DesignData (`deps`); the client link strips them. BuilderTrend `Notes` now read (never written). Also (Byron: “why will client see blank in quantity when there’s a quantity set?”): the quantity typed on an option in Gather is what the client sees (before, only the Budget tracker quantity was read).

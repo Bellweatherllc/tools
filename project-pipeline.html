@@ -3755,7 +3755,7 @@ table.ops-table{width:auto;border-collapse:separate;border-spacing:0;font-varian
 // It used to be parsed out of <title>, but the tab now reads "Project Pipeline"
 // with no version in it. Everything downstream — both badges, the console log
 // tag, the snapshot stamp — reads this constant. Bump this one line per release.
-const CORE_VERSION = 'v1201';
+const CORE_VERSION = 'v1203';
 // Stamp the version badges the moment the constant exists — the auth overlay
 // shows before init runs, and the splash must always carry the version (the
 // overlay blocks the topbar when testing locally). Markup badges are empty by
@@ -7665,6 +7665,7 @@ function openRevDetail(w,cellEl){
   });
   const total=projs.reduce((s,p)=>s+p.weekly,0);
   const avg=projs.length?total/projs.length:0;
+  const avgJobSize=projs.length?projs.reduce((s,p)=>s+p.budget,0)/projs.length:0;
   const wkLabel=wkDate(w);
   let html=`<div class="rev-detail-hd"><span class="rev-detail-title">Week of ${esc(wkLabel)}</span><button class="rev-detail-close" data-close-rev-detail="1">&#215;</button></div><div class="rev-detail-body">`;
   if(!projs.length){
@@ -7672,7 +7673,7 @@ function openRevDetail(w,cellEl){
   } else {
     html+=`<table class="rev-detail-table"><thead><tr><th>Project</th><th>Budget</th><th>Constr.</th><th>Wk Avg</th></tr></thead><tbody>`;
     projs.forEach(p=>{ html+=`<tr><td>${esc(p.name)}</td><td>${fmtK(p.budget)}</td><td>${p.dur}w</td><td class="rev-detail-num">${fmtK(p.weekly)}</td></tr>`; });
-    html+=`</tbody><tfoot><tr class="rev-detail-totals"><td>${projs.length} project${projs.length===1?'':'s'}</td><td></td><td>Total</td><td class="rev-detail-num">${fmtK(total)}</td></tr><tr class="rev-detail-avg-row"><td colspan="3">Average / project</td><td class="rev-detail-num">${fmtK(avg)}</td></tr></tfoot></table>`;
+    html+=`</tbody><tfoot><tr class="rev-detail-totals"><td>${projs.length} project${projs.length===1?'':'s'}</td><td></td><td>Total</td><td class="rev-detail-num">${fmtK(total)}</td></tr><tr class="rev-detail-avg-row"><td colspan="3">Average / project</td><td class="rev-detail-num">${fmtK(avg)}</td></tr><tr class="rev-detail-avg-row"><td colspan="3">Avg Job Size</td><td class="rev-detail-num">${fmtK(avgJobSize)}</td></tr></tfoot></table>`;
   }
   html+='</div>';
   panel.innerHTML=html;
@@ -11560,10 +11561,16 @@ function buildPlanningSection(){
     PROJECTS.forEach(proj=>{
       if(proj._spItemId){ if(_seen.has(String(proj._spItemId))){ console.warn(APP_VER+' [tally] duplicate project row skipped:',proj.name,proj._spItemId); return; } _seen.add(String(proj._spItemId)); }
       if(!isVisible(proj)) return;
-      if(personId!==null && proj.designer!==personId) return;
+      if(personId!==null && proj.designer!==personId && !(proj.secondaryDesigner&&proj.secondaryDesigner===personId)) return;
       const active=proj.status!=='paused'&&proj.status!=='cancelled'&&proj.status!=='archived';
       if(!active) return;
-      proj.designLane.phases.forEach(ph=>{ const wkly=designPhaseWeeklyHrs(ph,personId); for(let w=0;w<C.numWeeks;w++) if(wkly[w]>0) tally[w]+=wkly[w]; });
+      // v1174 split (matching calcTally): a project with two different designers splits its
+      // hours in half between them. designerTally was missing this, so a designer who is
+      // Designer 1 on a shared project got charged the full phase hours here while the Design
+      // screen's own tally (calcTally) correctly halved it — overstating Sales-screen capacity.
+      const _split=!!(proj.designer&&proj.secondaryDesigner&&proj.secondaryDesigner!==proj.designer);
+      const _share=_split?0.5:1;
+      proj.designLane.phases.forEach(ph=>{ const wkly=designPhaseWeeklyHrs(ph,personId); for(let w=0;w<C.numWeeks;w++) if(wkly[w]>0) tally[w]+=wkly[w]*_share; });
     });
     // v1066: capacity boosts. This is a parallel tally used by the Sales screen; the
     // v1044 injection went into calcTally only, so boosts never reached the designer
