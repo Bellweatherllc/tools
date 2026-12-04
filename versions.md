@@ -26,7 +26,7 @@ Last updated: 2026-11-30
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v69 |
+| Selections · Design | `selections/design.html` | v70 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v30 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-04** — **Selections Design v69 → v70** (Byron): Gather’s **Library** button sits right after **Fill in by hand** (was at the far right of the paste box).
 - **2026-12-04** — **Selections Design v68 → v69** (Byron): **Gather fits a half-screen window** (designers work with Gather in one window and a shop in the other). The paste box sits right under the selection’s name, above Dependencies, and is in view without scrolling at 960×900. The Inbox is a small chip on the filter row (tooltip “Inbox: ideas not yet placed”), and spacing is tighter. The tier labels above the tabs are plain text, not buttons (the Tier group menu does the choosing). Tier 1–3 always show, greyed when empty, in the header and in the Tier group menu; No tier is unchanged. Fix: a selection’s empty Dependencies box picked up the page’s empty-state style (centred, large serif heading).
 - **2026-12-03** — **Selections Design v67 → v68** (Byron): **dependency check.** Gather’s **Check dependencies** sends every selection of the job (room, category, tier, chosen options and their details, BuilderTrend notes, existing links) to the Gather server, where Claude reads them with Bellweather’s 103 starter rules (draft, `azure-function-proxy/src/dep-rules.json`) and suggests: links between selections, chosen options that don’t work together, and selections the job is missing. Each selection has a **Dependencies** box: links (what the other one has chosen), Needed by, Claude’s suggestions with **Link them** / **Add selection** (made in the right room, linked) / **Not needed**, and a **Depends on…** picker to link by hand. Computed live from links, never stored: “decide it first” when the one it depends on is in a later tier, and “chosen before …”. The result is kept for the job (`gather/deps`) with a fingerprint per selection, so a conflict hides once a selection in it changes; the list can show only selections to look at. Links live in the selection’s DesignData (`deps`); the client link strips them. BuilderTrend `Notes` now read (never written). Also (Byron: “why will client see blank in quantity when there’s a quantity set?”): the quantity typed on an option in Gather is what the client sees (before, only the Budget tracker quantity was read).
 - **2026-12-03** — **Selections Field Mechanic v29 → v30** (Byron): the picture Design marks as main (**Make main picture**) shows first, on the card and when the item opens, as in Design and the client view. With none marked: the chosen option’s newest cut-out (unless set back to originals), else its newest picture; else the library order as before. Reads `DesignData` on `CORE_SelectionChoices` and `ChoiceLookupId` on `CORE_SelectionFiles`.
