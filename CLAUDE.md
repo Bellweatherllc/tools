@@ -12,7 +12,7 @@ Single-file HTML tools for Bellweather Design-Build's internal operations system
 
 - Standalone single-file HTML. All JS and CSS inline. CDN dependencies only. **No build step.**
 - Data lives in SharePoint Lists, reached through the Microsoft Graph API.
-- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getAccount/graph()`. It caches to `sessionStorage` and requires msal-browser to load first.
+- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getAccount/graph()`. It caches to `localStorage` (one sign-in per browser, across tabs and restarts; changed from `sessionStorage` 2026-11-29) and requires msal-browser to load first.
 - Deployed via GitHub Pages at `bellweatherllc.github.io/tools/`.
 
 Three SharePoint locations — don't confuse them:
@@ -39,7 +39,19 @@ Three SharePoint locations — don't confuse them:
 
 ---
 
+## Selections pages: one chat per lane
+
+Several Claude chats may work on `selections/` at once, each owning one **lane** (a set of files): Sales (`sales.html`); Design + Client view (`design.html`, `client.html`, `azure-function-proxy/src/functions/clientView.js`); LC (`lc-portal.html`); Warehouse / Field (`warehouse.html`, `field-view.html`); Home / Device Viewer / Setup (`index.html`, `device-viewer.html`, `selections-setup.html`, `trades.html`). **Cross-page** changes (`lib/selections-projects.js`, `lib/selections-nav.js`, `lib/sherpa-auth.js`, anything "on every page") run alone.
+
+- Edit only files in the lane Byron named. If his first message names none, ask before editing a page. Need a file outside the lane: stop and ask.
+- Before pushing to `main`: fetch and merge the latest `main`, then take the page's **next** version number from `main` (never one another chat used), and rerun the tests.
+- `versions.md` conflicts: keep both sides' entries.
+
+Full rules: `Bellweatherllc/selections` → `CLAUDE.md` ("Parallel chats: lanes").
+
 ## Hard rules
+
+**The Permit & Zoning Tracker's Trello board is `[PRE-CON] DESIGN ABSOLUTES`.** That's the only board it reads from — lists like `Zoning Prep`, `Permit Submitted`, etc., and the `Project`/`PermitType`/`Permit Number`/`Card Sequence` custom fields. Don't search for or guess at any other board name for it; if a Trello MCP connection can't see it (it may be outside whatever workspace that connection has access to), say so and ask Byron for a direct link rather than re-searching.
 
 **No SharePoint column may be named `Status`** — it's reserved. Build state is `BuildStatus`.
 

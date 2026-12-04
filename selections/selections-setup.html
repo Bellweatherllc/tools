@@ -145,7 +145,7 @@ ol{margin:6px 0 0;padding-left:20px}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v13';
+const CORE_VERSION = 'v15';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -166,6 +166,7 @@ const LISTS=SITE+'/lists';
    No column is named Status. Built-in Title exists on every list.
    Order matters: a lookup's target list is created first.               */
 const CATEGORIES=['02 - Exterior Windows & Doors','03 - Interior Doors & Carpentry','04 - Appliances','05 - Finishes & Millwork','06 - Flooring & Tile','07 - Plumbing','08 - Electrical','09 - HVAC','10 - Hardware','11 - Bathroom Accessories','12 - Specialty: Glass & Mirror','14 - Specialty: Misc.'];
+const DOC_TYPES=['Cut sheet','Installation','Manual','Warranty','Care and maintenance','Drawing','Quote','Other'];   // Design screen: same list (DOC_TYPES)
 const SPEC=[
   {list:'CORE_SelectionAllowances', desc:'Selections: one item per BuilderTrend allowance. Title = allowance name.', builtinIndex:['Modified'], cols:[
     ['Job','text',{idx:true}],
@@ -256,9 +257,21 @@ const SPEC=[
     ['Job','text',{idx:true}],
     ['Selection','lookup',{target:'CORE_Selections',idx:true}],
     ['Choice','lookup',{target:'CORE_SelectionChoices'}],
-    ['Kind','choice',{choices:['Image','Manual','Cut sheet','Quote','Other']}],
+    ['Kind','choice',{choices:['Image',...DOC_TYPES]}],   // v15: the document types too, so a file and a link are labelled alike
   ]},
-  {list:'CORE_ProjectViews', desc:'Saved project views (named sets of projects), one item per view, saved per person and visible to everyone. Title = view name. Used by the LC screen; meant for every screen. "My projects" is not stored: it comes from the Pipeline.', builtinIndex:['Modified'], cols:[
+  /* v15 (Byron, 2026-12-03): one item per document on a choice (install instructions, manuals, spec/cut sheets, warranty). CORE-only.
+     Written by the Design screen; a link (maker's page, or the files library for an uploaded PDF). NeedsLink = named but no link yet. */
+  {list:'CORE_SelectionDocuments', desc:'Selections: one item per document on a choice (install instructions, manuals, cut sheets, warranty). Title = document name. Written by the Design screen.', builtinIndex:['Modified'], cols:[
+    ['Job','text',{idx:true}],
+    ['Selection','lookup',{target:'CORE_Selections',idx:true}],
+    ['Choice','lookup',{target:'CORE_SelectionChoices',idx:true}],
+    ['DocType','choice',{choices:DOC_TYPES,idx:true}],
+    ['Url','note'],                     // the link (multi-line text: links can be longer than 255 characters)
+    ['NeedsLink','bool'],
+    ['DesignKey','text'],               // the Design screen's option id
+    ['SortOrder','num'],
+  ]},
+  {list:'CORE_ProjectViews', desc:'Saved project views (named sets of projects), one item per view, saved per person and visible to everyone. Title = view name. Shared by the Sales, Design and LC screens (lib/selections-projects.js). "My projects" is not stored: it comes from the project team in Projects Manager.', builtinIndex:['Modified'], cols:[
     ['ViewKey','text',{idx:true}],      // the screen's own id for the view
     ['OwnerEmail','text',{idx:true}],   // sign-in email, lowercase
     ['OwnerName','text'],               // CORE_TeamMembers.EmployeeName
@@ -316,6 +329,7 @@ async function inspect(){
           let ok=row.actual===kind;
           if(ok&&kind==='lookup'&&listIds[opt.target]&&c.lookup.listId&&c.lookup.listId.toLowerCase().replace(/[{}]/g,'')!==listIds[opt.target].toLowerCase().replace(/[{}]/g,'')) ok=false;
           row.state=!ok?'wrongtype':(row.idx&&!row.indexed)?'noindex':'ok';
+          if(row.state==='ok'&&kind==='choice'){ const have=new Set((c.choice&&c.choice.choices)||[]); row.addChoices=(opt.choices||[]).filter(v=>!have.has(v)); if(row.addChoices.length) row.state='choices'; }
         }
         r.rows.push(row);
       }
@@ -342,6 +356,8 @@ async function apply(log){
       try{
         if(!c){ log('  Adding column '+name+(opt.idx?' (indexed)':'')+'…'); await gSend(`${LISTS}/${lst.id}/columns`,'POST',colDef(name,kind,opt,listIds)); }
         else if(opt.idx&&!c.indexed&&kindOf(c)===kind){ log('  Indexing '+name+'…'); await gSend(`${LISTS}/${lst.id}/columns/${c.id}`,'PATCH',{indexed:true}); }
+        if(c&&kind==='choice'&&kindOf(c)==='choice'){ const have=(c.choice&&c.choice.choices)||[], add=(opt.choices||[]).filter(v=>!have.includes(v));
+          if(add.length){ log('  Adding choices to '+name+': '+add.join(', ')+'…'); await gSend(`${LISTS}/${lst.id}/columns/${c.id}`,'PATCH',{choice:Object.assign({},c.choice,{choices:have.concat(add)})}); } }
       }catch(e){ log('  ✗ '+name+': '+spErr(e)); }
     }
     for(const name of L.builtinIndex){
@@ -361,6 +377,7 @@ const STATE={
   ok:['ok','OK','Matches the expected setup.'],
   missing:['warn','Missing','Will be created by “Create what’s missing”.'],
   noindex:['warn','Not indexed','Will be indexed by “Create what’s missing”.'],
+  choices:['warn','Choices missing','Some values are missing from this choice column. “Create what’s missing” adds them; nothing is removed.'],
   wrongtype:['bad','Wrong type','Exists but doesn’t match. Not changed automatically: fix or rename it by hand.'],
 };
 function render(report){

@@ -1,0 +1,162 @@
+const { app } = require('@azure/functions');
+
+// Client selections link: a client opens https://bellweatherllc.github.io/tools/selections/client.html#k=<code>
+// with no Microsoft sign-in. The page sends the code here; this function checks it and returns that ONE job's
+// selections, read with this function's own app-only Graph access (Sites.Selected, read, BWCore only).
+//
+// Security:
+// - The code is checked HERE, on the server. CORS is not access control.
+// - A code maps to exactly one job. Codes are rows in CORE_SelectionDesignDocs (Job '_links', Collection 'clientLinks',
+//   DocId = the code, Data {job, active}). Turning a link off in the Design screen deletes the row; the code stops working at once.
+// - Choice descriptions are cut to spec lines and public links (safeDesc); BuilderTrend notes never leave.
+// - Only what the client view shows leaves here: selections, choices, allowances, project settings, mood boards,
+//   confirmed meeting recaps, picture thumbnails (Kind Image only). Never internal notes, builder costs, quotes,
+//   schedules, other jobs, or anything on the shared library. Contacts: Designer 1 and PM names from the Pipeline, emails from Team Members.
+//   Upcoming meetings: date and title only (never the agenda or notes).
+// - Graph thumbnail links expire (about an hour); they are fetched fresh on every request and never stored.
+// - Edit client view (Design v28): a selection a designer hid (DesignData.clientHidden) or one in a hidden room (portal settings
+//   hiddenRooms, room keys) is dropped HERE, with its choices, allowance and pictures, so it never reaches the client.
+//   The cover photo (portal settings cover.fileId) and room pictures (roomPics {roomKey: [ids]}, renderings and room photos) are sent
+//   only if each is a picture in this job's files, and never for a hidden room.
+// - Options (Byron, 2026-12-03): an option leaves here only once it is chosen (ChoiceStatus Selected, or the selection's approval names
+//   it) or the designer ticked "Show client" on it (DesignData.clientShow). Other options, and their pictures, never reach the client.
+// - Prices (Byron, 2026-12-03): settings.clientPrice 'none' means no money leaves here: option prices (PriceCents, eachCents), selection
+//   totals, allowance amounts and the prices in meeting recaps are removed. 'delta' (over/under only) and 'full' send prices as before.
+//
+// App settings (Function App > Configuration), never in code:
+//   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
+
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const LISTS = GRAPH + '/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
+const SEL = {
+  S: 'Title,Job,Category,Location,SelectionTotalCents,AllowanceLookupId,DesignKey,DesignStatus,DesignData',
+  C: 'Title,Job,SelectionLookupId,Description,PriceCents,ChoiceStatus,DesignKey,DesignData',
+  A: 'Title,Job,AllowanceCents',
+  D: 'Title,Job,Collection,DocId,Data',
+};
+const CODE = /^[A-Za-z0-9_-]{32,64}$/;
+const CLIENT_DOCS = new Set(['portal', 'boards', 'meetings']);
+const TEAM_ONLY_ITEM = ['followUp', 'basis', 'calc', 'deps'];  // never shown to clients (team notes, follow-ups, quantity calculators, Design v68 dependency links)
+const TEAM_ONLY_SETTINGS = ['pipelineUrl', 'targetBudgetCents', 'hiddenRooms', 'cover'];
+// the same room key as design.html roomKey(): mood boards, room notes and hidden rooms are keyed by it
+const roomKey = r => 'r-' + (String(r || 'room').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'room');
+
+let _tok = null;
+async function appToken() {
+  if (_tok && _tok.exp > Date.now() + 60000) return _tok.value;
+  const t = process.env.CLIENT_VIEW_TENANT_ID, id = process.env.CLIENT_VIEW_CLIENT_ID, secret = process.env.CLIENT_VIEW_CLIENT_SECRET;
+  if (!t || !id || !secret) throw Object.assign(new Error('not configured'), { status: 503 });
+  const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(t)}/oauth2/v2.0/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default' }),
+  });
+  if (!r.ok) throw Object.assign(new Error('token ' + r.status), { status: 502 });
+  const j = await r.json();
+  _tok = { value: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3000) * 1000 };
+  return _tok.value;
+}
+async function g(url) {
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + await appToken() } });
+  if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 404 ? 404 : 502 });
+  return r.json();
+}
+async function gAll(url) { let out = [], next = url, n = 0; while (next && n++ < 20) { const j = await g(next); out = out.concat(j.value || []); next = j['@odata.nextLink'] || null; } return out; }
+const enc = v => encodeURIComponent(String(v).replace(/'/g, "''"));
+const byJob = (list, job, sel) => gAll(`${LISTS}/${list}/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=${sel})&$top=999`);
+const parseJ = s => { try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+const strip = (json, keys) => { const o = parseJ(json); for (const k of keys) delete o[k]; return JSON.stringify(o); };
+/* BuilderTrend descriptions carry internal notes (pricing sources, quotes, people's names). Clients get only spec lines
+   (Manufacturer, Model, Finish, Size and the like, with no $ amounts) and public product links; everything else is dropped. */
+const SAFE_KEYS = /^(manufacturer|mfr|maker|brand|model|model #|model number|sku|finish|color|colour|size|dimensions?|style|material|type|series|collection|lead time|link|product page|spec sheet)$/i;
+function safeDesc(d) {
+  const out = [];
+  for (const raw of String(d || '').split('\n')) {
+    const l = raw.replace(/^[•◦\s-]+/, '').trim(); const m = l.match(/^([A-Za-z][A-Za-z /#&-]{1,28}?)\s*:\s*(.{1,120})$/);
+    if (m && SAFE_KEYS.test(m[1].trim()) && !/\$|quote|pricing|price|allowance|@/i.test(m[2])) { const v = m[2].trim(); if (!/https?:/i.test(v) || /^https:\/\//i.test(v) && !/sharepoint|buildertrend|onedrive|1drv/i.test(v)) out.push(m[1].trim() + ': ' + v.split(/[?#]/)[0]); }
+  }
+  return [...new Set(out)].join('\n');
+}
+async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
+
+app.http('clientView', {
+  methods: ['POST'],
+  authLevel: 'anonymous', // the link code in the body is the access check (below); CORS only limits which pages may call
+  handler: async (request, context) => {
+    const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+    let body; try { body = await request.json(); } catch (e) { return { status: 400, headers, jsonBody: { error: 'bad_request' } }; }
+    const code = String((body && body.k) || '');
+    if (!CODE.test(code)) return { status: 404, headers, jsonBody: { error: 'not_found' } };
+    try {
+      const links = await byJob('CORE_SelectionDesignDocs', '_links', SEL.D);
+      const row = links.find(r => r.fields && r.fields.Collection === 'clientLinks' && r.fields.DocId === code);
+      const link = row && parseJ(row.fields.Data);
+      if (!link || !link.job || link.active === false) return { status: 404, headers, jsonBody: { error: 'not_found' } };
+      const job = String(link.job);
+      const [S, C, A, D, P, F] = await Promise.all([
+        byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
+        byJob('CORE_SelectionDesignDocs', job, SEL.D),
+        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
+        gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
+      ]);
+      const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
+      const settings = parseJ(setRow && setRow.fields.Data);
+      const hiddenRooms = new Set((Array.isArray(settings.hiddenRooms) ? settings.hiddenRooms : []).map(String));
+      const shown = s => !parseJ(s.fields.DesignData).clientHidden && !hiddenRooms.has(roomKey(s.fields.Location || 'Unassigned'));
+      const sels = S.filter(s => s.fields.DesignStatus !== 'removed' && shown(s)).map(s => ({ id: s.id, fields: { ...s.fields, DesignData: strip(s.fields.DesignData, TEAM_ONLY_ITEM) } }));
+      const selIds = new Set(sels.map(s => String(s.id)));
+      const allowIds = new Set(sels.map(s => s.fields.AllowanceLookupId).filter(v => v != null).map(String));
+      const coverId = settings.cover && settings.cover.fileId != null ? String(settings.cover.fileId) : '';
+      const today = new Date().toISOString().slice(0, 10);
+      const docs = D.filter(d => CLIENT_DOCS.has(d.fields.Collection)).map(d => {
+        if (d.fields.Collection === 'portal') { const o = parseJ(d.fields.Data); for (const k of TEAM_ONLY_SETTINGS) delete o[k];
+          for (const m of ['roomNotes', 'roomPics']) if (o[m] && typeof o[m] === 'object') for (const k of Object.keys(o[m])) if (hiddenRooms.has(k)) delete o[m][k];
+          return { id: d.id, fields: { ...d.fields, Data: JSON.stringify(o) } }; }
+        if (d.fields.Collection === 'boards' && hiddenRooms.has(String(d.fields.DocId))) return null;   // a hidden room's mood board
+        if (d.fields.Collection !== 'meetings') return { id: d.id, fields: d.fields };
+        const m = parseJ(d.fields.Data);
+        if (m.confirmed) return { id: d.id, fields: d.fields };                                   // a confirmed recap, as the client initialled it
+        if (m.date && m.date >= today) return { id: d.id, fields: { ...d.fields, Data: JSON.stringify({ date: m.date, title: m.title || '' }) } };   // the next meeting: date and title only
+        return null;
+      }).filter(Boolean);
+      const pr = P.find(r => String(r.fields.JobCode || '').trim().toUpperCase() === job.trim().toUpperCase());
+      const project = pr ? { ProjectName: pr.fields.ProjectName || '', GanttData: pr.fields.GanttData || '', Address: pr.fields.Address || '' } : null;   // the address the client already sees on the cover, from Projects Manager
+      let contacts = [];
+      if (pr) {
+        const team = await gAll(`${LISTS}/CORE_TeamMembers/items?$expand=fields($select=Title,EmployeeName,email)&$top=999`).then(r => r.map(x => x.fields || {})).catch(() => []);
+        const nz = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const mail = n => { const t = team.find(f => nz(f.EmployeeName || f.Title) === nz(n)); return t ? String(t.email || '').split(/[;,]/)[0].trim() : ''; };
+        contacts = [['Your designer', pr.fields.DesignerName], ['Your project manager', pr.fields.PMName]].map(([role, n]) => ({ role, name: String(n || '').trim(), email: mail(n) })).filter(c => c.name);
+      }
+      const isPic = x => x.fields && (x.fields.Kind === 'Image' || (!x.fields.Kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(x.fields.FileLeafRef || '')));
+      const selDD = new Map(sels.map(s => [String(s.id), parseJ(s.fields.DesignData)]));
+      const showC = c => { if (c.fields.ChoiceStatus === 'Selected') return true; if (c.fields.ChoiceStatus === 'Removed') return false; const key = c.fields.DesignKey || ('sp-' + c.id), a = (selDD.get(String(c.fields.SelectionLookupId)) || {}).approval || {};
+        return !!parseJ(c.fields.DesignData).clientShow || a.optionId === key || (Array.isArray(a.also) && a.also.includes(key)); };
+      const visC = C.filter(c => selIds.has(String(c.fields.SelectionLookupId)) && showC(c)), visCIds = new Set(visC.map(c => String(c.id)));
+      const pics = F.filter(x => isPic(x) && selIds.has(String(x.fields.SelectionLookupId || '')) && (x.fields.ChoiceLookupId == null || visCIds.has(String(x.fields.ChoiceLookupId)))).slice(0, 300);
+      // wide pictures: the cover and each shown room's pictures, at most 60
+      const rp = settings.roomPics && typeof settings.roomPics === 'object' ? settings.roomPics : {};
+      const wideIds = [...new Set([coverId, ...Object.entries(rp).filter(([k]) => !hiddenRooms.has(k)).flatMap(([, v]) => Array.isArray(v) ? v.map(String) : [])].filter(Boolean))]
+        .filter(id => F.some(x => String(x.id) === id && isPic(x))).slice(0, 60);
+      const wideThumb = async id => { for (const sz of ['c1800x1800', 'large']) { try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${id}/driveItem/thumbnails?$select=${sz}`); const u = t.value && t.value[0] && t.value[0][sz] && t.value[0][sz].url; if (u) return u; } catch (e) {} } return ''; };
+      const wide = {};
+      (await pool(wideIds, 6, async id => [id, await wideThumb(id)])).forEach(([id, u]) => { if (u) wide[id] = u; });
+      const cover = coverId && wide[coverId] ? { id: coverId, thumb: wide[coverId] } : null;
+      const files = (await pool(pics, 8, async x => {
+        try { const t = await g(`${LISTS}/CORE_SelectionFiles/items/${x.id}/driveItem/thumbnails?$select=c640x640,large,medium`); const s = t.value && t.value[0];
+          return { id: x.id, sel: String(x.fields.SelectionLookupId || ''), choice: x.fields.ChoiceLookupId != null ? String(x.fields.ChoiceLookupId) : '', kind: 'Image', name: (x.driveItem && x.driveItem.name) || x.fields.FileLeafRef || '', thumb: (s && ((s.c640x640 && s.c640x640.url) || (s.large && s.large.url) || (s.medium && s.medium.url))) || '' };
+        } catch (e) { return null; } })).filter(Boolean);
+      context.log(`clientView: ${job} opened`);
+      const noMoney = settings.clientPrice === 'none';
+      const choices = visC.map(c => ({ id: c.id, fields: { ...c.fields, Description: safeDesc(c.fields.Description), ...(noMoney ? { PriceCents: null, DesignData: strip(c.fields.DesignData, ['eachCents']) } : {}) } }));
+      const allows = A.filter(a => allowIds.has(String(a.id))).map(a => noMoney ? { id: a.id, fields: { ...a.fields, AllowanceCents: null } } : a);
+      if (noMoney) {
+        for (const x of sels) x.fields.SelectionTotalCents = null;
+        for (const d of docs) if (d.fields.Collection === 'meetings') { const m = parseJ(d.fields.Data); for (const g of ['decisions', 'elsewhere']) if (m[g] && typeof m[g] === 'object') for (const k of Object.keys(m[g])) if (m[g][k] && typeof m[g][k] === 'object') delete m[g][k].PriceCents; d.fields = { ...d.fields, Data: JSON.stringify(m) }; }
+      }
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide } };
+    } catch (e) {
+      context.error('clientView failed:', e.message);
+      return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
+    }
+  },
+});
