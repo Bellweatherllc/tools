@@ -11,7 +11,7 @@ Last updated: 2026-11-25
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1201 |
+| Project Pipeline | `project-pipeline.html` | v1202 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v82 |
 | Scout Board | `scout-board.html` | v15 |
@@ -76,6 +76,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-04** — Project Pipeline v1201 → v1202: added an **Avg Job Size** row to the Production screen's weekly revenue popup (click a week in the Revenue/Week row) — average of the Budget column across that week's active projects. The popup already had an "Average / project" row, but that's the average *weekly* revenue rate (budget ÷ construction weeks), not average job size; this is a separate figure, average total contract value.
 
 - **2026-11-25** — Project Pipeline v1200 → v1201: added the Google Maps pin to the Sales screen's project hover card, matching Design/Production. The Sales tooltip is built from HTML strings rather than DOM nodes (unlike the other two), so it had been left on the old, permanently-disabled `_MAP_BTN_HTML` placeholder; new `_mkMapPinHTML(proj)` is a string-HTML twin of `_mkMapPin()` (same classes/dataset, so it runs through the same delegated `[data-upcoming-pill]` click handling) and is now used in both Sales tooltip builders, keyed off `origProj` so it reflects the live project's coordinates.
 
