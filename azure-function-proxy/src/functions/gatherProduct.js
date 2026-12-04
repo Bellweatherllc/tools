@@ -32,6 +32,17 @@ const Anthropic = AnthropicMod.default || AnthropicMod;
 // the maker's site for them (web_search, web_fetch). Every link not seen on the page itself is checked by this server before it is kept:
 // it must answer as a PDF. A link that doesn't is dropped, so the page flags that document as "no link found" instead of a bad link.
 // Cost: one Claude call per link, about 5–15 thousand input tokens; plus one search call when documents are missing their links.
+//
+// Layers (Design v71, Byron, 2026-12-04: "populate as much of the basic information as quickly as possible", then more by choice).
+// The page sends one request per layer, so the designer keeps working while the slow ones run:
+//   {quick:true, url}   no Claude, a second or two: name, maker, model, finish and price from the page's product data, the page's
+//                       picture list, and the first picture as data. A shop that refuses says {blocked:true, host}.
+//   {url, pageOnly:true, docsLater:true}   Auto Fill: Claude reads that page only. A refused page is {error:'blocked'}: nothing is
+//                       searched elsewhere unless asked. No document search and no picture downloads (the picture list comes back).
+//   {docs:{manufacturer, model, title, page, documents, specSheetUrl}}   the document search, run in the background afterwards.
+//   {url, elsewhere:true}   only when the designer asks (or the shop blocked us): the same product on other sites (fallbacks 1, 2).
+//   {pics:[url, …]}     the pictures the designer picks, fetched in parallel (at most 8).
+// Callers without these flags get the earlier all-in-one behaviour. Every reply carries `ms`, the time each step took.
 
 const TENANT = 'ff0e3f46-615a-4a22-8a80-4bb83d627785';   // Bellweather's Microsoft tenant (a public identifier)
 const BWCORE = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore?$select=id';
@@ -132,6 +143,22 @@ function pageFacts(html, base) {
   const text = decode(html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d|section|dd|dt)>/gi, '\n').replace(/<[^>]+>/g, ' '))
     .replace(/[ \t\r\f\v]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   return { title, meta, products: products.slice(0, 3), images: images.slice(0, 16), pdfs, links, text };
+}
+
+/* ---------- the quick read: the page's own product data, no Claude ---------- */
+function quickFacts(f) {
+  const p = f.products[0] || {}, m = f.meta, str = v => typeof v === 'string' || typeof v === 'number' ? decode(String(v)).trim() : '';
+  const brand = p.brand && (typeof p.brand === 'string' ? p.brand : p.brand.name) || m['product:brand'] || m['og:brand'] || '';
+  const offers = [].concat(p.offers || [])[0] || {}, spec = offers.priceSpecification && [].concat(offers.priceSpecification)[0] || {};
+  const price = str(offers.price || offers.lowPrice || spec.price || m['product:price:amount'] || m['og:price:amount']).replace(/[^0-9.]/g, '');
+  const title = str(p.name) || str(m['og:title']) || f.title.split(/\s[|–—-]\s/)[0].trim();
+  return { title: title.slice(0, 140), manufacturer: str(brand).slice(0, 80), model: str(p.sku || p.mpn || p.model).slice(0, 80), finish: str(p.color).slice(0, 80),
+    price: /^\d+(\.\d+)?$/.test(price) && +price > 0 ? price : '' };
+}
+async function getPic(u) {
+  try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) return { url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }; }
+  catch (e) {}
+  return null;
 }
 
 /* ---------- Claude: the option's fields ---------- */
@@ -317,7 +344,7 @@ async function fetchDoc1(raw) {
   }
   return { error: 'unreachable', message: 'Too many redirects.' };
 }
-async function settleDocs(client, out, src, pasted, pageUrl, t0, context) {
+async function settleDocs(client, out, src, pasted, pageUrl, t0, context, search = true) {
   const known = new Set([...(src.pdfs || []).map(d => d.url), ...(src.links || []).map(l => l.url), ...((String(src.text || '') + ' ' + pasted).match(/https?:\/\/[^\s<>"')\]]+/g) || [])]);
   const ok = new Map(), check = async u => { if (!ok.has(u)) ok.set(u, probePdf(u)); return ok.get(u); };
   let docs = (out.documents || []).map(d => ({ name: String(d.name || '').trim(), type: DOC_TYPES.includes(d.type) ? d.type : 'Other', url: String(d.url || '').trim() })).filter(d => d.name);
@@ -325,7 +352,7 @@ async function settleDocs(client, out, src, pasted, pageUrl, t0, context) {
   if (out.specSheetUrl && !known.has(out.specSheetUrl) && !(await check(out.specSheetUrl))) out.specSheetUrl = '';
   out.documentsNote = '';
   const missing = docs.filter(d => !d.url).map(d => d.name), linked = docs.filter(d => d.url).length;
-  if ((out.manufacturer || out.model) && (missing.length || linked < 2) && Date.now() - t0 < 110000) {
+  if (search && (out.manufacturer || out.model) && (missing.length || linked < 2) && Date.now() - t0 < 110000) {
     try {
       const found = await findDocs(client, out, pageUrl, missing), have = new Set(docs.map(d => d.url).concat(out.specSheetUrl || '').filter(Boolean));
       const good = (await Promise.all(found.filter(f => !have.has(f.url)).map(async f => (await check(f.url)) ? f : null))).filter(Boolean);
@@ -430,6 +457,23 @@ app.http('gatherProduct', {
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
     if (body.fetchDoc) { const u = String(body.fetchDoc).trim().slice(0, 2000); if (!/^https:\/\//i.test(u)) return { status: 400, jsonBody: { error: 'bad_url', message: 'Only https links.' } };
       const r = await fetchDoc(u); return { status: r.error ? 422 : 200, jsonBody: r }; }
+    if (body.quick) {   // layer 1: no Claude
+      const u = String(body.url || '').trim().slice(0, 2000), q0 = Date.now(); let page;
+      try { page = await safeGet(u, MAX_PAGE, 'text/html,application/xhtml+xml'); }
+      catch (e) {
+        if (['blocked', 'http', 'timeout', 'too_large'].includes(e.code)) return { status: 200, jsonBody: { blocked: true, host: hostOf(u), message: e.message, ms: { page: Date.now() - q0 } } };
+        return { status: 200, jsonBody: { error: e.code || 'failure', message: String(e.message || e).slice(0, 200) } };
+      }
+      if (!/html|xml|text\/plain/i.test(page.type)) return { status: 200, jsonBody: { error: 'not_a_page', message: 'That link isn’t a web page. If it is a PDF, add it as a document.' } };
+      const f = pageFacts(page.buf.toString('utf8'), page.url), t1 = Date.now();
+      let picture = null; for (const im of f.images.slice(0, 3)) { picture = await getPic(im); if (picture) break; }
+      return { status: 200, jsonBody: { page: page.url, host: hostOf(page.url), product: quickFacts(f), images: f.images, thin: f.text.length < 200 && !f.products.length, picture, ms: { page: t1 - q0, picture: Date.now() - t1 } } };
+    }
+    if (Array.isArray(body.pics)) {   // the pictures the designer picked
+      const q0 = Date.now(), list = body.pics.map(x => String(x || '').trim()).filter(x => /^https?:\/\//i.test(x)).slice(0, 8);
+      const pictures = (await Promise.all(list.map(getPic))).filter(Boolean);
+      return { status: 200, jsonBody: { pictures, ms: { pictures: Date.now() - q0 } } };
+    }
     const apiKey = (keyName ? String(process.env[keyName]) : '').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
     if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: 'ANTHROPIC_API_KEY_SELECTIONS holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
     if (!apiKey) { context.error('ANTHROPIC_API_KEY_SELECTIONS app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY_SELECTIONS under the Function App’s Settings > Environment variables.' } }; }
@@ -444,9 +488,18 @@ app.http('gatherProduct', {
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000), t0 = Date.now();
     try {
       if (body.depCheck) { const r = await depCheck(client, body.depCheck); return { status: r.error === 'bad_request' ? 400 : 200, jsonBody: r }; }
+      if (body.docs && typeof body.docs === 'object') {   // the background document search
+        const d = body.docs, c = (v, n) => String(v || '').trim().slice(0, n);
+        const out = { title: c(d.title, 140), manufacturer: c(d.manufacturer, 80), model: c(d.model, 80), specSheetUrl: c(d.specSheetUrl, 2000),
+          documents: (Array.isArray(d.documents) ? d.documents : []).slice(0, 20).map(x => ({ name: c(x && x.name, 120), type: c(x && x.type, 30), url: c(x && x.url, 2000) })) };
+        const have = out.documents.map(x => x.url).filter(Boolean).concat(out.specSheetUrl || []).filter(Boolean);
+        await settleDocs(client, out, { pdfs: have.map(u => ({ url: u })), links: [], text: '' }, '', c(d.page, 2000), Date.now(), context);
+        return { status: 200, jsonBody: { documents: out.documents, specSheetUrl: out.specSheetUrl, documentsNote: out.documentsNote, ms: { docs: Date.now() - t0 } } };
+      }
       const att = attachments(body);
       let src;
-      if (url) {
+      if (url && body.elsewhere) { await checkUrl(url); src = await findElsewhere(client, url, context); }   // only when asked (Byron, 2026-12-04)
+      else if (url) {
         await checkUrl(url);   // never ask Claude to fetch an address this server wouldn't
         let page = null;
         try { page = await safeGet(url, MAX_PAGE, 'text/html,application/xhtml+xml'); }
@@ -455,6 +508,7 @@ app.http('gatherProduct', {
         const facts = page ? pageFacts(page.buf.toString('utf8'), page.url) : null;
         if (facts && (facts.text.length >= 200 || facts.products.length)) src = Object.assign({ url: page.url, via: 'direct' }, facts);
         else if (att.length) src = Object.assign({ url, via: 'attachments', title: '', products: [], meta: {}, images: [], pdfs: [], links: [], text: '' }, facts || {}, { url: facts ? page.url : url, via: 'attachments' });   // the shop refused: the designer's PDF or screenshots carry the page
+        else if (body.pageOnly) return { status: 200, jsonBody: { error: 'blocked', blocked: true, host: hostOf(url), message: `${hostOf(url) || 'The shop'} blocked us.`, ms: { read: Date.now() - t0 } } };
         else src = await findElsewhere(client, url, context);   // fallbacks 1 and 2
       } else if (pasted.trim()) {
         const links = [...pasted.matchAll(/https?:\/\/[^\s<>"')\]]+/g)].map(m => m[0]);
@@ -463,15 +517,19 @@ app.http('gatherProduct', {
       else return { status: 400, jsonBody: { error: 'bad_request', message: 'Paste a link or some text, or add a PDF or screenshot of the page.' } };
       // the details the client will see for this category (Design v65), so Claude looks hardest for those; plain labels only
       const need = (Array.isArray(body.need) ? body.need : []).map(x => String(x || '').replace(/[^A-Za-z /]/g, '').trim().slice(0, 30)).filter(Boolean).slice(0, 12);
-      const out = await extract(client, src, att, need);
-      // documents: links the page showed, or that answer as a PDF; then a search of the maker's site fills the gaps (Byron, 2026-12-03)
-      await settleDocs(client, out, src, pasted, src.url || url, t0, context);
-      const keep = new Set(src.images), pics = [];
+      const t1 = Date.now(), out = await extract(client, src, att, need), t2 = Date.now(), later = !!body.docsLater;
+      // documents: links the page showed, or that answer as a PDF; then a search of the maker's site fills the gaps (Byron, 2026-12-03).
+      // With docsLater the search is left for a {docs} request in the background (Design v71).
+      await settleDocs(client, out, src, pasted, src.url || url, t0, context, !later);
+      const keep = new Set(src.images), pics = [], t3 = Date.now();
+      if (later) return { status: 200, jsonBody: { page: url || src.url || '', source: src.url || '', via: src.via || (url ? 'direct' : 'text'), product: out, pictures: [],
+        images: (src.images || []).slice(0, 16), ms: { read: t1 - t0, fill: t2 - t1, docs: t3 - t2 } } };
       for (const u of (out.imageUrls || []).filter(x => keep.has(x)).slice(0, 4)) {
         try { const g = await safeGet(u, MAX_IMG, 'image/avif,image/webp,image/png,image/jpeg,image/*'); if (/^image\/(png|jpe?g|webp|gif|avif)/i.test(g.type)) pics.push({ url: u, type: g.type.split(';')[0], data: g.buf.toString('base64') }); }
         catch (e) { context.warn('picture skipped', u, e.code || e.message); }
       }
-      return { status: 200, jsonBody: { page: url || src.url || '', source: src.url || '', via: src.via || (url ? 'direct' : 'text'), product: out, pictures: pics } };
+      return { status: 200, jsonBody: { page: url || src.url || '', source: src.url || '', via: src.via || (url ? 'direct' : 'text'), product: out, pictures: pics, images: (src.images || []).slice(0, 16),
+        ms: { read: t1 - t0, fill: t2 - t1, docs: t3 - t2, pictures: Date.now() - t3 } } };
     } catch (e) {
       if (e && e.code) return { status: 200, jsonBody: { error: e.code, message: e.message } };
       if (e instanceof Anthropic.RateLimitError) return { status: 200, jsonBody: { error: 'busy', message: 'Too many requests right now; try again in a minute.' } };
@@ -483,4 +541,4 @@ app.http('gatherProduct', {
   },
 });
 
-module.exports = { pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf, fetchDoc, depCheck, depInput, depRules, DEP_SCHEMA };   // for tests
+module.exports = { quickFacts, pageFacts, privateIp, SCHEMA, attachments, settleDocs, probePdf, fetchDoc, depCheck, depInput, depRules, DEP_SCHEMA };   // for tests
