@@ -1320,6 +1320,10 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 .gx2 .gx-depctl .gx-depsel{margin:0;flex:1;min-width:0}
 .gx2 .gx-dep h3{margin-bottom:0}
 .gx2 .gx-dep-n,.gx-libn{display:none}
+.gx2 .gx-tips{margin:12px 0 0;font-size:13px;color:var(--muted)}.gx2 .gx-tips summary{cursor:pointer;color:var(--ink);font-weight:500}
+.gx2 .gx-tips ul{margin:8px 0 0;padding-left:18px}.gx2 .gx-tips li{margin:0 0 6px;line-height:1.45}.gx-tips kbd,.gx-blk kbd{font:inherit;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.gx-ms{display:block;margin-top:4px;font-size:12px;opacity:.75}.gx-blkb{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+@media (max-width:1100px){.gx2 .gx-tips{display:none}}
 @media (max-width:1100px){   /* narrow: a slim bar pinned to the top of the window; Dependencies go under the selection's name */
   .gx2{grid-template-columns:1fr;gap:12px}
   .gx2 .gx-side{order:-1;position:sticky;top:0;z-index:5;max-height:none;border-radius:0 0 10px 10px;box-shadow:0 6px 16px rgba(0,0,0,.06)}
@@ -1372,7 +1376,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v74';
+const CORE_VERSION = 'v75';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -4208,11 +4212,12 @@ const gxW = oid => (GX.work || {})[oid] || {};
 const gxWorking = oid => !!GX_ST[gxW(oid).state];
 function gxOst(o) {
   const w = gxW(o.id), oid = esc(o.id);
-  if (GX_ST[w.state]) return `<div class="gx-ost" role="status"><span class="gx-spin sm" aria-hidden="true"></span><span>${GX_ST[w.state]}</span></div>`;
-  if (w.state === "blocked") return `<div class="gx-ost warn" role="status"><span><b>${esc(w.host || "The shop")} blocked us.</b> Look for this product on other sites, or drop a screenshot or PDF of the page.</span><button class="btn gx-pri" data-act="gx-else" data-oid="${oid}">Look elsewhere</button></div>`;
+  const msT = w.ms && w.ms.fill ? `<span class="gx-ms">Filled in ${gxSecs(w.ms.fill)}${w.ms.docs ? ` · documents ${gxSecs(w.ms.docs)}` : ""}</span>` : "";
+  if (GX_ST[w.state]) return `<div class="gx-ost" role="status"><span class="gx-spin sm" aria-hidden="true"></span><span>${w.state === "docs" && w.ms && w.ms.fill ? `Details filled in (${gxSecs(w.ms.fill)}). Finding documents in the background…` : GX_ST[w.state]}</span></div>`;
+  if (w.state === "blocked") return `<div class="gx-ost warn gx-blk" role="status"><span><b>${esc(w.host || "The shop")} blocks tools${w.known ? " (it did before)" : ""}.</b> On its page press <kbd>${GX_MOD}A</kbd> then <kbd>${GX_MOD}C</kbd>, come back and press <kbd>${GX_MOD}V</kbd>: Auto Fill reads what you copied. Or save the page as a PDF and drop it here.</span><span class="gx-blkb"><button class="btn" data-act="gx-else" data-oid="${oid}" data-tip="Find this product on the maker’s or another shop’s site">Look elsewhere</button>${w.known ? `<button class="btn gx-q" data-act="gx-refill" data-oid="${oid}" data-tip="Ask the shop’s site again">Try the link</button>` : ""}</span></div>`;
   if (w.state === "error") return `<div class="gx-ost warn" role="status"><span>${esc(w.msg || "Auto Fill didn’t finish.")}</span>${safeUrl(o.link) ? `<button class="btn" data-act="gx-refill" data-oid="${oid}">Try again</button>` : ""}</div>`;
   const af = o.af;
-  if (af && af.check) return `<div class="gx-ost ok"><span>Filled in by Auto Fill from ${esc(af.from || "the page")}.${af.note ? " " + esc(af.note) + "." : ""}${(af.missing || []).length ? ` Needs an item that isn’t in your selection: ${esc(af.missing.join(", "))}.` : ""} Check it.</span><button class="btn" data-act="gx-checked" data-oid="${oid}">Looks right</button></div>`;
+  if (af && af.check) return `<div class="gx-ost ok"><span>Filled in by Auto Fill from ${esc(af.from || "the page")}.${af.note ? " " + esc(af.note) + "." : ""}${(af.missing || []).length ? ` Needs an item that isn’t in your selection: ${esc(af.missing.join(", "))}.` : ""} Check it.${msT}</span><button class="btn" data-act="gx-checked" data-oid="${oid}">Looks right</button></div>`;
   return "";
 }
 function gxCard(o, it, i, n) {
@@ -4401,7 +4406,7 @@ async function depAddLink(id, on, why) {
 const catFromName = n => { const t = String(n || "").toLowerCase().replace(/^\d+\s*-\s*/, "").trim(); if (!t) return 0; const i = DIVS.findIndex(d => d.toLowerCase() === t); if (i >= 0) return i + 1; const j = DIVS.findIndex(d => d.toLowerCase().includes(t) || t.includes(d.toLowerCase())); return j >= 0 ? j + 1 : 0; };
 /* v71 (Byron, 2026-12-04): the selection's header, then two columns: a side panel (Add an option, Dependencies) and the options. The
    whole window takes drops (a veil says where it goes); paste anywhere a field doesn't have the cursor. */
-const GX_KBD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘V" : "Ctrl+V";
+const GX_KBD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘V" : "Ctrl+V", GX_MOD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl+";
 function gxActivityHtml() {
   const L = Object.values(GX.work || {}).filter(w => GX_ST[w.state]), f = L.filter(w => w.state !== "docs").length, d = L.length - f;
   return `<div class="gx-activity" id="gxAct" role="status"${L.length ? "" : " hidden"}>${L.length ? `<span class="gx-spin sm" aria-hidden="true"></span><span>${[f ? `Auto Fill is filling in ${f} option${f > 1 ? "s" : ""}` : "", d ? `finding documents for ${d}` : ""].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase())}. Keep working: they fill in on their own.</span>` : ""}</div>`;
@@ -4411,6 +4416,12 @@ function gxSideHtml(it) {
     <div class="gx-zone" id="gxZone"><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 30V8M15 17l9-9 9 9M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8"/></svg><div><div class="big">Drop a product page, pictures or a PDF</div><div class="sm">Anywhere on this page, or paste with <kbd>${GX_KBD}</kbd></div></div></div></div>
     ${GX.ask ? `<form class="gx-askl" id="gxAsk"><input id="gxLink" type="url" placeholder="Paste the product link" aria-label="Product link"><button class="btn gx-pri">Auto Fill</button><button type="button" class="btn gx-q" data-act="gx-askx">Cancel</button></form>` : ""}
     <div class="gx-addrow"><button class="btn gx-pri" data-act="gx-auto" data-tip="Adds an option from the product link you copied" data-tip-d="Its name and first picture appear at once; Auto Fill fills in the rest from that page">Auto Fill</button><button class="btn" data-act="gx-hand" ${GX.draft ? "disabled" : ""}>Hand Fill</button><button class="btn gx-libn" data-act="gx-lib-open">Library</button></div>
+    <details class="gx-tips"${gxTipsOpen() ? " open" : ""}><summary>Getting the fastest Auto Fill</summary><ul>
+      <li><b>Drop the link</b> (drag it from the shop’s address bar). Most pages fill in within a few seconds; documents follow in the background while you keep working.</li>
+      <li><b>Shop blocks tools?</b> Ferguson and other big retailers refuse servers. On the product page press <kbd>${GX_MOD}A</kbd>, <kbd>${GX_MOD}C</kbd>, come back here and press <kbd>${GX_MOD}V</kbd>. That is as fast as a link.</li>
+      <li><b>PDFs:</b> drop a spec sheet, or save the product page as a PDF (<kbd>${GX_MOD}P</kbd>, Save as PDF) and drop it. It is read in your browser, so it is quick.</li>
+      <li><b>Pictures:</b> drag a picture from the shop’s page onto an option, or copy it and paste.</li>
+      <li>Sites that block tools are remembered in this browser, so their next link asks for a copy straight away.</li></ul></details>
     ${gxActivityHtml()}${GX.readMsg ? `<p class="gx-readmsg${GX.readMsg.bad ? " bad" : ""}" role="status">${esc(GX.readMsg.text)}</p>` : ""}</div>${it && !gxNarrow() ? gxDepHtml(it) : ""}</aside>`;
 }
 function gatherHtml() {
@@ -4503,7 +4514,7 @@ Object.assign(actions, {
   "gx-more": a => { const w = GX.work[a.dataset.oid] || (GX.work[a.dataset.oid] = {}); w.showMore = !w.showMore; gxBg(); },
   "gx-addpic": a => gxAddPagePic(GX.sel, a.dataset.oid, a.dataset.u),
   "gx-else": a => { const itemId = GX.sel, os = (byId(itemId) || {}).Choices || [], o = os.find(x => x.id === a.dataset.oid); if (!o || !safeUrl(o.link)) return; gxAutoFill(itemId, o.id, safeUrl(o.link), { elsewhere: true }); },
-  "gx-refill": a => { const itemId = GX.sel, os = (byId(itemId) || {}).Choices || [], o = os.find(x => x.id === a.dataset.oid); if (!o || !safeUrl(o.link)) return; GX.work[o.id] = { state: "read", host: gxHostOf(o.link), autoTitle: (GX.work[o.id] || {}).autoTitle }; gxBg(); gxLayers(itemId, o.id, safeUrl(o.link)); },
+  "gx-refill": a => { const itemId = GX.sel, os = (byId(itemId) || {}).Choices || [], o = os.find(x => x.id === a.dataset.oid); if (!o || !safeUrl(o.link)) return; gxNoteBlocked(gxHostOf(o.link), false); GX.work[o.id] = { state: "read", host: gxHostOf(o.link), autoTitle: (GX.work[o.id] || {}).autoTitle, t0: Date.now(), ms: {} }; gxBg(); gxLayers(itemId, o.id, safeUrl(o.link)); },
   "gx-checked": a => { gxPatch(GX.sel, a.dataset.oid, x => ({ af: Object.assign({}, x.af || {}, { check: false }) })).then(() => gxBg()); },
   "gx-done": async () => { const id = GX.editing; if (!(await gxSaveEdit())) return; GX.editing = null; GX.saved = ""; GX.docs = []; gxPaint(); if (id) gxCopyDocs(GX.sel, id, true); },
   "gx-cancel": () => { GX.draft = null; GX.editing = null; GX.readMsg = null; GX.docs = []; GX.editImgs = []; gxPaint(); },
@@ -4645,39 +4656,54 @@ function gxMerge(x, p, j, w) {
   const spec = c.specUrl || safeUrl(x.specUrl); c.docs = gxMergeDocs(x.docs, p.documents, spec);
   if (j.images) c.pageImgs = [...new Set((x.pageImgs || []).concat(j.images.map(safeUrl).filter(Boolean)))].slice(0, 16);
   const host = gxHostOf(j.page || x.link), src = gxHostOf(j.source || ""), other = src && src !== host;
-  c.af = { from: other ? src : host || "the page", note: other ? `${host || "The shop"} couldn’t be read, so this is from ${src}: check the price and finish against the shop` : "", missing: (p.companions || []).filter(m => m.required !== false && m.included === false).map(m => m.name + (m.model ? " " + m.model : "")).slice(0, 6), check: true, at: nowIso() };
+  c.af = { from: j.via === "paste" ? "the page you copied" : j.via === "pdf" ? "the PDF" : other ? src : host || "the page", note: other ? `${host || "The shop"} couldn’t be read, so this is from ${src}: check the price and finish against the shop` : "", missing: (p.companions || []).filter(m => m.required !== false && m.included === false).map(m => m.name + (m.model ? " " + m.model : "")).slice(0, 6), check: true, at: nowIso() };
   const all = Object.assign({}, x, c); c.desc = withDocsLine(gxDesc(gxFields(all)), c.docs);
   return c;
 }
+/* v75: shops that refuse tools, remembered in this browser for 14 days (a hint, not data): their next link asks for a copy at once */
+const GX_BLK = "sel.gxBlocked";
+function gxBlocked() { try { const m = JSON.parse(localStorage.getItem(GX_BLK) || "{}"), now = Date.now(), out = {}; for (const k in m) if (now - m[k] < 14 * 864e5) out[k] = m[k]; return out; } catch (_) { return {}; } }
+function gxNoteBlocked(host, yes) { if (!host) return; try { const m = gxBlocked(); if (yes) m[host] = Date.now(); else delete m[host]; localStorage.setItem(GX_BLK, JSON.stringify(m)); } catch (_) {} }
+const gxSecs = ms => ms < 950 ? "under a second" : (Math.round(ms / 100) / 10).toFixed(1).replace(/\.0$/, "") + " s";
 /* 1. drop or paste a link: the option is saved at once */
-async function gxAddLink(raw) {
+async function gxAddLink(raw, force) {
   let url = String(raw || "").trim(); if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   const host = gxHostOf(url); if (!host) { toast("That doesn’t look like a link."); return; }
   const it = byId(GX.sel), name = gxTitleFromUrl(url) || "Product from " + host;
   const o = gxOption({ Title: name, link: url, qty: it && it.qty ? it.qty : "", unit: "ea" }, it);
-  GX.work[o.id] = { state: "read", host, autoTitle: o.Title }; GX.ask = false; GX.readMsg = null;
+  const known = !force && !!gxBlocked()[host];
+  GX.work[o.id] = { state: known ? "blocked" : "read", host, autoTitle: o.Title, known, t0: Date.now(), ms: {} }; GX.ask = false; GX.readMsg = null;
   if (!it) return;
   try { await upd("items/" + it.id, { Choices: ((byId(it.id) || it).Choices || []).concat([o]) }); } catch (e) { delete GX.work[o.id]; toast(errText(e)); gxPaint(); return; }
   gxPaint();
-  gxLayers(it ? it.id : null, o.id, url);
+  if (!known) gxLayers(it ? it.id : null, o.id, url);
 }
 async function gxLayers(itemId, oid, url) {
   const w = GX.work[oid]; if (!w) return;
   let q; try { q = await gxApi({ quick: true, url }); } catch (e) { q = { error: e && e.code || "failure", message: e && e.message, fn: e && e.fn }; }
   if (!GX.work[oid]) return;   // removed meanwhile
-  if (q.blocked) { w.state = "blocked"; w.host = q.host || w.host; gxBg(); return; }
+  if (q.blocked) { w.state = "blocked"; w.host = q.host || w.host; gxNoteBlocked(w.host, true); gxBg(); return; }
+  if (w.ms) w.ms.read = Date.now() - (w.t0 || Date.now());
   if (q.error && /^(not_set_up|not_deployed|unreachable|sign_in|workspace|bad_url|not_found|not_a_page)$|^http_/.test(q.error)) { w.state = "error"; w.msg = gxErrText(q); gxBg(); return; }
   if (q.product) {
-    const p = q.product, pic = q.picture;
+    const p = q.product, pic = q.picture, pu = safeUrl(q.pictureUrl || (pic && pic.url) || "");
     await gxPatch(itemId, oid, x => { const c = {};
       if (p.title && x.Title === w.autoTitle) { c.Title = String(p.title).slice(0, 200); w.autoTitle = c.Title; }
       ["maker", "model", "finish"].forEach((k, i) => { const v = [p.manufacturer, p.model, p.finish][i]; if (v && !String(x[k] || "").trim()) c[k] = String(v); });
       if (num(x.eachCents) == null && /^\d+(\.\d+)?$/.test(String(p.price || ""))) { c.eachCents = toCents(+p.price); c.PriceCents = Math.round(c.eachCents * (num(x.qtyAt) || 1)); }
-      c.pageImgs = (q.images || []).map(safeUrl).filter(Boolean).slice(0, 16); c.picsFrom = pic ? [pic.url] : [];
+      c.pageImgs = (q.images || []).map(safeUrl).filter(Boolean).slice(0, 16); c.picsFrom = pu ? [pu] : [];
+      if (pu && !safeUrl(x.image && x.image.url)) c.image = { url: pu, shop: true };   // v75: shown straight from the shop at once
       const all = Object.assign({}, x, c); c.desc = withDocsLine(gxDesc(gxFields(all)), x.docs); return c; });
-    if (pic) { w.state = "fill"; gxBg(); await gxAddPicData(itemId, oid, [pic], p.title); }
+    if (pu) gxKeepPic(itemId, oid, pu, pic, p.title);   // v75: the files library copy, in the background
   }
   await gxAutoFill(itemId, oid, url, {});
+}
+/* v75: a copy of the shop's picture in the files library; the shop's address then stops being the option's picture */
+async function gxKeepPic(itemId, oid, pu, pic, name) {
+  try { const r = pic && pic.data ? { pictures: [pic] } : await gxApi({ pics: [pu] });
+    if ((r.pictures || []).length && await gxAddPicData(itemId, oid, r.pictures, name)) await gxPatch(itemId, oid, x => (x.image && x.image.shop && x.image.url === pu) ? { image: null } : {}); }
+  catch (_) {}
+  gxBg();
 }
 /* 2. Auto Fill: that page only (or, when asked, this same product elsewhere; or what was dropped for a shop that blocks us) */
 async function gxAutoFill(itemId, oid, url, opt) {
@@ -4685,14 +4711,21 @@ async function gxAutoFill(itemId, oid, url, opt) {
   const wasBlocked = w.state === "blocked"; w.state = opt.elsewhere ? "elsewhere" : "fill"; w.msg = ""; w.showMore = false; gxBg();
   const body = { url, pageOnly: true, docsLater: true }; if (opt.elsewhere) body.elsewhere = true;
   const needL = gxNeedLabels(itemId ? byId(itemId) : null); if (needL.length) body.need = needL;   // v65: the details the client will see
+  if (!w.t0) w.t0 = Date.now(); if (!w.ms) w.ms = {};
   let j;
-  try { if (opt.imgs && opt.imgs.length) body.images = await Promise.all(opt.imgs.slice(0, 6).map(f => gxShrink(f)));
-    if (opt.pdfs && opt.pdfs.length) body.pdfs = await Promise.all(opt.pdfs.slice(0, 2).map(async f => ({ name: f.name, data: await gxB64(f) })));
+  try { if (opt.page) { body.html = opt.page.html || ""; body.text = opt.page.text || ""; }   // v75: the page as the designer copied it
+    if (opt.imgs && opt.imgs.length) body.images = await Promise.all(opt.imgs.slice(0, 6).map(f => gxShrink(f)));
+    if (opt.pdfs && opt.pdfs.length) {   // v75: read in this browser (text and a picture of page 1); a scanned PDF still goes whole
+      const rd = await gxPdfRead(opt.pdfs[0]).catch(() => null);
+      if (rd && rd.text.length >= 200) { body.text = [body.text, rd.text].filter(Boolean).join("\n\n"); body.via = "pdf"; body.images = (body.images || []).concat(rd.image ? [rd.image] : []); }
+      else body.pdfs = await Promise.all(opt.pdfs.slice(0, 2).map(async f => ({ name: f.name, data: await gxB64(f) })));
+    }
     j = await gxApi(body); }
   catch (e) { j = { error: e && e.code || "failure", message: e && e.message, fn: e && e.fn }; console.warn("Gather: Auto Fill failed", e); }
   if (!GX.work[oid]) return;
   if (j && !j.error && !j.product) j.error = "product_missing";
-  if (j.error === "blocked" || j.blocked) { w.state = "blocked"; if (j.host) w.host = j.host; if (opt.elsewhere) toast("This product couldn’t be found on other sites."); gxBg(); return; }
+  if (j.error === "blocked" || j.blocked) { w.state = "blocked"; if (j.host) w.host = j.host; if (!opt.elsewhere) gxNoteBlocked(w.host, true); if (opt.elsewhere) toast("This product couldn’t be found on other sites."); gxBg(); return; }
+  w.ms.fill = Date.now() - w.t0;
   if (j.error) { w.state = "error"; w.msg = gxErrText(j); gxBg(); return; }
   const p = j.product;
   let o = await gxPatch(itemId, oid, x => gxMerge(x, p, j, w));
@@ -4700,8 +4733,10 @@ async function gxAutoFill(itemId, oid, url, opt) {
   /* the first picture, when the option has none yet (a shop that blocked us, or the quick read found none) */
   const hasPic = itemId ? (GX.local[oid] || (GX.rows[itemId] || []).some(f => f.choiceId === oid) || safeUrl(o.image && o.image.url)) : 0;
   const best = (p.imageUrls || []).find(u => (j.images || []).includes(u)) || (j.images || [])[0];
-  if (!hasPic && best) { try { const r = await gxApi({ pics: [best] }); if ((r.pictures || []).length && await gxAddPicData(itemId, oid, r.pictures, p.title)) await gxPatch(itemId, oid, x => ({ picsFrom: [...new Set((x.picsFrom || []).concat(best))] })); } catch (_) {} }
-  if (wasBlocked && !opt.elsewhere) toast("Filled in from what you dropped.");
+  if (!hasPic && safeUrl(best)) {   // v75: shown from the shop at once (your browser can load it even when the shop refuses our server); a copy is saved in the background
+    o = (await gxPatch(itemId, oid, x => ({ image: { url: safeUrl(best), shop: true }, picsFrom: [...new Set((x.picsFrom || []).concat(best))] }))) || o; gxBg();
+    gxKeepPic(itemId, oid, safeUrl(best), null, p.title); }
+  if (wasBlocked && !opt.elsewhere) toast(opt.page ? "Filled in from the page you copied." : "Filled in from what you dropped.");
   /* 3. documents, in the background */
   w.state = "docs"; gxBg();
   try {
@@ -4710,7 +4745,7 @@ async function gxAutoFill(itemId, oid, url, opt) {
       c.docs = gxMergeDocs(x.docs, d.documents, c.specUrl || safeUrl(x.specUrl)); if (d.documentsNote && x.af) c.af = Object.assign({}, x.af, { note: [x.af.note, String(d.documentsNote).slice(0, 200)].filter(Boolean).join(". ") });
       c.desc = withDocsLine(gxDesc(gxFields(Object.assign({}, x, c))), c.docs); return c; });
   } catch (e) { console.warn("Gather: document search failed", e); }
-  if (GX.work[oid]) { const keep = GX.work[oid]; GX.work[oid] = { host: keep.host, autoTitle: keep.autoTitle }; }
+  if (GX.work[oid]) { const keep = GX.work[oid]; if (keep.ms) keep.ms.docs = Date.now() - keep.t0; GX.work[oid] = { host: keep.host, autoTitle: keep.autoTitle, ms: keep.ms }; }
   gxBg();
   if (itemId) gxCopyDocs(itemId, oid, true);   // v62: copies of the documents in the files library
 }
@@ -4727,6 +4762,52 @@ async function gxAddPagePic(itemId, oid, u) {
   catch (_) { toast("That picture couldn’t be fetched. Save it from the shop’s page and drop it here."); }
   gxBg();
 }
+function gxTipsOpen() { try { return localStorage.getItem("sel.gxTips") !== "closed"; } catch (_) { return true; } }
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.classList && d.classList.contains("gx-tips")) { try { localStorage.setItem("sel.gxTips", d.open ? "" : "closed"); } catch (_) {} } }, true);
+/* v75: pdf.js reads a dropped PDF in the browser (text, and a picture of page 1), loaded the first time it is needed */
+let gxPdfLib = null;
+function gxPdfJs() {
+  if (gxPdfLib) return gxPdfLib;
+  const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  return gxPdfLib = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = base + "pdf.min.js";
+    sc.onload = () => { const L = window.pdfjsLib; if (!L) return no(new Error("pdf.js")); L.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; ok(L); };
+    sc.onerror = () => { gxPdfLib = null; no(new Error("pdf.js didn’t load")); }; document.head.appendChild(sc); });
+}
+async function gxPdfRead(file) {
+  const L = await gxPdfJs(), doc = await L.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let text = "";
+  for (let i = 1; i <= Math.min(doc.numPages, 12) && text.length < 60000; i++) { const pg = await doc.getPage(i), tc = await pg.getTextContent(); text += tc.items.map(x => x.str + (x.hasEOL ? "\n" : " ")).join("") + "\n"; }
+  let image = null;
+  try { const p1 = await doc.getPage(1), v0 = p1.getViewport({ scale: 1 }), vp = p1.getViewport({ scale: Math.min(2, 1400 / v0.width) }), cv = document.createElement("canvas");
+    cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); await p1.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+    image = { type: "image/jpeg", data: cv.toDataURL("image/jpeg", 0.82).split(",")[1] }; } catch (_) {}
+  return { text: text.replace(/[ \t]+/g, " ").trim(), image, pages: doc.numPages };
+}
+/* v75: a product page copied in the browser (Ctrl+A, Ctrl+C) and pasted or dropped here: read as the page, nothing fetched */
+function gxCleanHtml(h) { return String(h || "").replace(/<(script|style|noscript|svg|template|iframe)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/\s(style|class|data-[\w-]+|on\w+)="[^"]*"/gi, "").slice(0, 2500000); }
+async function gxTakePage(html, text) {
+  const it = byId(GX.sel); if (!it) return;
+  if (GX.draft || GX.editing) { toast("Finish the open option first, then paste the page."); return; }
+  const pg = { html: gxCleanHtml(html), text: String(text || "").slice(0, 200000) };
+  const bl = (it.Choices || []).find(o => gxW(o.id).state === "blocked");
+  if (bl) { toast(`Auto Fill reads the page you copied for “${bl.Title}”.`); return gxAutoFill(it.id, bl.id, safeUrl(bl.link) || "", { page: pg }); }
+  const o = gxOption({ Title: "Pasted product", qty: it.qty || "", unit: "ea" }, it);
+  GX.work[o.id] = { state: "fill", host: "", autoTitle: o.Title, t0: Date.now(), ms: {} };
+  try { await upd("items/" + it.id, { Choices: ((byId(it.id) || it).Choices || []).concat([o]) }); } catch (e) { delete GX.work[o.id]; toast(errText(e)); gxPaint(); return; }
+  gxPaint(); gxAutoFill(it.id, o.id, "", { page: pg });
+}
+/* v75: a PDF dropped on its own becomes an option Auto Fill reads; a spec sheet, manual or the like is also kept as its document */
+async function gxTakePdf(file) {
+  const it = byId(GX.sel); if (!it) return;
+  const name = String(file.name || "PDF").replace(/\.pdf$/i, "").replace(/[_+]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "PDF";
+  const o = gxOption({ Title: name, qty: it.qty || "", unit: "ea" }, it);
+  GX.work[o.id] = { state: "fill", host: "", autoTitle: o.Title, t0: Date.now(), ms: {} };
+  try { await upd("items/" + it.id, { Choices: ((byId(it.id) || it).Choices || []).concat([o]) }); } catch (e) { delete GX.work[o.id]; toast(errText(e)); gxPaint(); return; }
+  gxPaint();
+  const type = docTypeOf(name);
+  if (type !== "Other" && S.files) S.files.add(it.id, file, { kind: type, choiceId: o.id }).then(up => { const u = safeUrl(up && up.webUrl); if (u) return gxPatch(it.id, o.id, x => { const docs = gxMergeDocs(x.docs, [{ name, url: u, type }], safeUrl(x.specUrl)); return { docs, desc: withDocsLine(gxDesc(gxFields(Object.assign({}, x, { docs }))), docs) }; }); }).then(() => gxBg()).catch(() => {});
+  gxAutoFill(it.id, o.id, "", { pdfs: [file] });
+}
 /* everything dropped or pasted on the Gather page comes here */
 const gxIsPdfUrl = u => /\.pdf(\?|#|$)/i.test(u), gxIsImgUrl = u => /\.(jpe?g|png|webp|gif|avif)(\?|#|$)/i.test(u);
 async function gxTake(files, url) {
@@ -4739,6 +4820,7 @@ async function gxTake(files, url) {
     const bl = os.find(o => gxW(o.id).state === "blocked");
     if (bl && (imgs.length || pdfs.length)) { toast(`Auto Fill reads what you dropped for “${bl.Title}”.`); return gxAutoFill(it ? it.id : null, bl.id, safeUrl(bl.link), { imgs, pdfs }); }
     if (url && !gxIsPdfUrl(url) && !gxIsImgUrl(url)) return gxAddLink(url);
+    if (pdfs.length && !imgs.length && !url) return gxTakePdf(pdfs[0]);   // v75
     GX.draft = { qty: it && it.qty ? it.qty : "", unit: "ea" }; GX.docs = []; GX.capImgs = []; gxPaint();   // pictures or a PDF alone: a new option to fill in
   }
   if (imgs.length) gxTakeImgs(imgs, !!GX.editing);
@@ -4832,10 +4914,13 @@ window.addEventListener("dragleave", () => { if (!gxDepth) return; gxDepth = Mat
 window.addEventListener("dragover", e => { if (gxDepth && !GX.dragId) e.preventDefault(); });
 window.addEventListener("drop", e => { gxDepth = 0; gxVeil(false); if (e.defaultPrevented || GX.dragId || !gxDropOn()) return; e.preventDefault();
   const dt = e.dataTransfer; if (!dt) return; const uri = (dt.getData("text/uri-list") || "").split(/\r?\n/).find(x => x && !x.startsWith("#")) || "", txt = (dt.getData("text/plain") || "").trim();
+  if (!dt.files.length && !uri && !/^https?:\/\/\S+$/.test(txt) && txt.length >= 200) return gxTakePage(dt.getData("text/html") || "", txt);   // v75: dragged page text
   gxTake(dt.files, (uri || (/^https?:\/\/\S+$/.test(txt) ? txt : "")).trim()); });
 document.addEventListener("paste", e => { const t = e.target; if (!gxDropOn() || (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable))) return;
   const files = [...((e.clipboardData && e.clipboardData.files) || [])], txt = ((e.clipboardData && e.clipboardData.getData("text")) || "").trim();
-  if (files.length || /^https?:\/\/\S+$/.test(txt)) { e.preventDefault(); gxTake(files, /^https?:\/\/\S+$/.test(txt) ? txt : ""); } });
+  if (files.length || /^https?:\/\/\S+$/.test(txt)) { e.preventDefault(); gxTake(files, /^https?:\/\/\S+$/.test(txt) ? txt : ""); return; }
+  if (txt.length >= 200) { e.preventDefault(); gxTakePage((e.clipboardData && e.clipboardData.getData("text/html")) || "", txt); return; }   // v75: a copied product page
+  if (txt) toast("Paste a product link, or the whole product page (" + GX_MOD + "A then " + GX_MOD + "C on its page)."); });
 document.addEventListener("submit", e => { if (e.target.id !== "gxAsk") return; e.preventDefault(); const v = ($("#gxLink") || {}).value || ""; if (v.trim()) gxAddLink(v.trim()); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && e.target.matches && e.target.matches("[data-cvq]")) { e.preventDefault(); actions["cv-find-x"](); return; } });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && GX.lib) { GX.lib = false; gxPaint(); } });

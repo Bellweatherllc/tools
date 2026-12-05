@@ -26,7 +26,7 @@ Last updated: 2026-12-04
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v74 |
+| Selections · Design | `selections/design.html` | v75 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v30 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-05** — **Selections Design v74 → v75 and `gatherProduct`** (Byron: "I need it to fly"): **faster Auto Fill.** Server: pages are read by Claude Haiku 5.5 (low effort, thinking off; a refusal is retried once on Sonnet 5.5), documents searched by Haiku, Look elsewhere on Sonnet 5.5 (Opus only for the dependency check); the page text sent is the product's part (16,000 characters, spec lines first; was 40,000); the page's own product data wins for name, maker, model, finish, price; the instance remembers a checked sign-in (5 min), a fetched page (3 min, so the quick read and Auto Fill fetch it once) and a site that refused (30 min); the quick read returns the first picture's address instead of downloading it; `{html, text}` (a page copied in the browser, or a PDF's text) is read as the page without fetching. Page: the shop's picture shows at once, a copy is saved to the files library in the background; **copy the page (Ctrl+A, Ctrl+C) and paste** on Gather: Auto Fill reads it (for the option a shop blocked, or as a new option); **a PDF dropped on its own** becomes an option Auto Fill reads, read in the browser with pdf.js 3.11.174 (cdnjs; text and a picture of page 1; a scanned PDF is still sent whole), and a spec sheet, manual or the like is kept as its document; shops that block tools are remembered in the browser for 14 days, so their next link asks for a copy at once (Try the link asks again); each card says how long Auto Fill took; tips for the fastest Auto Fill in the panel.
 - **2026-12-05** — **Selections Design v73 → v74** (Byron): **Gather layout.** Gather status (rings and tier bars) sits beside the project name; Project settings is a gear at the top right; the header and tabs stay put on every Design tab (tabs stop where Gather’s panel starts). Gather: selection list and Show / search on the left, the selection and its option cards under it; the Add an option panel (120px drop box, Auto Fill, Hand Fill, Library) with Dependencies below it, level with the tabs and pinned while scrolling. At 1100px and under, the panel is a slim bar pinned to the top of the window and Dependencies sit under the selection’s name.
 - **2026-12-04** — **Selections Design v72 → v73** (Byron): **Gather’s Inbox removed entirely** (the button, its view, Move to…, saving and loading). Every option now goes straight onto a selection.
 - **2026-12-04** — **Selections Design v71 → v72**: fix: on Gather, a drop with nothing usable (plain text, or no data) no longer opens an empty option form (the next link dropped then went into it as a document); a drop without data no longer throws.
