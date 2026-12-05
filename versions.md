@@ -26,7 +26,7 @@ Last updated: 2026-12-04
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v73 |
+| Selections · Design | `selections/design.html` | v74 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v27 |
 | Selections · Field Mechanic | `selections/field-view.html` | v30 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-05** — **Selections Design v73 → v74** (Byron): **Gather layout.** Gather status (rings and tier bars) sits beside the project name; Project settings is a gear at the top right; the header and tabs stay put on every Design tab (tabs stop where Gather’s panel starts). Gather: selection list and Show / search on the left, the selection and its option cards under it; the Add an option panel (120px drop box, Auto Fill, Hand Fill, Library) with Dependencies below it, level with the tabs and pinned while scrolling. At 1100px and under, the panel is a slim bar pinned to the top of the window and Dependencies sit under the selection’s name.
 - **2026-12-04** — **Selections Design v72 → v73** (Byron): **Gather’s Inbox removed entirely** (the button, its view, Move to…, saving and loading). Every option now goes straight onto a selection.
 - **2026-12-04** — **Selections Design v71 → v72**: fix: on Gather, a drop with nothing usable (plain text, or no data) no longer opens an empty option form (the next link dropped then went into it as a document); a drop without data no longer throws.
 - **2026-12-04** — **Selections Design v70 → v71** (Byron): **Gather redesign.** Screen tabs right under the project name, then Gathered / Approved rings and a bar per tier in Roman numerals (a selection with no tier is Tier III). Menus: Group by Room / Tier, Show All · Gather · Unresolved · Approved (· Dependencies), search (a lens under 1180px); a tinted row beneath with the rooms or tiers and the Inbox. Each selection: a side panel with Add an option (drop square, **Auto Fill**, **Hand Fill**, Library) and Dependencies (**Check job**); drop or paste anywhere in the window. **Layered Auto Fill:** a dropped link saves the option at once (name, link, first picture, price), Auto Fill fills in from that page, documents are found in the background; More pictures and Look elsewhere (same product, other sites) on choice; a shop that blocks us says so and offers Look elsewhere or a screenshot/PDF. Cards: actions on top, Approve → ✓ Approved + Undo (BuilderTrend still stores Selected), Remove asks first. Editing saves as you type. Documents: name + link (type from the name). Server: `gatherProduct` answers in layers (`quick`, `pageOnly`/`docsLater`, `docs`, `elsewhere`, `pics`).
