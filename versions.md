@@ -29,8 +29,8 @@ Last updated: 2026-12-07
 | Selections · Design | `selections/design.html` | v79 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v28 |
-| Selections · Field Mechanic | `selections/field-view.html` | v33 |
-| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
+| Selections · Field Mechanic | `selections/field-view.html` | v34 |
+| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v2 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
 | Selections (home) | `selections/index.html` | v27 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-07** — **Selections Field Mechanic v33 → v34 and its phone frame (`field-phone.html` v1 → v2)** (Byron): on a computer, the phone shows Field Mechanic exactly as a phone does (Bellweather mark and "Selections", no screen links), and the **Selections top bar with the Sales · Design · LC · Warehouse · FM links now sits above the phone**. The links open on the project shown in the phone; the bar's dot, name and version follow the screen inside. The "shown as on an iPhone 17 Pro · Full width" line sits under the bar.
 - **2026-12-07** — **Selections Field Mechanic v32 → v33 and its manual** (Byron): on a phone the top bar shows the **Bellweather mark and "Selections"** again (the shared bar hides them on narrow screens to make room for the screen links, which a phone no longer has). **Help opens the manual in the same tab on a phone**, and `field-manual.html` has a **Back** button at the top right: it goes back to Field Mechanic as it was; a manual opened in a new tab (on a computer) closes, or opens Field Mechanic if the browser won't close it.
 - **2026-12-07** — **Selections Field Mechanic v31 → v32 and LC v27 → v28** (Byron): **files of removed or not-chosen options are hidden**, as on the Design screen (v79). Pictures and manuals tagged to an option that was removed or declined, or to one not chosen when the selection has a Selected option, are left out of the item's files (Field: pictures and Manuals & files; LC: Files and the Trade kit). Files of the selection itself and of its kept options stay. Nothing is deleted.
 - **2026-12-07** — **Selections Design v78 → v79** (Byron): **tidier Pictures & manuals on a selection's panel.** Files of options that were removed, or not chosen once the selection is approved, are left out of the list: a line counts them, with Show (each says "option removed" or "not chosen") and Delete all (asks again). **Delete any file**: × on each file, asks "Delete?" first. Deleted files go to the SharePoint recycle bin (93 days). Nothing is deleted on its own; an option whose main picture is deleted falls back to its next one.
