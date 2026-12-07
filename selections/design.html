@@ -829,6 +829,10 @@ dialog.modal{width:min(760px,calc(100% - 24px));max-height:calc(100% - 48px);bor
 .fth{display:grid;place-items:center;aspect-ratio:1;background:var(--soft);border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
 .fth img{width:100%;height:100%;object-fit:cover;display:block}
 .fnm{overflow-wrap:anywhere}
+.ffw{position:relative}.ffw .ffdel{position:absolute;top:4px;right:4px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.92);color:var(--muted);font:600 13px/1 inherit;cursor:pointer;opacity:0;transition:opacity .12s}
+.ffw:hover .ffdel,.ffw .ffdel:focus-visible,.ffw .ffdel[data-armed="1"]{opacity:1}.ffw .ffdel[data-armed="1"]{color:#fff;background:#b42318;border-color:#b42318;font-size:11px}
+@media (hover:none){.ffw .ffdel{opacity:1}}
+.fold{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:13px;color:var(--muted)}.fold span{flex:1;min-width:180px}.ffold{opacity:.8}
 .fqrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .fqn{flex:1 1 170px;min-width:0;overflow-wrap:anywhere}
 .fqx{border:0;background:none;font-size:22px;line-height:1;color:var(--muted);padding:2px 8px;cursor:pointer}
@@ -1388,7 +1392,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v78';
+const CORE_VERSION = 'v79';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -1907,11 +1911,11 @@ const CORE_VERSION = 'v78';
     kinds:FILE_KINDS, guess:guessKind, errText:fileErrText, size:fmtSize,
     async list(itemId){
       if(LINK){ const m=meta.get(itemId); if(!m) return []; const back=new Map(); if(m.choices) for(const [oid,c] of m.choices) back.set(String(c.spId),oid);
-        return ((LINKDATA&&LINKDATA.files)||[]).filter(f=>f.sel===m.spId).map(f=>({id:f.id,name:f.name,kind:f.kind,url:'',choiceId:back.get(f.choice)||''})); }
+        return ((LINKDATA&&LINKDATA.files)||[]).filter(f=>f.sel===m.spId).map(f=>({id:f.id,name:f.name,kind:f.kind,url:'',choiceId:back.get(f.choice)||'',choiceSp:f.choice?String(f.choice):''})); }
       const m=meta.get(itemId); if(!m) return [];
       const back=new Map(); if(m.choices) for(const [oid,c] of m.choices) back.set(String(c.spId),oid);
       return (await libRows()).filter(x=>String(x.fields.SelectionLookupId)===m.spId).map(x=>{ const d=x.driveItem||{};
-        return {id:x.id,name:d.name||x.fields.FileLeafRef||'File',kind:x.fields.Kind||'',url:d.webUrl||'',choiceId:back.get(String(x.fields.ChoiceLookupId))||''}; });
+        const cs=x.fields.ChoiceLookupId; return {id:x.id,name:d.name||x.fields.FileLeafRef||'File',kind:x.fields.Kind||'',url:d.webUrl||'',choiceId:back.get(String(cs))||'',choiceSp:cs!=null&&cs!==''?String(cs):''}; });
     },
     async download(rowId){   // the full picture, for background removal: the driveItem's pre-authorised download address
       const it=await g(`${LISTS}/CORE_SelectionFiles/items/${rowId}/driveItem?$select=id,name,file,@microsoft.graph.downloadUrl`);
@@ -3304,10 +3308,16 @@ const fileExt = n => (String(n).split(".").pop() || "").toUpperCase().slice(0, 4
 function filesInnerHtml(it) {
   const q = fq(it.id), rows = (S.fileRows || {})[it.id], opts = it.Choices || [], busy = q.entries.some(x => x.state === "up");
   const todo = q.entries.filter(x => x.state === "ready" || x.state === "err");
+  const g = rows ? fileGroups(it, rows) : null, shown = g && S.fileOld === it.id;
+  const tile = (f, why) => { const o = opts.find(x => x.id === f.choiceId);
+    return `<div class="ffw"><a class="ffile" href="${esc(safeUrl(f.url) || "#")}" target="_blank" rel="noopener" data-tip="${esc(f.name)}"><span class="fth"${f.kind === "Image" ? ` data-fth="${esc(f.id)}"` : ""}>${f.kind === "Image" ? "" : esc(fileExt(f.name))}</span><span class="fnm">${esc(f.name)}</span><span class="muted">${esc(f.kind || "File")}${o ? ", " + esc(o.Title) : ""}${why ? " · " + why : ""}</span></a>`
+      + `<button class="ffdel" type="button" data-act="f-del" data-id="${esc(it.id)}" data-row="${esc(f.id)}" data-confirm="Delete?" aria-label="Delete ${esc(f.name)}" data-tip="Delete this file" data-tip-d="It goes to the SharePoint recycle bin (restorable for 93 days)">×</button></div>`; };
+  const old = g && g.old.length ? `<div class="fold"><span>${g.old.length} file${g.old.length === 1 ? "" : "s"} from removed or not-chosen options${shown ? "" : ", hidden"}</span>
+      <button class="btn small quiet" type="button" data-act="f-old" data-id="${esc(it.id)}">${shown ? "Hide" : "Show"}</button>
+      <button class="btn small danger" type="button" data-act="f-delold" data-id="${esc(it.id)}" data-confirm="Click again to delete ${g.old.length}">Delete ${g.old.length === 1 ? "it" : "all " + g.old.length}</button></div>
+      ${shown ? `<div class="ffiles ffold">${g.old.map(([f, why]) => tile(f, why)).join("")}</div>` : ""}` : "";
   const list = rows == null ? `<p class="muted" style="margin:0 0 8px">Loading…</p>`
-    : rows.length ? `<div class="ffiles">${rows.map(f => { const o = opts.find(x => x.id === f.choiceId);
-        return `<a class="ffile" href="${esc(safeUrl(f.url) || "#")}" target="_blank" rel="noopener" data-tip="${esc(f.name)}"><span class="fth"${f.kind === "Image" ? ` data-fth="${esc(f.id)}"` : ""}>${f.kind === "Image" ? "" : esc(fileExt(f.name))}</span><span class="fnm">${esc(f.name)}</span><span class="muted">${esc(f.kind || "File")}${o ? ", " + esc(o.Title) : ""}</span></a>`; }).join("")}</div>`
-    : `<p class="muted" style="margin:0 0 8px">No pictures or manuals yet.</p>`;
+    : (g.cur.length ? `<div class="ffiles">${g.cur.map(f => tile(f)).join("")}</div>` : `<p class="muted" style="margin:0 0 8px">No pictures or manuals yet.</p>`) + old;
   const choice = opts.length ? `<div class="field" style="margin:0 0 6px"><label class="f" for="f-choice">Attach to</label><select class="input" id="f-choice"${busy ? " disabled" : ""}><option value="">This selection</option>${opts.map(o => `<option value="${esc(o.id)}"${q.choice === o.id ? " selected" : ""}>${esc(o.Title)}</option>`).join("")}</select></div>` : "";
   const queue = q.entries.map((x, i) => `<div class="fqrow" data-i="${i}"><span class="fqn">${esc(x.file.name)} <span class="muted">${esc(S.files.size(x.file.size))}</span></span>`
     + (x.state === "up" ? `<span class="muted">${Math.round(x.pct * 100)}%</span>`
@@ -3316,6 +3326,31 @@ function filesInnerHtml(it) {
   return `<h3>Pictures &amp; manuals</h3><p class="muted" style="font-size:13px;margin:-4px 0 8px">Field staff see pictures, manuals and cut sheets here. Quote files are never shown to them.</p>${list}${choice}
     <label class="fdrop" tabindex="0" aria-label="Add files. Drop them here or press Enter to choose.">Drop pictures or manuals here, paste, or <u>choose files</u><input type="file" multiple hidden></label>
     <div aria-live="polite">${queue}${todo.length ? `<div class="fqa"><button class="btn primary" data-act="f-add" data-id="${esc(it.id)}"${busy ? " disabled" : ""}>Add ${todo.length} file${todo.length === 1 ? "" : "s"}</button></div>` : ""}</div>`;
+}
+/* v79 (Byron, 2026-12-07): files of options that were removed, or not chosen once the selection is approved, are kept out of the
+   list (counted, with Show and Delete all). Nothing is deleted on its own: Design deletes a file only on a person's click, and a
+   deleted file goes to the SharePoint recycle bin. Pictures and manuals of the selection itself and of live options stay in the list. */
+function fileGroups(it, rows) {
+  const opts = it.Choices || [], c = chosen(it), keep = new Set([c].concat(alsoChosen(it)).filter(Boolean).map(o => o.id)), cur = [], old = [];
+  for (const f of rows) {
+    const o = f.choiceId ? opts.find(x => x.id === f.choiceId) : null;
+    if (!f.choiceId && !f.choiceSp) cur.push(f);
+    else if (!o) old.push([f, "option removed"]);
+    else if (c && !keep.has(o.id)) old.push([f, "not chosen"]);
+    else cur.push(f);
+  }
+  return { cur, old };
+}
+async function fileDelete(itemId, rowIds) {
+  const it = byId(itemId); if (!it || !S.files || !S.files.remove) return 0; let n = 0;
+  for (const row of rowIds) { try { await S.files.remove(row); n++; } catch (_) {} }
+  if (S.fileRows) S.fileRows[itemId] = undefined; if (GX.rows) delete GX.rows[itemId];
+  if (typeof PIC !== "undefined" && PIC.rows) delete PIC.rows[itemId]; if (CV.rows) delete CV.rows[itemId];
+  const gone = new Set(rowIds.map(String)), cur = byId(itemId);   // an option whose main picture was deleted falls back to its next one
+  if (cur && (cur.Choices || []).some(o => o.thumbRow && gone.has(String(o.thumbRow))))
+    try { await upd("items/" + itemId, { Choices: cur.Choices.map(o => o.thumbRow && gone.has(String(o.thumbRow)) ? (o = Object.assign({}, o), delete o.thumbRow, o) : o) }); } catch (_) {}
+  toast(n === rowIds.length ? (n === 1 ? "File deleted. It’s in the SharePoint recycle bin for 93 days." : n + " files deleted. They’re in the SharePoint recycle bin for 93 days.") : `${n} of ${rowIds.length} deleted. Try again for the rest.`);
+  await loadFiles(itemId); return n;
 }
 function filesSecHtml(it) { return S.files ? `<section class="d-sec" id="d-files" data-id="${esc(it.id)}">${filesInnerHtml(it)}</section>` : ""; }
 function paintFiles(id) { const sec = document.getElementById("d-files"), it = byId(id); if (!sec || sec.dataset.id !== id || !it) return; sec.innerHTML = filesInnerHtml(it); paintThumbs(); }
@@ -3867,6 +3902,10 @@ const actions = {
   "sched-issue": a => { if (!armConfirm(a)) return; schedIssue(); },
   "sched-print": () => { try { window.print(); } catch (_) { toast("Printing isn’t available in this view."); } },
   "f-add": a => fqRun(a.dataset.id),
+  "f-del": a => { if (!armConfirm(a)) return; fileDelete(a.dataset.id, [a.dataset.row]); },
+  "f-old": a => { S.fileOld = S.fileOld === a.dataset.id ? null : a.dataset.id; paintFiles(a.dataset.id); },
+  "f-delold": a => { if (!armConfirm(a)) return; const it = byId(a.dataset.id), rows = (S.fileRows || {})[a.dataset.id]; if (!it || !rows) return;
+    a.disabled = true; fileDelete(it.id, fileGroups(it, rows).old.map(([f]) => f.id)); },
   "f-rm": a => { const q = fq(a.dataset.id); q.entries.splice(+a.dataset.i, 1); paintFiles(a.dataset.id); },
   "img-main": a => { const o = S.optDraft; if (!o) return; const all = optImgs(o); const [m] = all.splice(+a.dataset.i, 1); if (m) all.unshift(m); o.image = all[0] || null; o.images = all.slice(1); S.drawerDirty = true; const b = $("#o-imgs"); if (b) b.innerHTML = optImgsHtml(o); },
   "img-del": a => { const o = S.optDraft; if (!o) return; const all = optImgs(o); all.splice(+a.dataset.i, 1); o.image = all[0] || null; o.images = all.slice(1); S.drawerDirty = true; const b = $("#o-imgs"); if (b) b.innerHTML = optImgsHtml(o); },
