@@ -129,6 +129,18 @@ main{padding:10px 12px 110px;max-width:720px;margin:0 auto}
 .frow .fk{display:block;font:600 11px/1.2 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
 .shbtn{flex:none;width:44px;height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--navy)}
 .shbtn:active{background:var(--cotton)}
+.frow a.shbtn{flex:none;display:flex;padding:0;text-decoration:none}
+.frow .shbtn+.shbtn{margin-left:-4px}
+/* v35: comments; where on site */
+.cml{list-style:none;margin:0;padding:0}.cml li{padding:8px 0;border-bottom:1px solid var(--line)}.cml li:last-child{border-bottom:0}
+.cmh{font:600 12px/1.2 var(--sans);color:var(--muted);margin-bottom:3px}.cmb{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.cmmore summary{cursor:pointer;color:var(--navy);font-weight:600;padding:6px 0}
+.spotdlg{position:fixed;inset:0;z-index:60;background:rgba(20,24,32,.45);display:flex;align-items:flex-end;justify-content:center}
+.spotbox{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.spotbox h3{margin:0 0 4px;font:500 20px/1.2 'Swear Text',Georgia,serif}.spotbox .note{margin:0 0 12px}
+.spotl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.spotl .btn{justify-content:center}.spotl .btn.on{outline:2px solid var(--navy)}
+.spoto{display:flex;gap:8px;margin-bottom:8px}.spoto input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.spotbox .link{display:block;margin:6px auto 0}
 .fl{display:block;padding:11px 0;color:var(--navy);font-weight:600;overflow-wrap:anywhere}
 .card .main{flex:1;min-width:0}
 .card .t{font-weight:600;font-size:15.5px}
@@ -248,7 +260,7 @@ html.fm-stub body header.bwtb .bwtb-title{display:inline!important;font-size:17p
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v34';
+const CORE_VERSION = 'v35';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* The top bar's Sales · Design · LC · Warehouse · FM links (lib/selections-nav.js) replace the old "← <X> View" Back button (2026-12-01).
    They open on the project shown here: window.__backJob below. */
@@ -290,7 +302,8 @@ async function loadNames(){ try{ const rows=await gAll(`${LISTS}/CORE_Projects/i
   catch(e){ console.warn('Field: could not read Project Names from CORE_Projects; showing Job Codes',e); } }
 const jobFilter=job=>`$filter=fields/Job eq '${encodeURIComponent(String(job).replace(/'/g,"''"))}'`;
 const SEL_FIELDS='Title,Job,Category,Location,DueDate,Ordered,OrderDate,LeadTime,OnHandLocation,DateReceived,Notes,DesignStatus,DesignKey,OpsData,CoreEditedFields';
-const CH_FIELDS='Title,Job,SelectionLookupId,Description,ChoiceStatus,DesignData';   // DesignData: Design's main picture (thumbRow, cutoutOff)
+const CH_FIELDS='Title,Job,SelectionLookupId,Description,ChoiceStatus,DesignData';
+const CM_FIELDS='Title,Job,SelectionLookupId,PostedBy,PostedAt,Body';   // v35: the comments designers and LCs leave on a selection (read only here)   // DesignData: Design's main picture (thumbRow, cutoutOff)
 const day=v=>v?String(v).slice(0,10):null;
 
 async function loadJobs(){
@@ -304,16 +317,19 @@ async function loadJobs(){
 const cache=new Map();
 async function loadJob(job){
   if(cache.has(job)) return cache.get(job);
-  const [sel,cho]=await Promise.all([
+  const [sel,cho,com]=await Promise.all([
     gAll(`${LISTS}/CORE_Selections/items?${jobFilter(job)}&$expand=fields($select=${SEL_FIELDS})&$top=999`),
-    gAll(`${LISTS}/CORE_SelectionChoices/items?${jobFilter(job)}&$expand=fields($select=${CH_FIELDS})&$top=999`)]);
+    gAll(`${LISTS}/CORE_SelectionChoices/items?${jobFilter(job)}&$expand=fields($select=${CH_FIELDS})&$top=999`),
+    gAll(`${LISTS}/CORE_SelectionComments/items?${jobFilter(job)}&$expand=fields($select=${CM_FIELDS})&$top=999`).catch(()=>[])]);   // v35; an optional list
+  const cmBy=new Map(); for(const m of com){ const f=m.fields||{}; if(!f.Body) continue; const k=String(f.SelectionLookupId); if(!cmBy.has(k)) cmBy.set(k,[]); cmBy.get(k).push({by:f.PostedBy||'',at:f.PostedAt||'',body:String(f.Body)}); }
+  cmBy.forEach(L=>L.sort((a,b)=>String(b.at).localeCompare(String(a.at))));   // newest first
   const chBy=new Map(); KEEP_CH.set(job,keepSet(cho.map(c=>({id:c.id,...c.fields}))));   // v32
   for(const c of cho){ if(c.fields.ChoiceStatus&&c.fields.ChoiceStatus!=='Selected') continue; const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push({...c.fields,_id:String(c.id)}); }
   const items=sel.filter(x=>x.fields.DesignStatus!=='removed').map(x=>{ const f=x.fields; const loc=f.Location||'Unassigned';
     const ops=parseJ(f.OpsData), ck=ops.checkin||{};
     return {id:String(x.id), key:f.DesignKey||('sp-'+x.id), edited:edSet(f.CoreEditedFields), ops, installed:ck.installedAt||null, job:f.Job, title:f.Title||'', room:loc, short:shortTitle(f.Title||'',loc), category:f.Category||'',
       ordered:f.Ordered||'', orderDate:day(f.OrderDate), leadTime:f.LeadTime||'', onHand:f.OnHandLocation||'', received:day(f.DateReceived), dueDate:day(f.DueDate),
-      notes:f.Notes||'', choices:chBy.get(String(x.id))||[]}; });
+      notes:f.Notes||'', choices:chBy.get(String(x.id))||[], comments:cmBy.get(String(x.id))||[]}; });
   items.forEach(i=>{ i.state=stateOf(i); i.specs=i.choices.flatMap(c=>parseSpecs(c.Description)); i.hay=haystack(i); });
   cache.set(job,items); return items;
 }
@@ -426,6 +442,12 @@ async function lazyThumbs(){   // only cards scrolled near the screen ask Graph 
    Product and spec-sheet links are the public URLs already written in a choice's description. The Share button opens the phone's own share sheet;
    a SharePoint file link only opens for people with access, so each row says who it opens for. */
 const SHARE_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const MAIL_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>';
+/* v35 (FM meeting, 2026-12-07): Email beside Share. Opens the phone's mail app with the item and the link filled in; no address, so the person picks. */
+function mailHref(i,kind,who,name,url){
+  const subj=`${i.short} – ${kind}`, body=`${i.job} · ${i.room} · ${i.short}\n\n${kind}: ${name}\n${url}`+(who==='staff only'?'\n\n(Opens for Bellweather staff signed in to SharePoint.)':'');
+  return 'mailto:?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body);
+}
 const PRIVATE_HOST=/(^|\.)(sharepoint\.com|buildertrend\.(net|com)|onedrive\.live\.com|1drv\.ms)$/i;
 function productLinks(choices){
   const out=[], seen=new Set();
@@ -443,11 +465,17 @@ function renderFiles(i,files){
   const rank=k=>({manual:0,'cut sheet':1}[k]??2);
   const fl=(files||[]).slice().sort((a,b)=>rank(fileKind(a))-rank(fileKind(b)));
   const links=productLinks(i.choices);
-  const row=(kind,who,name,url)=>`<div class="frow"><a href="${esc(url)}" target="_blank" rel="noopener"><span class="fk">${esc(kind)} · ${who}</span>${esc(name)}</a><button class="shbtn" data-su="${esc(url)}" data-st="${esc(name)}" aria-label="Share ${esc(name)}">${SHARE_SVG}</button></div>`;
+  const row=(kind,who,name,url)=>`<div class="frow"><a href="${esc(url)}" target="_blank" rel="noopener"><span class="fk">${esc(kind)} · ${who}</span>${esc(name)}</a><a class="shbtn" href="${esc(mailHref(i,kind,who,name,url))}" aria-label="Email ${esc(name)}" data-tip="Email this link">${MAIL_SVG}</a><button class="shbtn" data-su="${esc(url)}" data-st="${esc(name)}" aria-label="Share ${esc(name)}">${SHARE_SVG}</button></div>`;
   const rows=fl.map(x=>{ const d=x.driveItem||{}, k=fileKind(x); return row(KIND_LABEL[k]||'File','staff only',d.name||x.fields.FileLeafRef||'File',d.webUrl||'#'); })
     .concat(links.map(l=>row(l.kind,'opens for anyone',l.host,l.url)));
   el.classList.toggle('hidden',!rows.length);
   el.innerHTML=rows.length?'<h4>Manuals &amp; files</h4>'+rows.join(''):'';
+}
+function commentsHtml(i){   // v35: the latest three, the rest behind "Show all"
+  const L=i.comments||[]; if(!L.length) return '';
+  const when=t=>{ const d=new Date(t); return isNaN(d)?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
+  const li=c=>`<li><div class="cmh">${esc(c.by||'Someone')}${when(c.at)?' · '+esc(when(c.at)):''}</div><div class="cmb">${esc(c.body)}</div></li>`;
+  return `<div class="sec" id="sComments"><h4>Comments</h4><ul class="cml">${L.slice(0,3).map(li).join('')}</ul>${L.length>3?`<details class="cmmore"><summary>Show all ${L.length}</summary><ul class="cml">${L.slice(3).map(li).join('')}</ul></details>`:''}</div>`;
 }
 async function shareLink(url,title){
   if(navigator.share){ try{ await navigator.share({title,text:title,url}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }   // cancelled = do nothing
@@ -461,7 +489,7 @@ function shortTitle(t,room){ const m=t.match(/^([^:]+):\s*(.+)$/); if(m&&m[1].tr
 function stateOf(i){
   const oh=i.onHand.trim(), ord=i.ordered.trim();
   if(i.installed) return {k:'site',label:'Installed'};
-  if(/^on\s?-?site$/i.test(oh)) return {k:'site',label:'On site'};
+  { const m=oh.match(/^on\s?-?site(?:\s*[,:\u2013-]\s*(.+))?$/i); if(m) return {k:'site',label:'On site',spot:(m[1]||'').trim()}; }   // v35: "Onsite, Garage"
   if(/^owner/i.test(oh)||/^(no,\s*)?owner/i.test(ord)) return {k:'own',label:'Owner supplied'};
   if(oh) return {k:'store',label:oh.replace(/^stokley,?\s*/i,'Stokley ')};
   if(i.received) return {k:'store',label:'Received'};
@@ -481,7 +509,7 @@ function parseSpecs(desc){
   }
   return out;
 }
-function haystack(i){ return [i.title,i.room,i.category,i.onHand,i.ordered,i.notes,...i.choices.map(c=>c.Title+' '+(c.Description||''))].join(' ').toLowerCase(); }
+function haystack(i){ return [i.title,i.room,i.category,i.onHand,i.ordered,i.notes,...i.choices.map(c=>c.Title+' '+(c.Description||'')),...(i.comments||[]).map(c=>c.body)].join(' ').toLowerCase(); }   // v35: comments too
 
 /* ── UI state ───────────────────────────────────────────────────────────── */
 const $=id=>document.getElementById(id);
@@ -497,7 +525,7 @@ const matches=i=>terms().every(t=>i.hay.includes(t));
 const tradeOf=i=>i.category.replace(/^\d+\s*-\s*/,'')||'Other';
 const fmtDate=d=>{ if(!d) return ''; const t=new Date(d+'T12:00:00'); return isNaN(t)?d:t.toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._h); toast._h=setTimeout(()=>t.classList.remove('show'),3200); }
-const tag=i=>`<span class="tag t-${i.state.k}">${esc(i.state.label)}</span>`;
+const tag=i=>`<span class="tag t-${i.state.k}">${esc(i.state.label)}${i.state.spot?' · '+esc(i.state.spot):''}</span>`;
 function specChips(i){ const seen=new Set(); const chips=[];
   const rank=s=>CHIP_KEYS.findIndex(k=>k.toLowerCase()===s.k.toLowerCase());
   for(const s of i.specs.filter(s=>rank(s)>=0).sort((a,b)=>rank(a)-rank(b))){ const key=s.k.replace(/ #$/,''); if(seen.has(key.toLowerCase())) continue; seen.add(key.toLowerCase()); chips.push(`<span class="spec"><b>${esc(key)}</b> ${hl(s.v)}</span>`); if(chips.length>=3) break; }
@@ -611,13 +639,14 @@ function openSheet(id,keepTop){
   const i=items.find(x=>x.id===id); if(!i) return;
   const here=['site','store','own'].includes(i.state.k), ck=i.ops.checkin||{}, isoDay=ms=>ms?new Date(ms).toISOString().slice(0,10):'';
   // the status tag above already says where it is, so this block only holds the dates
-  const sl=String(i.state.label).trim(), whereTxt=i.state.k==='store'?(sl==='Received'?'Received, no location noted':sl==='Stokley'?'Stokley, no bay noted':sl):(['site','own'].includes(i.state.k)?sl:'');
+  const sl=String(i.state.label).trim(), whereTxt=i.state.k==='store'?(sl==='Received'?'Received, no location noted':sl==='Stokley'?'Stokley, no bay noted':sl):(['site','own'].includes(i.state.k)?sl+(i.state.label==='On site'?(i.state.spot?', '+i.state.spot:', in its room'):''):'');
   const where=[whereTxt?['Where',whereTxt]:null,orderedText(i)?['Ordered',orderedText(i)]:null,(!here&&i.leadTime)?['Lead time',i.leadTime]:null,i.received?['Received',fmtDate(i.received)]:null,
     (i.state.k==='site'&&ck.pulledAt)?['Brought to site',fmtDate(isoDay(ck.pulledAt))]:null,i.installed?['Installed',fmtDate(i.installed)]:null].filter(Boolean);
   const acts=[
     !['site','need'].includes(i.state.k)?`<button class="btn" data-act="site" data-id="${i.id}">Brought to site</button>`:'',
     i.state.label==='On site'?`<button class="btn" data-act="installed" data-id="${i.id}">Mark installed</button>`:'',
     i.state.label==='Installed'?`<button class="btn ghost" data-act="uninstall" data-id="${i.id}">Undo installed</button>`:'',
+    i.state.label==='On site'?`<button class="btn ghost" data-act="spot" data-id="${i.id}">Where on site…</button>`:'',
     i.state.k==='site'&&i.state.label!=='Installed'?`<button class="btn ghost" data-act="back" data-id="${i.id}">Back to Stokley…</button>`:''].join('');
   const specs=i.specs.filter((s,n,a)=>a.findIndex(x=>x.k.toLowerCase()===s.k.toLowerCase()&&x.v===s.v)===n);
   const known=filesDone.has(i.job), hasImg=known&&(filesDone.get(i.job)||[]).some(x=>String(x.fields.SelectionLookupId)===i.id&&isImg(x));   // until the library answers, start slim
@@ -631,6 +660,7 @@ function openSheet(id,keepTop){
       (specs.length?`<dl class="kv">${specs.slice(0,14).map(s=>`<dt>${esc(s.k)}</dt><dd>${esc(s.v)}</dd>`).join('')}</dl>`:'')+
       `</div>`).join('')}
     <div class="sec hidden" id="sFiles" data-id="${i.id}"></div>
+    ${commentsHtml(i)}
     <div class="sec"><h4>Notes</h4><textarea id="nNotes" rows="3" placeholder="e.g. 2 of 3 boxes on site, one cracked">${esc(i.notes)}</textarea><div class="acts"><button class="btn ghost" data-act="notes" data-id="${i.id}">Save notes</button></div></div>
     ${i.choices.some(c=>c.Description)?`<div class="sec"><h4>Full description</h4>${i.choices.map(c=>c.Description?`<details style="margin-top:4px"><summary>${i.choices.length>1?esc(c.Title):'Show'}</summary><div class="desc">${esc(c.Description)}</div></details>`:'').join('')}</div>`:''}`;
   // Manuals & files are drawn before the scroll position is restored (product links at once, files too if the library already answered); otherwise the sheet is too short and the position is clamped.
@@ -690,18 +720,41 @@ $('q').addEventListener('input',e=>{ q=e.target.value.trim(); render(); });
 $('qClear').onclick=()=>{ q=''; $('q').value=''; render(); $('q').focus(); };
 $('jobBtn').onclick=()=>openJobs();
 document.addEventListener('toggle',e=>{ if(e.target&&e.target.id==='hereBox') hereOpen=e.target.open; },true);   // keep the On site list open or shut across re-renders
-const onSitePatch=i=>({checkin:{pulledAt:Date.now(),pulledFrom:i.onHand||null,pulledBy:ME},changes:{onHand:'Onsite',...(i.received?{}:{received:new Date().toISOString().slice(0,10)})}});
+const onSiteVal=spot=>spot?'Onsite, '+spot:'Onsite';
+const onSitePatch=(i,spot)=>({checkin:{pulledAt:Date.now(),pulledFrom:i.onHand||null,pulledBy:ME},changes:{onHand:onSiteVal(spot),...(i.received?{}:{received:new Date().toISOString().slice(0,10)})}});
+/* v35 (FM meeting, 2026-12-07): where on site, when its room isn't ready. A short list plus Other; saved in OnHandLocation as "Onsite, Garage".
+   Resolves '' for "in its room", the spot's name, or null when cancelled. */
+const SPOTS=['Garage','Basement','Staging area'];
+function pickSpot(n,cur){
+  return new Promise(res=>{
+    const d=document.createElement('div'); d.className='spotdlg'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-labelledby','spotT');
+    const other=cur&&!SPOTS.includes(cur)?cur:'';
+    d.innerHTML=`<div class="spotbox"><h3 id="spotT">Where on site?</h3><p class="note">${n>1?n+' items':'This item'}. Pick where ${n>1?'they are':'it is'} if not in ${n>1?'their rooms':'its room'}.</p>
+      <div class="spotl"><button class="btn${!cur?' on':''}" data-spot="">In its room</button>${SPOTS.map(x=>`<button class="btn${cur===x?' on':''}" data-spot="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="spoto"><input id="spotIn" placeholder="Other, e.g. Den closet" value="${esc(other)}" maxlength="40" autocomplete="off"><button class="btn" data-spot-other>Save</button></div>
+      <button class="link" data-spot-cancel>Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done=v=>{ d.remove(); res(v); };
+    d.addEventListener('click',e=>{ const b=e.target.closest('[data-spot]'); if(b){ done(b.dataset.spot); return; }
+      if(e.target.closest('[data-spot-other]')){ const v=$('spotIn').value.trim().replace(/[,]/g,' '); if(v) done(v); else $('spotIn').focus(); return; }
+      if(e.target.closest('[data-spot-cancel]')||e.target===d) done(null); });
+    d.addEventListener('keydown',e=>{ if(e.key==='Escape') done(null); if(e.key==='Enter'&&e.target.id==='spotIn'){ e.preventDefault(); d.querySelector('[data-spot-other]').click(); } });
+    (d.querySelector('.btn.on')||d.querySelector('[data-spot]')).focus();
+  });
+}
 $('barClear').onclick=()=>{ picked.clear(); render(); };
 $('barBtn').onclick=async()=>{
   const list=items.filter(i=>picked.has(i.id)); if(list.length>10&&!confirm(`Mark ${list.length} items as brought to site?`)) return;
+  const spot=await pickSpot(list.length); if(spot===null) return;   // v35
   const btn=$('barBtn'); btn.disabled=true; let ok=0, bad=0;
-  for(const i of list){ const p=onSitePatch(i); try{ await save(i,p.changes,p.checkin); ok++; picked.delete(i.id); }catch(e){ bad++; } }
+  for(const i of list){ const p=onSitePatch(i,spot); try{ await save(i,p.changes,p.checkin); ok++; picked.delete(i.id); }catch(e){ bad++; } }
   btn.disabled=false; render(); toast(bad?`${ok} marked on site, ${bad} didn’t save. Try again.`:`${ok} item${ok===1?'':'s'} marked on site.`);
 };
 async function act(kind,id){
   const i=items.find(x=>x.id===id); if(!i) return;
   try{
-    if(kind==='site'){ const p=onSitePatch(i); await save(i,p.changes,p.checkin); toast('Marked on site.'); }
+    if(kind==='site'){ const spot=await pickSpot(1); if(spot===null) return; const p=onSitePatch(i,spot); await save(i,p.changes,p.checkin); toast(spot?'Marked on site: '+spot+'.':'Marked on site.'); }
+    else if(kind==='spot'){ const spot=await pickSpot(1,i.state.spot); if(spot===null) return; await save(i,{onHand:onSiteVal(spot)}); toast(spot?'On site: '+spot+'.':'On site, in its room.'); }
     else if(kind==='installed'){ await save(i,{},{installedAt:new Date().toISOString().slice(0,10),installedBy:ME}); toast('Marked installed.'); }
     else if(kind==='uninstall'){ await save(i,{},{installedAt:null,installedBy:null}); toast('Marked not installed.'); }
     else if(kind==='back'){ const bay=prompt('Which bay at Stokley? (e.g. F4)'); if(bay===null) return; const v=bay.trim()?('Stokley, '+bay.trim().replace(/^stokley,?\s*/i,'').toUpperCase()):'Stokley';

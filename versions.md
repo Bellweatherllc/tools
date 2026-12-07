@@ -29,7 +29,7 @@ Last updated: 2026-12-07
 | Selections · Design | `selections/design.html` | v79 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v28 |
-| Selections · Field Mechanic | `selections/field-view.html` | v34 |
+| Selections · Field Mechanic | `selections/field-view.html` | v35 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v3 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-07** — **Selections Field Mechanic v34 → v35 and its manual** (Byron, from the FM meeting): **Email** beside Share on every file and link (opens the mail app with the project, item and link filled in; staff-only links say they need a SharePoint sign-in). **Where on site**: Brought to site (one item or a ticked load) asks *In its room / Garage / Basement / Staging area / Other*; saved in `OnHandLocation` as `Onsite, Garage`; the card reads *On site · Garage*, the item *On site, Garage*; **Where on site…** changes it; search finds it. **Comments** (`CORE_SelectionComments`) load with the project: searched, and the three latest shown on the item (Show all for the rest); read only. `field-manual.md` updated for these (Byron asked; other manuals stay on hold).
 - **2026-12-07** — **Selections phone frame (`field-phone.html`) v2 → v3** (Byron: links and no mark still showed in the phone): the Field Mechanic screen inside the phone is always loaded fresh (a `fv` value on its address), so a copy the browser kept from before v34 can't show there.
 - **2026-12-07** — **Selections Field Mechanic v33 → v34 and its phone frame (`field-phone.html` v1 → v2)** (Byron): on a computer, the phone shows Field Mechanic exactly as a phone does (Bellweather mark and "Selections", no screen links), and the **Selections top bar with the Sales · Design · LC · Warehouse · FM links now sits above the phone**. The links open on the project shown in the phone; the bar's dot, name and version follow the screen inside. The "shown as on an iPhone 17 Pro · Full width" line sits under the bar.
 - **2026-12-07** — **Selections Field Mechanic v32 → v33 and its manual** (Byron): on a phone the top bar shows the **Bellweather mark and "Selections"** again (the shared bar hides them on narrow screens to make room for the screen links, which a phone no longer has). **Help opens the manual in the same tab on a phone**, and `field-manual.html` has a **Back** button at the top right: it goes back to Field Mechanic as it was; a manual opened in a new tab (on a computer) closes, or opens Field Mechanic if the browser won't close it.
