@@ -116,7 +116,12 @@ select{min-height:36px;border:1px solid var(--line);border-radius:10px;backgroun
 "use strict";
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v5';
+/* Project label, the same on every Selections screen (2026-12-07): the Project Name when it is a real name; else Client Name – Short Description;
+   else the Pipeline Title (SURNAME - Scope); the Job Code only when nothing else is filled in. A Project Name that is just the code (SMITHJ) is not a name. */
+const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/g,' '), k=c(code).toUpperCase(); f=f||{};
+  const nm=s=>{ s=c(s); return s&&s.toUpperCase()!==k&&/[\s,]/.test(s)?s:''; }, cn=c(f.ClientName), d=c(f.ShortDescription);
+  return nm(f.ProjectName)||(cn&&cn.toUpperCase()!==k?cn+(d?' \u2013 '+d:''):'')||nm(f.Title)||c(f.ProjectName)||c(f.Title)||c(code); };
+const CORE_VERSION = 'v6';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -194,7 +199,7 @@ async function loadClient(){
     const fn=await clientEndpoint();
     const pj=(s=>{ try{ const v=JSON.parse(s||"{}"); return v&&typeof v==="object"?v:{}; }catch(e){ return {}; } });
     const rows=fn?(await gAll(`${LISTS}/CORE_SelectionDesignDocs/items?$filter=fields/Job eq '_links'&$expand=fields($select=Title,Job,Collection,DocId,Data)&$top=999`)).filter(r=>r.fields.Collection==="clientLinks"&&pj(r.fields.Data).active!==false&&pj(r.fields.Data).job):[];
-    let names={}; try{ (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName)&$top=999`)).forEach(p=>{ const f=p.fields||{}; if(f.JobCode&&f.ProjectName) names[f.JobCode]=f.ProjectName; }); }catch(e){}
+    let names={}; try{ (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,ClientName,ShortDescription)&$top=999`)).forEach(p=>{ const f=p.fields||{}; if(f.JobCode) names[f.JobCode]=projLabel(f,f.JobCode); }); }catch(e){}
     const by=new Map(); rows.forEach(r=>{ const d=pj(r.fields.Data); if(!by.has(d.job)) by.set(d.job,{job:d.job,name:names[d.job]||d.job,code:r.fields.DocId}); });
     CL={state:"ready",fn,links:[...by.values()].sort((a,b)=>a.name.localeCompare(b.name))};
   }catch(e){ console.warn("Device Viewer: client links couldn’t be read",e); CL={state:"error",fn:null,links:[]}; }
