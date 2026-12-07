@@ -899,6 +899,8 @@ select.cell{appearance:none;-webkit-appearance:none;cursor:pointer}
 .libt-row{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .libt-row:hover{background:var(--soft)}
 .libt-row .thumb{width:48px;height:48px}
+.libpic{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.libpic .thumb{width:72px;height:72px;flex:none}.libpic .thumb img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:4px}.libpic .odrop{flex:1;min-width:180px;margin:0}
+.lib-row:has(> .thumb){grid-template-columns:40px 1fr auto}.lib-row .thumb{width:40px;height:40px}.lib-row .thumb img,.libt-row .thumb img,.gx-li .thumb img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:4px}
 .libt-row .nm{font-weight:600}
 .libt-row .meta{font-size:13px;color:var(--muted)}
 .libt-cat{background:var(--band);padding:9px 12px 7px;font-family:var(--serif);font-size:19px;margin-top:14px;border-bottom:1px solid var(--line-strong)}
@@ -1386,7 +1388,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v77';
+const CORE_VERSION = 'v78';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -2200,6 +2202,13 @@ const grpLabel = g => g.mode === "category" ? `<span class="grp-code">${divCode(
   : esc(g.key);
 const rooms = () => [...roomOrder().entries()].sort((a, b) => a[1] - b[1]).map(e => e[0]);
 const nextOrder = room => { const inRoom = S.items.filter(i => (i.Location || "") === room); const all = S.items.map(i => num(i.order) || 0); if (inRoom.length) return Math.max(...inRoom.map(i => num(i.order) || 0)) + 0.01; return (all.length ? Math.max(...all) : 0) + 1; };
+/* v78 (Byron, 2026-12-07): library entries show their picture. From Gather an entry keeps the option's main picture as a file in the
+   files library (picFile, the file's list item id; its thumbnail is read when shown); older entries keep a web address (image.url). */
+const libThumb = e => e && e.picFile ? `<span class="mono" data-libth="${esc(e.picFile)}" aria-hidden="true">${esc(initials(e.Title))}</span>` : imgOrMono(e && e.image && e.image.url, e && e.Title);
+function libThumbs() { if (!S.files) return;
+  document.querySelectorAll("[data-libth]:not([data-done])").forEach(async el => { el.dataset.done = "1"; const id = el.dataset.libth;
+    const u = await ((S.thumbP || (S.thumbP = {}))[id] || (S.thumbP[id] = S.files.thumb(id).catch(() => null))); if (u && el.isConnected) el.outerHTML = `<img src="${esc(u)}" alt="" loading="lazy">`; }); }
+new MutationObserver(() => { if (document.querySelector("[data-libth]:not([data-done])")) libThumbs(); }).observe(document.documentElement, { childList: true, subtree: true });
 function imgOrMono(src, name) { const u = safeUrl(src); return u ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<span class="mono" aria-hidden="true">${esc(initials(name))}</span>`; }
 /* An option's picture, wherever it is shown (sheet, details, mood boards, meetings, schedules, client view).
    The option's own image wins, unless a cut-out was saved for it in the files library; otherwise the newest library picture
@@ -3211,7 +3220,7 @@ function libListHtml(it) {
     const gk = `${e.Category}|${e.group || ""}`;
     if (gk !== last) { last = gk; h += `<div class="lib-g">${esc(e.group || "Other")}${S.libAll ? ` <span class="muted" style="font-size:12px;font-family:var(--sans)">${esc(divName(num(e.Category)) || "")}</span>` : ""}</div>`; }
     const meta = [e.maker, e.model, num(e.PriceCents) != null ? money(e.PriceCents) : ""].filter(Boolean).join(", ");
-    h += `<div class="lib-row"><div><div class="nm">${esc(e.Title)}${e.kind === "template" ? `<span class="tag">Template</span>` : ""}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ""}</div>
+    h += `<div class="lib-row"><div class="thumb">${libThumb(e)}</div><div><div class="nm">${esc(e.Title)}${e.kind === "template" ? `<span class="tag">Template</span>` : ""}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ""}</div>
       <div class="acts"><button class="btn small primary" data-act="lib-use" data-lid="${esc(e.id)}">Use</button><button class="btn small quiet danger" data-act="lib-del" data-lid="${esc(e.id)}" data-confirm="Delete from library?" aria-label="Delete ${esc(e.Title)} from the library">\u00d7</button></div></div>`;
   }
   return h;
@@ -3233,6 +3242,7 @@ function libTabList() {
 }
 function libTabHtml() {
   if (S.libEditing && S.optDraft) return libEditHtml();
+  setTimeout(libFillPics, 0);   // v78
   const list = libTabList(), total = (S.choicelib || []).length;
   let h = `<p class="note-line" style="margin-top:6px">The master library of templates and go-to products. Changes here apply the next time an entry is added to a selection; choices already on a project keep their own details. ${total} ${total === 1 ? "entry" : "entries"}.</p>`;
   if (!list.length) return h + `<div class="empty"><h3>${total ? "Nothing matches" : "The library is empty"}</h3><p>${total ? "Try a different search or category." : "Add a template or product to get started."}</p></div>`;
@@ -3242,7 +3252,7 @@ function libTabHtml() {
     if (d !== lastD) { lastD = d; lastG = null; h += `<div class="libt-cat"><span class="muted" style="font-size:14px;font-family:var(--sans)">${String(d || 0).padStart(2, "0")}</span>&nbsp; ${esc(divName(d) || "Uncategorized")}</div>`; }
     if ((e.group || "") !== lastG) { lastG = e.group || ""; h += `<div class="libt-grp">${esc(lastG || "Other")}</div>`; }
     const meta = [e.maker, e.model, e.finish].filter(Boolean).join(", ");
-    h += `<div class="libt-row" data-act="libt-edit" data-lid="${esc(e.id)}" tabindex="0"><div class="thumb">${imgOrMono(e.image && e.image.url, e.Title)}</div>
+    h += `<div class="libt-row" data-act="libt-edit" data-lid="${esc(e.id)}" tabindex="0"><div class="thumb">${libThumb(e)}</div>
       <div><div class="nm">${esc(e.Title)}${e.kind === "template" ? `<span class="tag">Template</span>` : ""}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ""}</div>
       <div class="meta">${num(e.PriceCents) != null ? money(e.PriceCents) : ""}</div></div>`;
   }
@@ -3254,8 +3264,8 @@ function libEditHtml() {
     <div class="grid2"><div class="field"><label class="f" for="l-kind">Type</label><select class="input" id="l-kind" data-od="_kind"><option value="product" ${o._kind !== "template" ? "selected" : ""}>Product</option><option value="template" ${o._kind === "template" ? "selected" : ""}>Template</option></select></div>
     <div class="field"><label class="f" for="l-div">Category</label><select class="input" id="l-div" data-od="_Category">${DIVS.map((d, i) => `<option value="${i + 1}" ${num(o._Category) === i + 1 ? "selected" : ""}>${String(i + 1).padStart(2, "0")} ${esc(d)}</option>`).join("")}</select></div></div>
     <div class="field"><label class="f" for="l-group">Selection it belongs to</label><input class="input" id="l-group" data-od="_group" value="${v("_group")}" placeholder="Exhaust Fan, Undermount Sink, Tile"></div>
-    ${canUp ? `<label class="odrop" data-drop="images"><input type="file" accept="image/*" multiple data-upload="image" hidden><span>Drop, paste, or <u>browse</u> for images</span></label>` : ""}
-    <div class="imgs" id="o-imgs">${optImgsHtml(o)}</div>
+    ${canUp ? `<label class="odrop" data-drop="images"><input type="file" accept="image/*" multiple data-upload="image" hidden><span>Drop, paste, or <u>browse</u> for images</span></label>
+    <div class="imgs" id="o-imgs">${optImgsHtml(o)}</div>` : S.files && S.files.addLoose ? `<div class="field"><span class="f">Picture</span><div id="libPic">${libPicHtml(o)}</div></div>` : ""}
     <div class="field"><label class="f" for="o-name">Name</label><input class="input" id="o-name" data-od="Title" value="${v("Title")}"></div>
     <div class="grid2"><div class="field"><label class="f" for="o-link">Product link</label><div class="linkrow"><input class="input" id="o-link" data-od="link" value="${v("link")}" placeholder="https://"><button class="btn small" type="button" data-act="open-url" data-for="o-link">Open</button></div></div>
     <div class="field"><label class="f" for="o-spec">Spec sheet link</label><div class="linkrow"><input class="input" id="o-spec" data-od="specUrl" value="${v("specUrl")}" placeholder="https://"><button class="btn small" type="button" data-act="open-url" data-for="o-spec">Open</button></div></div></div>
@@ -3267,6 +3277,23 @@ function libEditHtml() {
     ${pricingHtml(o)}
     <div class="field"><label class="f" for="o-why">Description <span class="muted" style="font-weight:400">(the client sees this)</span></label><textarea class="input" id="o-why" data-od="why" rows="${Math.min(22, Math.max(4, String(o.why || "").split("\n").length + 1))}">${v("why")}</textarea></div>
     <div class="actions"><button class="btn primary" data-act="libt-save">Save to library</button><button class="btn quiet" data-act="libt-cancel">Cancel</button><span class="spacer"></span>${o._lid ? `<button class="btn danger" data-act="libt-del" data-confirm="Click again to delete">Delete from library</button>` : ""}</div></div></div>`;
+}
+/* v78 (Byron, 2026-12-07: "add a way to add pictures to library entries"): choose, drop or paste a picture in the library editor. It is
+   saved to the files library (this project's folder, Kind Image) and the entry keeps its id (picFile), as entries saved from Gather do. */
+function libPicHtml(o) {
+  const has = !!(o._picFile || safeUrl(o.image && o.image.url)), up = !!o._picUp;
+  return `<div class="libpic"><div class="thumb">${has ? libThumb({ picFile: o._picFile, image: o.image, Title: o.Title }) : `<span class="mono" aria-hidden="true">${esc(initials(o.Title || "?"))}</span>`}</div>
+    <label class="odrop small" data-drop="libpic"><input type="file" accept="image/*" data-libpic hidden><span>${up ? "Uploading the picture…" : `Drop, paste, or <u>choose</u> ${has ? "a new picture" : "a picture"}`}</span></label>
+    ${has && !up ? `<button class="btn small quiet" type="button" data-act="libpic-rm">Remove picture</button>` : ""}</div>`;
+}
+function libPicPaint() { const b = $("#libPic"); if (b && S.optDraft) b.innerHTML = libPicHtml(S.optDraft); }
+async function libPicUpload(f) {
+  const o = S.optDraft; if (!o || !f || !S.files || !S.files.addLoose) return;
+  if (!/^image\//.test(f.type)) { toast("That isn’t a picture. Choose a JPG, PNG or the like."); return; }
+  o._picUp = true; libPicPaint();
+  try { const r = await S.files.addLoose(f); o._picFile = String(r.id); o.image = null; o.images = []; S.drawerDirty = true; toast("Picture added. Save to library to keep it."); }
+  catch (_) { toast("The picture didn’t upload. Try again."); }
+  o._picUp = false; if (S.optDraft === o) libPicPaint();
 }
 function optFilesHtml(o) {
   return (o._files || []).map((x, i) => `<span class="ofile"><a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">${esc(x.name || "File")}</a><button class="btn small quiet" type="button" data-act="file-del" data-i="${i}" aria-label="Remove ${esc(x.name || "file")}">\u00d7</button></span>`).join("");
@@ -3862,7 +3889,8 @@ const actions = {
   "edit-opt": a => { const it = byId(S.drawerId); const o = (it.Choices || [])[+a.dataset.i]; if (!o) return; const io = (((S.internal[it.id] || {}).opts) || {})[o.id] || {};
     S.optDraft = Object.assign({}, o, { _index: +a.dataset.i, _priceDollars: dollars(o.PriceCents) ?? "", _unitCostDollars: dollars(io.unitCostCents ?? io.costCents) ?? "", _qty: String(io.qty ?? 1), _unit: io.unit || "", _markupPct: io.markupPct ?? "", _files: (io.files || []).slice(), _notes: io.notes || "" }); renderDrawer(); S.drawerDirty = true; },
   "libt-new": a => { S.optDraft = Object.assign(libDraft({}), { _lid: null, _kind: a.dataset.k, _Category: num(S.libTabCat) || 1, _group: "" }); S.libEditing = true; renderToolbar(); renderContent(); window.scrollTo(0, 0); },
-  "libt-edit": a => { const e = (S.choicelib || []).find(x => x.id === a.dataset.lid); if (!e) return; S.optDraft = Object.assign(libDraft(e), { _lid: e.id, _kind: e.kind || "product", _Category: num(e.Category) || 1, _group: e.group || "", _order: e.order }); S.libEditing = true; renderToolbar(); renderContent(); window.scrollTo(0, 0); },
+  "libt-edit": a => { const e = (S.choicelib || []).find(x => x.id === a.dataset.lid); if (!e) return; S.optDraft = Object.assign(libDraft(e), { _picFile: e.picFile || "", _lid: e.id, _kind: e.kind || "product", _Category: num(e.Category) || 1, _group: e.group || "", _order: e.order }); S.libEditing = true; renderToolbar(); renderContent(); window.scrollTo(0, 0); },
+  "libpic-rm": () => { const o = S.optDraft; if (!o) return; o._picFile = ""; o.image = null; o.images = []; S.drawerDirty = true; libPicPaint(); },
   "libt-cancel": () => { S.optDraft = null; S.libEditing = false; renderToolbar(); renderContent(); },
   "libt-save": async () => {
     const o = S.optDraft; if (!o) return;
@@ -3870,7 +3898,7 @@ const actions = {
     const id = o._lid || rid("c");
     const e = { kind: o._kind === "template" ? "template" : "product", Category: num(o._Category) || 1, group: String(o._group || "").trim(), Title: String(o.Title).trim(), desc: o.why || "",
       maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "", link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "",
-      PriceCents: toCents(num(o._priceDollars)), image: o.image || null, images: (o.images || []).filter(x => x && x.url), docs: docsOut(o.docs), unitCostCents: toCents(num(o._unitCostDollars)), unit: o._unit || "", markupPct: num(o._markupPct),
+      PriceCents: toCents(num(o._priceDollars)), image: o.image || null, images: (o.images || []).filter(x => x && x.url), picFile: o._picFile || "", docs: docsOut(o.docs), unitCostCents: toCents(num(o._unitCostDollars)), unit: o._unit || "", markupPct: num(o._markupPct),
       order: num(o._order) ?? Date.now() / 1000, at: nowIso(), by: S.myId };
     try { await setDoc("choicelib/" + id, e); S.optDraft = null; S.libEditing = false; toast("Library entry saved."); renderToolbar(); renderContent(); } catch (_) {}
   },
@@ -4110,6 +4138,27 @@ function gxOption(d, it, prev) {
 }
 const gxFields = o => ({ Title: o.Title, maker: o.maker, model: o.model, finish: o.finish, size: o.size, LeadTime: o.LeadTime, install: o.install, companions: o.companions, link: o.link, specUrl: o.specUrl, unit: o.unit || "ea",
   each: num(o.eachCents) != null ? o.eachCents / 100 : (num(o.PriceCents) != null && !(num(o.qtyAt) > 1) ? o.PriceCents / 100 : ""), qty: o.qtySet || num(o.qtyAt) > 1 ? o.qtyAt : "" });   // v68: a quantity only shows in the form when one was given
+function gxLibPic(it, o) {   // v78: what the library keeps of an option's main picture
+  const p = gxPics(it, o)[0]; if (!p) return {};
+  return p.row ? { picFile: String(p.row) } : safeUrl(p.url) ? { image: { url: safeUrl(p.url) } } : {};
+}
+/* v78: older library entries saved from Gather kept no picture. When the library is shown, an entry without one takes the picture of
+   the option in this project with the same name (and maker, when both have one). Once per page load; nothing else is changed. */
+let libFillRan = false;
+async function libFillPics() {
+  if (libFillRan || !S.files || !S.loaded) return; libFillRan = true;
+  const key = x => String(x || "").trim().toLowerCase(); let n = 0;
+  for (const e of (S.choicelib || []).filter(e => !e.picFile && !safeUrl(e.image && e.image.url) && e.kind !== "template")) {
+    let hit = null;
+    for (const it of S.items) { const o = (it.Choices || []).find(o => key(o.Title) === key(e.Title) && (!e.maker || !o.maker || key(o.maker) === key(e.maker))); if (o) { hit = [it, o]; break; } }
+    if (!hit) continue;
+    const [it, o] = hit; if (GX.rows[it.id] === undefined) { GX.rows[it.id] = []; await gxLoadRows(it.id); }
+    const pic = gxLibPic(it, o); if (!pic.picFile && !pic.image) continue;
+    const d = Object.assign({}, e, pic); delete d.id;
+    try { await setDoc("choicelib/" + e.id, d); n++; } catch (_) {}
+  }
+  if (n && S.view === "gather" && GX.lib) { const t = document.createElement("div"); t.innerHTML = gxLibHtml(byId(GX.sel)); const nw = t.querySelector(".gx-ll"), old = document.querySelector(".gx-lib .gx-ll"); if (nw && old) old.innerHTML = nw.innerHTML; }   // the list only: the search box keeps its cursor
+}
 async function gxLoadRows(id) {
   if (!S.files) return;
   try { GX.rows[id] = (await S.files.list(id)).filter(f => f.kind === "Image" || (!f.kind && /\.(jpe?g|png|gif|webp|heic)$/i.test(f.name))); } catch (_) { GX.rows[id] = []; }
@@ -4334,7 +4383,7 @@ function gxLibHtml(it) {
     .sort((a, b) => (it && (num(b.Category) === divNum(it.Category)) - (num(a.Category) === divNum(it.Category))) || String(a.Title).localeCompare(String(b.Title)));
   return `<div class="gx-scrim" data-act="gx-lib-close"></div><aside class="gx-lib" role="dialog" aria-label="Library"><div class="gx-lh"><h3>Library</h3><button class="btn small" data-act="gx-lib-close">Close</button></div>
     <input class="input" id="gxLibQ" type="search" placeholder="Search the library" aria-label="Search the library" value="${esc(GX.libQ)}">
-    <div class="gx-ll">${L.map(e => `<div class="gx-li"><div class="thumb">${imgOrMono(e.image && e.image.url, e.Title)}</div><div><div class="t">${esc(e.Title)}</div><div class="m">${esc([e.maker, e.finish, num(e.PriceCents) != null ? money(e.PriceCents) : ""].filter(Boolean).join(" · "))}</div></div><button class="btn small" data-act="gx-libadd" data-lid="${esc(e.id)}">Add</button></div>`).join("") || `<p class="muted">${(S.choicelib || []).length ? "Nothing matches." : "The library is empty. Use Save to library on any option to add one."}</p>`}</div></aside>`;
+    <div class="gx-ll">${L.map(e => `<div class="gx-li"><div class="thumb">${libThumb(e)}</div><div><div class="t">${esc(e.Title)}</div><div class="m">${esc([e.maker, e.finish, num(e.PriceCents) != null ? money(e.PriceCents) : ""].filter(Boolean).join(" · "))}</div></div><button class="btn small" data-act="gx-libadd" data-lid="${esc(e.id)}">Add</button></div>`).join("") || `<p class="muted">${(S.choicelib || []).length ? "Nothing matches." : "The library is empty. Use Save to library on any option to add one."}</p>`}</div></aside>`;
 }
 /* completion rings, as on the Sales screen: outer Tier 1, middle Tier 2, inner Tier 3.
    Gathered closes when every selection in the tier has at least one option; Approved when every one has a chosen, priced option. */
@@ -4663,15 +4712,18 @@ Object.assign(actions, {
   "gx-tolib": async a => { const it = byId(GX.sel); const o = it && (it.Choices || []).find(x => x.id === a.dataset.oid); if (!o) return;
     const e = { kind: "product", Category: divNum(it.Category), group: it.Title || "", Title: o.Title || "", desc: o.why || "", maker: o.maker || "", model: o.model || "", finish: o.finish || "", size: o.size || "",
       link: safeUrl(o.link) || "", specUrl: safeUrl(o.specUrl) || "", install: o.install || "", PriceCents: num(o.eachCents) ?? num(o.PriceCents), unit: o.unit || "", image: o.image || null, images: o.images || [], docs: docsOut(o.docs), order: Date.now() / 1000, at: nowIso(), by: S.myId };
+    Object.assign(e, gxLibPic(it, o));   // v78
     try { await setDoc("choicelib/" + rid("c"), e); toast(`“${o.Title}” saved to the library.`); } catch (_) {} },
-  "gx-lib-open": () => { GX.lib = true; gxPaint(); setTimeout(() => { const q = $("#gxLibQ"); if (q) q.focus(); }, 0); },
+  "gx-lib-open": () => { GX.lib = true; gxPaint(); libFillPics(); setTimeout(() => { const q = $("#gxLibQ"); if (q) q.focus(); }, 0); },
   "gx-lib-close": () => { GX.lib = false; gxPaint(); },
   "gx-libadd": async a => { const e = (S.choicelib || []).find(x => x.id === a.dataset.lid); if (!e) return; const it = byId(GX.sel);
     const o = gxOption({ Title: e.Title, maker: e.maker, model: e.model, finish: e.finish, size: e.size, link: e.link, specUrl: e.specUrl, install: e.install, unit: e.unit || "ea", each: num(e.PriceCents) != null ? e.PriceCents / 100 : "", qty: it && it.qty ? it.qty : "" }, it);
     if (e.image) o.image = e.image; if ((e.images || []).length) o.images = e.images.slice(); if ((e.docs || []).length) o.docs = docsOut(e.docs);
     GX.lib = false;
     if (!it) return;
-    try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([o]) }); toast("Added from the library."); } catch (_) {} gxPaint(); },
+    try { await upd("items/" + it.id, { Choices: (it.Choices || []).concat([o]) }); toast("Added from the library."); } catch (_) { gxPaint(); return; } gxPaint();
+    if (e.picFile && S.files) S.files.download(e.picFile).then(d => S.files.add(it.id, new File([d.blob], d.name || "picture.jpg", { type: d.blob.type || "image/jpeg" }), { kind: "Image", choiceId: o.id }))
+      .then(() => gxLoadRows(it.id)).catch(() => {}); },   // v78: the picture comes too (a copy in this project's files)
   "gx-unimg": a => { GX.capImgs.splice(+a.dataset.i, 1); gxPaint(); },
   "gx-undoc": a => { GX.capDocs.splice(+a.dataset.i, 1); gxPaint(); },
   "gx-usepic": a => { const x = GX.capImgs[+a.dataset.i]; if (x) { x.shot = false; x.kept = true; } gxPaint(); },
@@ -5584,6 +5636,7 @@ document.addEventListener("change", async e => {
   if (t.matches("[data-sched-pending]")) { S.schedPending = t.checked; renderContent(); return; }
   if (t.matches("[data-plancat]")) { planState.cat = t.value; renderPlan(); return; }
   if (t.matches("[data-quickimg]")) { quickImage(t.files); return; }
+  if (t.matches("[data-libpic]")) { const f = t.files && t.files[0]; t.value = ""; libPicUpload(f); return; }
   if (t.matches("[data-libtcat]")) { S.libTabCat = t.value; renderContent(); return; }
   if (t.matches("[data-liball]")) { S.libAll = t.checked; const b = $("#libList"), it = byId(S.drawerId); if (b && it) b.innerHTML = libListHtml(it); return; }
   if (t.matches("[data-mb-labels]")) { S.mbLabels = t.checked; renderContent(); return; }
@@ -5721,6 +5774,10 @@ document.addEventListener("keydown", e => {
 document.addEventListener("focusout", e => { if (e.target.matches && e.target.matches(".cell")) flushTracker(); });
 document.addEventListener("dragover", e => { const z = e.target.closest && e.target.closest(".odrop"); if (!z || !(S.optDraft || S.prepDraft)) return; e.preventDefault(); z.classList.add("over"); });
 document.addEventListener("dragleave", e => { const z = e.target.closest && e.target.closest(".odrop"); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", e => { const z = e.target.closest && e.target.closest('.odrop[data-drop="libpic"]'); if (!z || !S.optDraft) return; e.preventDefault(); z.classList.remove("over");
+  const f = [...((e.dataTransfer && e.dataTransfer.files) || [])][0]; if (f) libPicUpload(f); else toast("Drop a picture file (from a folder or the desktop)."); });
+document.addEventListener("paste", e => { if (!S.libEditing || !S.optDraft || !$("#libPic")) return;
+  const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(f => /^image\//.test(f.type)); if (f) { e.preventDefault(); libPicUpload(f); } });
 document.addEventListener("drop", e => { const z = e.target.closest && e.target.closest(".odrop"); if (z && z.dataset.drop === "quick" && S.prepDraft) { e.preventDefault(); const fl = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (fl.length) quickImage(fl); else { const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim(); if (/^https?:/.test(u)) { S.prepDraft.link = S.prepDraft.link || u; toast("Link saved. To add the picture, copy the image and paste it here."); if (S.meetingId) renderMeeting(); else renderContent(); } } return; } if (!z || !S.optDraft) return; e.preventDefault(); z.classList.remove("over"); const fl = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (!fl.length) return; if (z.dataset.drop === "files") addOptFiles(fl); else addOptImages(fl); });
 /* Edit client view: drop renderings and room photos on a room, or a picture on a decided card */
 document.addEventListener("dragover", e => { if (!cvEditing()) return; const z = e.target.closest && e.target.closest(".cv-rdrop,.cv-cardw"); if (!z) return; e.preventDefault(); z.classList.add("over"); });
