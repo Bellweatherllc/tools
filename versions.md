@@ -4,14 +4,14 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 ## Live tools
 
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1203 |
+| Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v71 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v86 |
 | Scout Board | `scout-board.html` | v15 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-07** — Project Pipeline v1203 → v1204: reconnected the Permit & Zoning zone on the project hover card, per Byron. It was deliberately disabled in v1160 (`PZ_ENABLED=false`, greyed out and inert) while the tracker integration got sorted out — flipped back to `true`, restored the gold hover styling and pointer cursor, and confirmed the live Trello hover fetch and click-through to `permit-zoning-tracker.html` are back. The CORE_Permits mirror load was never actually gated, so no data-side changes were needed.
 
 - **2026-12-04** — Project Pipeline v1202 → v1203: fixed the Sales screen's designer capacity chips reading a designer as over capacity when the Design screen's own tally showed them fine. Root cause: `designerTally()` (the Sales-screen-only parallel tally behind the capacity chips and 8-week detail panel) never got the v1174 two-designer split that `calcTally()` (Design screen) has — on a project with both a Designer 1 and a different Designer 2, Design correctly halves the phase hours between them, but Sales was still charging Designer 1 the full hours, doubling their apparent load on every shared project. `designerTally()` now applies the same 50/50 split.
 
