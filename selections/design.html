@@ -1310,7 +1310,15 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 .gx2 .gx-rail{margin-bottom:0;border-bottom:0;padding-bottom:0}
 .gx2 .gx-n3{margin-top:10px;padding:10px 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .gx2 .gx-selhead{border-top:0;padding-top:14px}
-.gx2 .gx-opts{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.gx2 .gx-opts{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}   /* v77: smaller cards, more room for the open form */
+.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-ph{aspect-ratio:auto;height:150px}
+.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-cb{padding:10px 12px;font-size:13px}.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-ti{font-size:15px}
+.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-acts{flex-wrap:wrap;gap:4px 6px;padding:8px 10px}.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-acts .btn{padding:4px 8px;font-size:13px}
+.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-ost{font-size:13px;padding:8px 10px}.gx2 .gx-opts>.gx-card:not(.gx-edit) .gx-blk{flex-direction:column;align-items:stretch}
+.gx-ri.dropto{outline:2px dashed var(--accent);outline-offset:2px;background:var(--soft)}
+.gx-lrow{display:flex;gap:6px;align-items:center}.gx-lrow .input{flex:1;min-width:0}.gx-clinks{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}
+.gx-mvq{width:100%;margin:12px 0}.gx-mvl{max-height:60vh;overflow:auto}.gx-mvg{margin:0 0 12px}.gx-mvr{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.gx-mvi{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);margin:0 0 4px;cursor:pointer;font:inherit;color:var(--ink)}.gx-mvi:hover{border-color:var(--accent)}.gx-mvi span{color:var(--muted);font-size:13px;white-space:nowrap}
 .gx2 .gx-side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
 .gx2 .gx-zone{aspect-ratio:auto;height:120px;padding:12px 16px;place-items:center}
 .gx2 .gx-zone>div{display:flex;align-items:center;gap:14px;text-align:left}
@@ -1378,7 +1386,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v76';
+const CORE_VERSION = 'v77';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -1639,7 +1647,28 @@ const CORE_VERSION = 'v76';
       onSnapshot(cb,err){ const k=c+'/'+id; if(!subs.doc.has(k)) subs.doc.set(k,new Set()); subs.doc.get(k).add(cb); ready.then(()=>cb(docSnap(c,id))).catch(e=>err&&err(e)); return ()=>subs.doc.get(k).delete(cb); },
       get:async()=>{ await ready; return docSnap(c,id); },
       set:data=>write(c,id,'set',data), update:data=>write(c,id,'update',data), delete:()=>write(c,id,'delete')}; }
+  /* v77 (Byron, 2026-12-07): move an option to another selection. The option's own CORE_SelectionChoices row is re-pointed
+     (SelectionLookupId), with its document rows and its files in the library, so pictures, documents and history go with it.
+     Nothing is copied or removed. An approved option is not moved (the page asks to undo the approval first). */
+  async function moveChoice(fromId,toId,oid){
+    await ready; await Promise.all([chains.get('items/'+fromId),chains.get('items/'+toId)]);
+    const A=items.get(fromId), B=items.get(toId); if(!A||!B) throw Object.assign(new Error('Not found'),{code:'not_found'});
+    const o=(A.Choices||[]).find(x=>x.id===oid); if(!o) throw Object.assign(new Error('Not found'),{code:'not_found'});
+    const mA=meta.get(fromId), mB=meta.get(toId), cm=mA&&mA.choices.get(oid);
+    if(cm&&mB){
+      await patch(L.C,cm.spId,{SelectionLookupId:mB.spId,...stamp()});
+      mA.choices.delete(oid); mB.choices.set(oid,cm);
+      for(const x of (cm.xRows||[])){ try{ await patch(L.X,x.spId,{SelectionLookupId:mB.spId}); }catch(e){ console.warn('Selections: a document row could not be moved',e); } }
+      try{ const rows=(await libRows()).filter(x=>String(x.fields.ChoiceLookupId||'')===cm.spId);
+        for(const r of rows) await patch('CORE_SelectionFiles',r.id,{SelectionLookupId:mB.spId});
+        libCache.delete(JOB); }
+      catch(e){ console.warn('Selections: the option\'s files could not be moved',e); }
+    }
+    await write('items',toId,'update',{Choices:(B.Choices||[]).concat([o])});
+    await write('items',fromId,'update',{Choices:(A.Choices||[]).filter(x=>x.id!==oid)});
+  }
   const db={
+    moveChoice,
     doc:path=>{ const [c,...rest]=String(path).split('/'); return ref(c,rest.join('/')); },
     collection:c=>{ const col={ doc:id=>ref(c,id), limit:()=>col, add:async data=>{ const r=ref(c); await r.set(data); return r; },
       onSnapshot(cb,err){ if(!subs.coll.has(c)) subs.coll.set(c,new Set()); subs.coll.get(c).add(cb); ready.then(()=>cb(collSnap(c))).catch(e=>err&&err(e)); return ()=>subs.coll.get(c).delete(cb); } }; return col; } };
@@ -4016,9 +4045,9 @@ function docsToCopy(o) {
 const GXC = {};   // option id -> true while its copies are being made
 async function gxCopyDocs(itemId, oid, quiet) {
   if (!S.files || GXC[oid]) return; const it0 = byId(itemId), o0 = it0 && (it0.Choices || []).find(x => x.id === oid); if (!o0) return;
-  const want = docsToCopy(o0); if (!want.length) { if (!quiet) toast("Every document already has a copy in the files library."); return; }
+  const want = docsToCopy(o0); if (!want.length) { if (!quiet) toast("Every document is already saved in the files library."); return; }
   GXC[oid] = true; if (S.view === "gather") gxPaint();
-  toast(`Saving ${want.length === 1 ? "a copy" : want.length + " copies"} of the documents to the files library…`);
+  toast(`Saving ${want.length === 1 ? "1 document" : want.length + " documents"} to the files library…`);
   const got = {}, bad = [];
   for (const d of want) {
     try { const api = await window.claude.use("gather"); if (!api) throw new Error("not set up"); const r = await api.read({ fetchDoc: d.url }); if (!r.doc || !r.doc.data) throw new Error(r.message || r.error || "no file");
@@ -4032,18 +4061,19 @@ async function gxCopyDocs(itemId, oid, quiet) {
   const it = byId(itemId);
   if (it && Object.keys(got).length) { const opts = (it.Choices || []).map(x => x.id === oid ? Object.assign({}, x, { docCopies: Object.assign({}, x.docCopies || {}, got) }) : x); try { await upd("items/" + it.id, { Choices: opts }); } catch (_) {} }
   const n = Object.keys(got).length;
-  toast(n && !bad.length ? `${n === 1 ? "A copy" : n + " copies"} saved to the files library.` : n ? `${n} saved; couldn’t copy ${bad.join(", ")} (the link may not open a PDF).` : `Couldn’t copy ${bad.join(", ")}: the link may not open a PDF, or the Gather server is unavailable.`);
+  toast(n && !bad.length ? `${n === 1 ? "1 document" : n + " documents"} saved to the files library.` : n ? `${n} saved; couldn’t save ${bad.join(", ")} (the link may not open a PDF).` : `Couldn’t copy ${bad.join(", ")}: the link may not open a PDF, or the Gather server is unavailable.`);
   if (S.view === "gather") gxPaint();
 }
 function docCopyHtml(it, o) {
   if (!it || !S.files || clientUI()) return "";
   const have = Object.keys(o.docCopies || {}).length, want = docsToCopy(o).length;
-  if (GXC[o.id]) return `<div class="gx-copies">Saving copies to the files library…</div>`;
+  if (GXC[o.id]) return `<div class="gx-copies">Saving documents to the files library…</div>`;
   if (!have && !want) return "";
-  return `<div class="gx-copies">${have ? `<span data-tip="Kept in the files library, in case the maker moves or removes them">${have === 1 ? "1 copy" : have + " copies"} saved</span>` : ""}${want ? `<button type="button" class="linkish" data-act="gx-copydocs" data-oid="${esc(o.id)}" data-tip="Saves a copy of each linked PDF in the files library">Save ${want === 1 ? "a copy" : want + " copies"} to the files library</button>` : ""}</div>`;
+  return `<div class="gx-copies">${have ? `<span data-tip="Kept in the files library, in case the maker moves or removes them">${have === 1 ? "1 document" : have + " documents"} saved</span>` : ""}${want ? `<button type="button" class="linkish" data-act="gx-copydocs" data-oid="${esc(o.id)}" data-tip="Saves each linked PDF in the files library">Save ${want === 1 ? "1 document" : want + " documents"} to the files library</button>` : ""}</div>`;
 }
-function docLinksHtml(o) {
-  const L = docsOut(o && o.docs); if (!L.length) return "";
+function docLinksHtml(o, withSpec) {
+  const su = withSpec && o && (safeUrl(o.specUrl) || (o.spec && safeUrl(o.spec.url)));   // v77: the spec sheet sits with the other documents
+  const L = (su ? [{ name: "Spec sheet", url: su, type: "Cut sheet" }] : []).concat(docsOut(o && o.docs).filter(d => !su || d.url !== su)); if (!L.length) return "";
   const has = L.filter(d => d.url), need = L.filter(d => !d.url);
   return (has.length ? `<div class="gx-links">${has.map(d => `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>`).join("")}</div>` : "")
     + (need.length ? `<div class="docneed-l">Needs a link: ${esc(need.map(d => d.name).join(", "))}</div>` : "");
@@ -4202,15 +4232,17 @@ const gxNeedLabels = it => it ? cfFor(it).map(k => (CF.find(f => f[0] === k) || 
    (pictures, PDFs to Documents, a link to Product page). A new option has one Add option button; an existing one saves as you type
    ("✓ Saved") and closes with Done. */
 function gxForm(d, it, mode) {
-  const need = gxNeedSet(it);
-  const f = (k, l, w) => { const nd = need.has(k), empty = !String(d[k] ?? "").trim(); return `<label class="${w ? "w" : ""}"${nd ? ` data-cfneed="1" data-tip="Your client sees this"` : ""}>${l}<input class="input${nd && empty ? " gx-need" : ""}" data-gxf="${k}" value="${esc(d[k] ?? "")}"></label>`; };
+  const need = gxNeedSet(it); d = Object.assign({}, d, { qty: String(d.qty ?? "").trim() || "1" });   // v77: quantity 1 unless one is given
+  const f = (k, l, w) => { const nd = need.has(k), empty = !String(d[k] ?? "").trim(), u = k === "link" && safeUrl(String(d[k] || "").trim());
+    const inp = `<input class="input${nd && empty ? " gx-need" : ""}" data-gxf="${k}" value="${esc(d[k] ?? "")}">`;
+    return `<label class="${w ? "w" : ""}"${nd ? ` data-cfneed="1" data-tip="Your client sees this"` : ""}>${l}${k === "link" ? `<span class="gx-lrow">${inp}<a class="btn small gx-open" data-open="link" href="${esc(u || "#")}" target="_blank" rel="noopener"${u ? "" : " hidden"}>Open</a></span>` : inp}</label>`; };
   const head = mode === "new" ? `<h3>New option</h3><span class="spacer"></span><button class="btn gx-pri" data-act="gx-save" data-mode="new">Add option</button><button class="btn gx-q" data-act="gx-cancel">Cancel</button>`
     : `<h3>Editing ${esc(d.Title || "option")}</h3><span class="gx-saved" id="gxSaved" role="status">${esc(GX.saved || "")}</span><span class="spacer"></span><button class="btn gx-pri" data-act="gx-done">Done</button>`;
   const pics = mode === "new" ? `<div class="gx-pw"><div class="gx-pmain">${GX.capImgs[0] ? `<img src="${esc(GX.capImgs[0].url)}" alt="">` : "Drop pictures anywhere on the page"}</div>${GX.capImgs.length ? `<div class="gx-thumbs">${GX.capImgs.map((x, i) => `<div class="gx-tw"><div class="tn${x.cut ? " cut" : ""}"><img src="${esc(x.url)}" alt=""><button class="gx-x" data-act="gx-unimg" data-i="${i}" aria-label="Remove picture">×</button>${x.busy ? `<span class="gx-bgbusy" aria-hidden="true"></span>` : ""}</div>${x.busy ? `<span class="gx-bgl muted">Working…</span>` : x.cut ? `<button class="gx-bgl" data-act="gx-bgundo" data-i="${i}">Undo</button>` : `<button class="gx-bgl" data-act="gx-bg" data-i="${i}" data-tip="Cuts the product out of its background, in this browser. The picture never leaves your computer.">Remove background</button>`}</div>`).join("")}</div><div class="gx-bgs muted" id="gxBgStatus" aria-live="polite">${esc(GX.bgMsg || "")}</div>` : ""}<label class="btn">Add pictures<input type="file" id="gxF" accept="image/*" multiple hidden></label></div>`
     : `<div class="gx-pw">${gxEdPicsHtml(it, d._o)}</div>`;
   return `<article class="gx-card gx-edit" aria-label="Option form"><div class="gx-fhead">${head}</div>
     <div class="gx-fbody">${pics}<div class="gx-ed">${need.size ? `<p class="gx-cfnote w">Outlined: what your client sees for ${esc(DIVS[divNum(it.Category) - 1])}, still empty. <button type="button" class="linkish" data-act="settings">Change in Project settings</button></p>` : ""}${f("Title", "Name", 1)}${f("maker", "Maker")}${f("model", "Model or SKU")}${f("finish", "Finish")}${f("size", "Size")}${f("each", "Price each ($)")}${f("qty", "Quantity")}${f("unit", "Unit")}${f("LeadTime", "Lead time")}
-    ${f("link", "Product page", 1)}${f("specUrl", "Spec sheet link", 1)}${f("install", "Install notes", 1)}<label class="w">Also needs: one item per line, with its own link<textarea class="input" data-gxf="companions" rows="${Math.min(6, Math.max(2, String(d.companions || "").split("\n").length + 1))}" placeholder="Rough-in valve R11000 — $180 — https://…">${esc(d.companions ?? "")}</textarea></label>${docsHtml("gx")}</div></div>
+    ${f("link", "Product page", 1)}${f("install", "Install notes", 1)}<label class="w">Also needs: one item per line, with its own link<textarea class="input" data-gxf="companions" rows="${Math.min(6, Math.max(2, String(d.companions || "").split("\n").length + 1))}" placeholder="Rough-in valve R11000 — $180 — https://…">${esc(d.companions ?? "")}</textarea><span class="gx-clinks" id="gxCLinks">${gxCompLinks(d.companions)}</span></label>${docsHtml("gx")}</div></div>
     ${mode === "new" ? `<div class="gx-ffoot"><button class="btn gx-pri" data-act="gx-save" data-mode="new">Add option</button><button class="btn gx-q" data-act="gx-cancel">Cancel</button></div>` : ""}</article>`;
 }
 /* v71: what Auto Fill is doing for an option, on its card. Working states live in this browser (GX.work); "Check it" is saved on the
@@ -4231,23 +4263,30 @@ function gxOst(o) {
 function gxCard(o, it, i, n) {
   if (GX.editing === o.id) return gxForm(Object.assign(gxFields(o), { _o: o }), it, "edit");
   /* v58 (Byron): options are numbered in priority order; drag a card onto another to reorder. The order is the order everywhere. */
-  const ord = n > 1 ? `<div class="gx-no"><span data-tip="Drag the card to change the order">Option ${i + 1}</span></div>` : "";
+  const ord = n > 1 ? `<div class="gx-no"><span data-tip="Drag the card to change the order, or onto a selection above to move it">Option ${i + 1}</span></div>` : "";
   const oid = esc(o.id), nm = esc(o.Title || "option"), w = gxW(o.id), busy = gxWorking(o.id);
   const ch = it && chosen(it) && chosen(it).id === o.id, meta = [o.maker, o.model, o.finish, o.size].filter(Boolean).join(" · "), use = o.imgUse || {};
   const hasPic = !!(GX.local[o.id] || (o.image && o.image.url) || (it && (GX.rows[it.id] || []).some(f => f.choiceId === o.id)));
   const more = (o.pageImgs || []).filter(u => !(o.picsFrom || []).includes(u));
   const acts = (ch ? `<span class="gx-on">✓ Approved</span><button class="btn gx-q" data-act="gx-choose" data-oid="${oid}" data-tip="No longer approved">Undo</button>` : `<button class="btn gx-pri" data-act="gx-choose" data-oid="${oid}" data-tip="The client’s choice (BuilderTrend: Selected)">Approve</button>`)
-    + `<button class="btn" data-act="gx-edit" data-oid="${oid}">Edit</button><span class="spacer"></span>${`<button class="btn gx-q" data-act="gx-tolib" data-oid="${oid}" aria-label="Add ${nm} to the Library" data-tip="Add to the Library">+ Library</button>`}<button class="btn gx-q" data-act="gx-rm" data-oid="${oid}" data-confirm="Remove?" aria-label="Remove ${nm}">Remove</button>`;
-  return `<article class="gx-card${ch ? " chosen" : ""}${busy || w.state === "blocked" || (o.af && o.af.check) ? " chk" : ""}" data-oid="${oid}"${n > 1 ? ` draggable="true"` : ""}><div class="gx-acts">${acts}</div>${gxOst(o)}
+    + `<button class="btn" data-act="gx-edit" data-oid="${oid}">Edit</button><span class="spacer"></span><button class="btn gx-q" data-act="gx-move" data-oid="${oid}" aria-label="Move ${nm} to another selection" data-tip="Move to another selection" data-tip-d="Or drag the card onto a selection above">Move</button>${`<button class="btn gx-q" data-act="gx-tolib" data-oid="${oid}" aria-label="Add ${nm} to the Library" data-tip="Add to the Library">+ Library</button>`}<button class="btn gx-q" data-act="gx-rm" data-oid="${oid}" data-confirm="Remove?" aria-label="Remove ${nm}">Remove</button>`;
+  return `<article class="gx-card${ch ? " chosen" : ""}${busy || w.state === "blocked" || (o.af && o.af.check) ? " chk" : ""}" data-oid="${oid}" draggable="true"><div class="gx-acts">${acts}</div>${gxOst(o)}
     <div class="gx-ph${w.state === "read" ? " loading" : ""}" data-gxph="${oid}">${gxPhInner(it, o, ch)}</div>
     ${w.showMore && more.length ? `<div class="gx-morepics"><span>Pictures on the page: click to add</span><div>${more.map(u => `<button type="button" data-act="gx-addpic" data-oid="${oid}" data-u="${esc(u)}" aria-label="Add this picture"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("")}</div></div>` : ""}
     <div class="gx-cb">${ord}<div class="gx-ti">${esc(o.Title)}</div>${meta ? `<div class="gx-meta">${esc(meta)}</div>` : ""}
       <div class="gx-price">${num(o.eachCents) != null ? `${money(o.eachCents)} ${esc(o.unit || "ea")}${num(o.qtyAt) > 1 ? ` × ${esc(o.qtyAt)} = <b>${money(o.PriceCents)}</b>` : ""}` : num(o.PriceCents) != null ? money(o.PriceCents) : `<span class="gx-meta">No price yet</span>`}</div>
       ${gxVs(it, num(o.PriceCents))}${o.LeadTime ? `<div class="gx-meta">Lead time ${esc(o.LeadTime)}</div>` : ""}${o.companions ? `<div class="gx-meta">Also needs: ${esc(o.companions)}</div>` : ""}
-      <div class="gx-links">${safeUrl(o.link) ? `<a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a>` : ""}${safeUrl(o.specUrl) ? `<a href="${esc(safeUrl(o.specUrl))}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</div>${docLinksHtml(o)}${docCopyHtml(it, o) + gxBlankLine(it, o, ch)}
+      ${safeUrl(o.link) ? `<div class="gx-links"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener">Product page</a></div>` : ""}${docLinksHtml(o, true)}${docCopyHtml(it, o) + gxBlankLine(it, o, ch)}
       ${safeUrl(o.link) && !busy && w.state !== "blocked" ? `<div class="gx-xtra">${more.length ? `<button class="btn" data-act="gx-more" data-oid="${oid}" aria-expanded="${!!w.showMore}">${w.showMore ? "Hide pictures" : `More pictures (${more.length})`}</button>` : ""}<button class="btn" data-act="gx-else" data-oid="${oid}" data-tip="Find this same product on other sites" data-tip-d="Fills in what is still missing. Never a similar product.">Look elsewhere</button></div>` : ""}
       ${`<div class="gx-uses">${ch ? `<span data-tip="An approved option always shows in the client view">Client sees it (approved)</span>` : `<label data-tip="Your client sees this option in the client view (after a choice is made, listed under it)"><input type="checkbox" data-gxclient="${oid}" ${o.clientShow ? "checked" : ""}> Show client</label>`}${hasPic ? `<label><input type="checkbox" data-gxuse="schedule" data-oid="${oid}" ${use.schedule !== false ? "checked" : ""}> On schedule</label>` : ""}</div>`}</div></article>`;
 }
+/* v77: links in the form open from there (Open beside the product page; each add-on's link under Also needs) */
+const gxCompLinks = t => { const L = [...new Set((String(t || "").match(/https?:\/\/[^\s<>"]+/g) || []).map(u => safeUrl(u.replace(/[).,;]+$/, ""))).filter(Boolean))];
+  return L.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">Open ${esc(gxHostOf(u) + (new URL(u).pathname.length > 1 ? "/…" : ""))}</a>`).join(""); };
+document.addEventListener("input", e => { const t = e.target; if (!t.dataset || !t.dataset.gxf || !t.closest("#gx")) return;
+  if (t.dataset.gxf === "qty") GX.qtyTouched = true;
+  if (t.dataset.gxf === "link") { const a = t.parentNode && t.parentNode.querySelector(".gx-open"), u = safeUrl(t.value.trim()); if (a) { a.hidden = !u; a.href = u || "#"; } }
+  if (t.dataset.gxf === "companions") { const b = $("#gxCLinks"); if (b) b.innerHTML = gxCompLinks(t.value); } });
 document.addEventListener("input", e => { const t = e.target; if (!t.dataset || !t.dataset.gxf) return; const l = t.closest("[data-cfneed]"); if (l) t.classList.toggle("gx-need", !String(t.value || "").trim()); if (GX.editing && t.closest("#gx")) gxAutosave(); });
 function gxBgCtl(it, o) {
   if (!S.files) return "";
@@ -4492,11 +4531,54 @@ async function gxReorder(oid, to) {
   try { await upd("items/" + it.id, { Choices: a }); } catch (_) {} gxPaint();
 }
 document.addEventListener("dragstart", e => { const c = e.target.closest && e.target.closest('#gx .gx-card[draggable="true"]'); if (!c) return; GX.dragId = c.dataset.oid; c.classList.add("dragging"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); } catch (_) {} });
-document.addEventListener("dragend", () => { GX.dragId = null; document.querySelectorAll("#gx .gx-card.dragging,#gx .gx-card.dropto").forEach(c => c.classList.remove("dragging", "dropto")); });
+document.addEventListener("dragend", () => { GX.dragId = null; document.querySelectorAll("#gx .gx-card.dragging,#gx .gx-card.dropto,#gx .gx-ri.dropto").forEach(c => c.classList.remove("dragging", "dropto")); });
 document.addEventListener("dragover", e => { if (!GX.dragId) return; const c = e.target.closest && e.target.closest("#gx .gx-card[data-oid]"); if (!c || c.classList.contains("gx-edit")) return; e.preventDefault(); document.querySelectorAll("#gx .gx-card.dropto").forEach(x => { if (x !== c) x.classList.remove("dropto"); }); if (c.dataset.oid !== GX.dragId) c.classList.add("dropto"); });
+document.addEventListener("dragover", e => { if (!GX.dragId) return; const r = e.target.closest && e.target.closest("#gx .gx-ri[data-id]"); document.querySelectorAll("#gx .gx-ri.dropto").forEach(x => { if (x !== r) x.classList.remove("dropto"); }); if (!r || r.dataset.id === GX.sel) return; e.preventDefault(); r.classList.add("dropto"); });
+document.addEventListener("drop", e => { if (!GX.dragId) return; const r = e.target.closest && e.target.closest("#gx .gx-ri[data-id]"); if (!r) return; e.preventDefault(); e.stopPropagation(); const id = GX.dragId; GX.dragId = null; r.classList.remove("dropto"); if (r.dataset.id !== GX.sel) gxMove(id, r.dataset.id); }, true);   // v77
 document.addEventListener("drop", e => { if (!GX.dragId) return; const c = e.target.closest && e.target.closest("#gx .gx-card[data-oid]"); const id = GX.dragId; GX.dragId = null; if (!c) return; e.preventDefault();
   const a0 = (byId(GX.sel) || {}).Choices || [], to = a0.findIndex(x => x.id === c.dataset.oid); if (to >= 0) gxReorder(id, to); });
-function gxReadForm() { const d = {}; document.querySelectorAll("#gx [data-gxf]").forEach(i => { d[i.dataset.gxf] = i.value.trim(); }); return d; }
+/* v77 (Byron, 2026-12-07): an option saved to the wrong selection (Send to Gather goes to whatever is open) moves to another:
+   Move on its card (a list to pick from, with search), or drag the card onto a selection above. */
+async function gxMove(oid, toId) {
+  const from = byId(GX.sel), to = byId(toId); if (!from || !to || from.id === to.id) return;
+  const o = (from.Choices || []).find(x => x.id === oid); if (!o) return; closeDlg();
+  if (chosen(from) && chosen(from).id === oid) { toast("This option is approved. Undo the approval first, then move it."); return; }
+  if (gxWorking(oid)) { toast("Auto Fill is still working on it. Move it when it has finished."); return; }
+  if (GX.editing === oid) { if (!(await gxSaveEdit())) return; GX.editing = null; GX.docs = []; }
+  closeDlg();
+  try { await S.db.moveChoice(from.id, to.id, oid); }
+  catch (e) { toast(errText(e)); return; }
+  const io = (((S.internal[from.id] || {}).opts) || {})[oid];   // the builder's cost and files for the option go with it
+  if (io) { try { const pf = S.internal[from.id], pt = S.internal[to.id] || {}, of = Object.assign({}, pf.opts); delete of[oid];
+    await setDoc("internal/" + to.id, Object.assign({}, pt, { opts: Object.assign({}, pt.opts || {}, { [oid]: io }), at: nowIso(), by: S.myId }));
+    await setDoc("internal/" + from.id, Object.assign({}, pf, { opts: of, at: nowIso(), by: S.myId })); } catch (_) {} }
+  delete GX.rows[from.id]; delete GX.rows[to.id];   // their pictures are read again
+  toast(`Moved “${o.Title}” to ${to.Location ? to.Location + " · " : ""}${to.Title}.`); gxPaint();
+}
+function gxMoveDlg(oid) {
+  const from = byId(GX.sel), o = from && (from.Choices || []).find(x => x.id === oid); if (!o) return;
+  const list = q => { q = String(q || "").toLowerCase().trim();
+    const rs = rooms(), its = S.items.filter(it => it.id !== from.id && (!q || (it.Title + " " + (it.Location || "")).toLowerCase().includes(q)));
+    const by = rs.map(r => [r, its.filter(it => (it.Location || "Unassigned") === r)]).filter(x => x[1].length);
+    its.filter(it => !rs.includes(it.Location || "Unassigned")).forEach(it => { let g = by.find(x => x[0] === (it.Location || "Unassigned")); if (!g) by.push(g = [it.Location || "Unassigned", []]); g[1].push(it); });
+    return by.length ? by.map(([r, L]) => `<div class="gx-mvg"><div class="gx-mvr">${esc(r)}</div>${L.map(it => `<button class="gx-mvi" data-act="gx-move-to" data-oid="${esc(oid)}" data-to="${esc(it.id)}">${esc(it.Title)}<span>${(it.Choices || []).length} option${(it.Choices || []).length === 1 ? "" : "s"}</span></button>`).join("")}</div>`).join("") : `<p class="muted">No selection matches.</p>`; };
+  openDlg(`<div class="d-in"><div class="d-head"><div><h2>Move “${esc(o.Title)}”</h2><div class="d-kicker">From ${esc(from.Location ? from.Location + " · " : "")}${esc(from.Title)}. Pick the selection it belongs to.</div></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">
+    <input class="input gx-mvq" id="gxMvQ" type="search" placeholder="Find a selection or room" aria-label="Find a selection or room"><div class="gx-mvl" id="gxMvL">${list("")}</div></div></div>`);
+  const q = $("#gxMvQ"); if (q) { q.focus(); q.oninput = () => { const b = $("#gxMvL"); if (b) b.innerHTML = list(q.value); }; }
+}
+function gxReadForm(prev, it) { const d = {}; document.querySelectorAll("#gx [data-gxf]").forEach(i => { d[i.dataset.gxf] = i.value.trim(); });
+  const shown = prev ? !!(prev.qtySet || num(prev.qtyAt) > 1) : !!(it && it.qty);   // v77: the 1 shown by default counts only when typed
+  if (!GX.qtyTouched && !shown && d.qty === "1") d.qty = "";
+  return Object.assign(d, gxDocsOut(GX.docs)); }
+/* v77 (Byron): one place for the spec sheet: the first row of the option's documents. Stored as before (specUrl, apart from docs),
+   so every screen that reads the spec sheet still finds it. A row named like a spec sheet becomes it when there is none. */
+const gxDocsIn = o => (safeUrl(o && o.specUrl) ? [{ name: "Spec sheet", url: safeUrl(o.specUrl), type: "Cut sheet", spec: true }] : []).concat(((o && o.docs) || []).map(x => Object.assign({}, x)));
+function gxDocsOut(L) {
+  L = (L || []).filter(x => String(x.name || "").trim() || String(x.url || "").trim());
+  let i = L.findIndex(x => x.spec && safeUrl(x.url)); if (i < 0) i = L.findIndex(x => safeUrl(x.url) && docTypeOf(x.name, x.url) === "Cut sheet" && /spec/i.test(x.name || ""));
+  const su = i >= 0 ? safeUrl(L[i].url) : "";
+  return { specUrl: su, docs: docsOut(L.filter((x, k) => k !== i && !(su && safeUrl(x.url) === su))) };
+}
 Object.assign(actions, {
   "gx-sel": async a => { if (GX.editing) await gxSaveEdit(); GX.sel = a.dataset.id; gxLastSel(GX.sel); GX.draft = null; GX.editing = null; GX.editImgs = []; GX.ask = false; GX.saved = ""; GX.readMsg = null; gxPaint(); if (innerWidth < 860) { const b = document.querySelector(".gx-board"); if (b) b.scrollIntoView({ behavior: "smooth" }); } },
   "gx-filter": a => { GX.filter = a.dataset.f; gxPaint(); },
@@ -4513,7 +4595,7 @@ Object.assign(actions, {
   "gx-depunlink": async a => { const it = byId(a.dataset.id); if (!it) return; try { await upd("items/" + it.id, { deps: depLinks(it).filter(d => d.on !== a.dataset.on) }); } catch (e) { toast(errText(e)); } gxPaint(); },
   "gx-by": a => { if (GX.by !== a.dataset.by) { GX.by = a.dataset.by; GX.grp = ""; } gxPaint(); },
   "gx-grp": a => { GX.grp = a.dataset.g; gxPaint(); },
-  "gx-hand": () => { const it = byId(GX.sel); GX.draft = { qty: it && it.qty ? it.qty : "", unit: "ea" }; GX.editing = null; GX.docs = []; GX.capImgs = []; GX.ask = false; gxPaint();   // v71: Hand Fill opens the form at once
+  "gx-hand": () => { const it = byId(GX.sel); GX.draft = { qty: it && it.qty ? it.qty : "", unit: "ea" }; GX.editing = null; GX.docs = []; GX.qtyTouched = false; GX.capImgs = []; GX.ask = false; gxPaint();   // v71: Hand Fill opens the form at once
     const n = document.querySelector('#gx [data-gxf="Title"]'); if (n) n.focus(); },
   "gx-auto": async () => { let t = ""; try { t = String(await navigator.clipboard.readText() || "").trim(); } catch (_) {}   // v71: the link the designer copied
     if (/^https?:\/\/\S+$/.test(t)) return gxAddLink(t);
@@ -4526,6 +4608,8 @@ Object.assign(actions, {
   "gx-refill": a => { const itemId = GX.sel, os = (byId(itemId) || {}).Choices || [], o = os.find(x => x.id === a.dataset.oid); if (!o || !safeUrl(o.link)) return; gxNoteBlocked(gxHostOf(o.link), false); GX.work[o.id] = { state: "read", host: gxHostOf(o.link), autoTitle: (GX.work[o.id] || {}).autoTitle, t0: Date.now(), ms: {} }; gxBg(); gxLayers(itemId, o.id, safeUrl(o.link)); },
   "gx-sent-add": () => { const L = GX.pending.splice(0); gxPaint(); L.forEach(p => gxTakeSent(p)); },
   "gx-sent-x": () => { GX.pending = []; gxPaint(); },
+  "gx-move": a => gxMoveDlg(a.dataset.oid),
+  "gx-move-to": a => gxMove(a.dataset.oid, a.dataset.to),
   "gx-checked": a => { gxPatch(GX.sel, a.dataset.oid, x => ({ af: Object.assign({}, x.af || {}, { check: false }) })).then(() => gxBg()); },
   "gx-done": async () => { const id = GX.editing; if (!(await gxSaveEdit())) return; GX.editing = null; GX.saved = ""; GX.docs = []; gxPaint(); if (id) gxCopyDocs(GX.sel, id, true); },
   "gx-cancel": () => { GX.draft = null; GX.editing = null; GX.readMsg = null; GX.docs = []; GX.editImgs = []; gxPaint(); },
@@ -4553,7 +4637,7 @@ Object.assign(actions, {
   "gx-unedimg": a => { GX.editImgs.splice(+a.dataset.i, 1); gxPaint(); },
   "gx-copydocs": a => { const it = byId(GX.sel); if (it) gxCopyDocs(it.id, a.dataset.oid); },
   "gx-save": async a => {
-    const d = gxReadForm(); if (!d.Title) { toast("Give the option a name."); return; } GX.readMsg = null; d.docs = docsOut(GX.docs); GX.docs = [];
+    const d = gxReadForm(null, byId(GX.sel)); if (!d.Title) { toast("Give the option a name."); return; } GX.readMsg = null; GX.docs = []; GX.qtyTouched = false;
     const it = byId(GX.sel); if (!it) return; GX.busy = true;
     const opts = (it.Choices || []).slice();
     if (a.dataset.mode === "new") {
@@ -4569,7 +4653,7 @@ Object.assign(actions, {
     }
     GX.busy = false; gxPaint();
   },
-  "gx-edit": async a => { if (GX.editing && GX.editing !== a.dataset.oid) await gxSaveEdit(); GX.saved = ""; GX.editing = a.dataset.oid; GX.draft = null; GX.editImgs = []; const it = byId(GX.sel), o = it && (it.Choices || []).find(x => x.id === GX.editing); GX.docs = ((o && o.docs) || []).map(x => Object.assign({}, x)); gxPaint(); },
+  "gx-edit": async a => { if (GX.editing && GX.editing !== a.dataset.oid) await gxSaveEdit(); GX.saved = ""; GX.editing = a.dataset.oid; GX.draft = null; GX.editImgs = []; const it = byId(GX.sel), o = it && (it.Choices || []).find(x => x.id === GX.editing); GX.docs = gxDocsIn(o); GX.qtyTouched = false; gxPaint(); },
   "gx-choose": async a => { const it = byId(GX.sel); if (!it) return; const o = (it.Choices || []).find(x => x.id === a.dataset.oid); if (!o) return; const on = chosen(it) && chosen(it).id === o.id;
     try { await recordSelection(it, on ? null : o, null); toast(on ? "No longer approved." : "Approved."); } catch (_) {} gxPaint(); },
   "gx-rm": async a => { if (!armConfirm(a)) return; const id = a.dataset.oid; delete GX.work[id];
@@ -4919,10 +5003,9 @@ let gxSvT = 0;
 function gxAutosave() { if (!GX.editing) return; clearTimeout(gxSvT); GX.saved = "Saving…"; const el = $("#gxSaved"); if (el) el.textContent = GX.saved; gxSvT = setTimeout(gxSaveEdit, 600); }
 async function gxSaveEdit() {
   clearTimeout(gxSvT); const id = GX.editing; if (!id || !document.querySelector("#gx .gx-edit")) return true;
-  const d = gxReadForm(), say = t => { GX.saved = t; const el = $("#gxSaved"); if (el) el.textContent = t; };
-  if (!d.Title) { say("Give it a name to save"); return false; }
-  d.docs = docsOut(GX.docs);
   const it = byId(GX.sel); if (!it) return true;
+  const d = gxReadForm((it.Choices || []).find(x => x.id === id), it), say = t => { GX.saved = t; const el = $("#gxSaved"); if (el) el.textContent = t; };
+  if (!d.Title) { say("Give it a name to save"); return false; }
   try { await upd("items/" + it.id, { Choices: (it.Choices || []).map(x => x.id === id ? gxOption(d, it, x) : x) }); say("✓ Saved"); return true; }
   catch (e) { say("Not saved: " + errText(e)); return false; }
 }
@@ -5040,7 +5123,7 @@ const cvA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(
 /* v68 (Byron: "why will client see blank in quantity when there's a quantity set?"): the quantity typed on the option in Gather
    (qtyAt, marked qtySet) wins; else the selection's quantity (Budget tracker); else an option's quantity above 1. Before, only the
    selection's was read, so an option's own quantity showed as "To come". */
-const cvQty = (it, o) => (o && o.qtySet && num(o.qtyAt)) || num(it && it.qty) || (o && num(o.qtyAt) > 1 ? num(o.qtyAt) : null);
+const cvQty = (it, o) => (o && o.qtySet && num(o.qtyAt)) || num(it && it.qty) || (o ? num(o.qtyAt) || 1 : null);   // v77 (Byron): 1 when nothing says otherwise
 function cvFactVal(it, o, k) {
   const sp = cvSpec(o);
   if (k === "maker" || k === "model" || k === "finish" || k === "size") return esc(sp[k]);
