@@ -28,8 +28,8 @@ Last updated: 2026-12-07
 | Selections List Setup | `selections/selections-setup.html` | v15 |
 | Selections · Design | `selections/design.html` | v79 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v27 |
-| Selections · Field Mechanic | `selections/field-view.html` | v31 |
+| Selections · LC | `selections/lc-portal.html` | v28 |
+| Selections · Field Mechanic | `selections/field-view.html` | v32 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v1 |
 | Selections · Warehouse | `selections/warehouse.html` | v17 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v5 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-07** — **Selections Field Mechanic v31 → v32 and LC v27 → v28** (Byron): **files of removed or not-chosen options are hidden**, as on the Design screen (v79). Pictures and manuals tagged to an option that was removed or declined, or to one not chosen when the selection has a Selected option, are left out of the item's files (Field: pictures and Manuals & files; LC: Files and the Trade kit). Files of the selection itself and of its kept options stay. Nothing is deleted.
 - **2026-12-07** — **Selections Design v78 → v79** (Byron): **tidier Pictures & manuals on a selection's panel.** Files of options that were removed, or not chosen once the selection is approved, are left out of the list: a line counts them, with Show (each says "option removed" or "not chosen") and Delete all (asks again). **Delete any file**: × on each file, asks "Delete?" first. Deleted files go to the SharePoint recycle bin (93 days). Nothing is deleted on its own; an option whose main picture is deleted falls back to its next one.
 - **2026-12-07** — **Selections Field Mechanic v30 → v31** (Byron): **on a phone, Field Mechanic stands alone**: the top bar's Sales · Design · LC · Warehouse · FM links are hidden, so field staff can't wander to other screens (Help and the project picker stay). On a computer (a wide window with a mouse), in the phone frame and in the Device Viewer the links stay, for moving between screens and testing. `?stub` shows the phone version anywhere for the tab; `?stub=off` ends it. Hidden from the page itself; `lib/selections-nav.js` unchanged.
 - **2026-12-07** — **Selections Design v77 → v78** (Byron): **library thumbnails.** The Library tab, Gather's Library panel and the drawer's library picker show each entry's picture. + Library on Gather keeps the option's main picture with the entry (`picFile`, the list item id of the file in the files library; older entries keep a web address in `image.url`). Older entries saved without a picture take the picture of the option in this project with the same name (and maker, when both have one), once per page load; no match keeps its initials. Adding an entry to a selection saves a copy of its picture for the new option. **Add a picture to a library entry**: the library editor has a Picture box (choose, drop or paste; Remove picture); the picture is saved to the files library (this project's folder, Kind Image) and kept on Save to library.

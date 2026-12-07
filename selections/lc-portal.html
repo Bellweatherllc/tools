@@ -763,7 +763,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v27';
+const CORE_VERSION = 'v28';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -828,6 +828,7 @@ const CORE_VERSION = 'v27';
     const allow=new Map(alw.map(a=>[String(a.id),a.fields]));
     const chBy=new Map(), liBy=new Map(), coBy=new Map();
     for(const c of cho){ const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push({id:String(c.id),...c.fields}); }
+    KEEP_CH.set(job,keepSet(cho.map(c=>({id:c.id,...c.fields}))));   // v28
     for(const l of lis){ const k=String(l.fields.ChoiceLookupId); if(!liBy.has(k)) liBy.set(k,[]); liBy.get(k).push(l.fields); }
     for(const m of com){ const k=String(m.fields.SelectionLookupId); if(!coBy.has(k)) coBy.set(k,[]); coBy.get(k).push(m.fields); }
     return sel.filter(x=>x.fields.DesignStatus!=='removed').map(x=>{   // removed on the Design screen
@@ -1162,11 +1163,19 @@ const CORE_VERSION = 'v27';
     setTimeout(()=>fillFiles(r),0);
     return h;
   };
+/* Files of options that were removed, or not chosen once the selection has a Selected option, are left out (Byron, 2026-12-07,
+   as on the Design screen v79). Kept: files of the selection itself and of its kept options. Nothing is deleted. */
+const KEEP_CH=new Map();   // job -> Set of kept option (CORE_SelectionChoices) ids
+function keepSet(cho){ const by=new Map(); for(const c of cho){ const k=String(c.SelectionLookupId); if(!by.has(k)) by.set(k,[]); by.get(k).push(c); }
+  const keep=new Set(); for(const L of by.values()){ const live=L.filter(c=>c.ChoiceStatus!=='Removed'&&c.ChoiceStatus!=='Declined'), sel=live.filter(c=>c.ChoiceStatus==='Selected'); (sel.length?sel:live).forEach(c=>keep.add(String(c.id))); }
+  return keep; }
+function dropDead(job,rows){ const k=KEEP_CH.get(job); if(!k||!rows) return rows; return rows.filter(x=>{ const c=x.fields&&x.fields.ChoiceLookupId; return c==null||c===''||k.has(String(c)); }); }
   const filesByJob=new Map(); let libUrl=null;
   async function jobFiles(job){
     if(!filesByJob.has(job)){
       const p=gAll(`${LISTS}/CORE_SelectionFiles/items?${jobFilter(job)}&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name,webUrl,file,size)&$top=999`)
-        .catch(e=>{ if(e&&e.status===404) return null; throw e; });
+        .catch(e=>{ if(e&&e.status===404) return null; throw e; })
+        .then(r=>dropDead(job,r));   // v28: files of removed / not-chosen options left out
       filesByJob.set(job,p); p.catch(()=>filesByJob.delete(job));
     }
     return filesByJob.get(job);

@@ -241,7 +241,7 @@ html.fm-stub body header.bwtb .bwtb-nav{display:none!important}   /* v31: no scr
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v31';
+const CORE_VERSION = 'v32';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* The top bar's Sales · Design · LC · Warehouse · FM links (lib/selections-nav.js) replace the old "← <X> View" Back button (2026-12-01).
    They open on the project shown here: window.__backJob below. */
@@ -300,7 +300,7 @@ async function loadJob(job){
   const [sel,cho]=await Promise.all([
     gAll(`${LISTS}/CORE_Selections/items?${jobFilter(job)}&$expand=fields($select=${SEL_FIELDS})&$top=999`),
     gAll(`${LISTS}/CORE_SelectionChoices/items?${jobFilter(job)}&$expand=fields($select=${CH_FIELDS})&$top=999`)]);
-  const chBy=new Map();
+  const chBy=new Map(); KEEP_CH.set(job,keepSet(cho.map(c=>({id:c.id,...c.fields}))));   // v32
   for(const c of cho){ if(c.fields.ChoiceStatus&&c.fields.ChoiceStatus!=='Selected') continue; const k=String(c.fields.SelectionLookupId); if(!chBy.has(k)) chBy.set(k,[]); chBy.get(k).push({...c.fields,_id:String(c.id)}); }
   const items=sel.filter(x=>x.fields.DesignStatus!=='removed').map(x=>{ const f=x.fields; const loc=f.Location||'Unassigned';
     const ops=parseJ(f.OpsData), ck=ops.checkin||{};
@@ -326,10 +326,18 @@ async function save(i,changes,checkin){
   try{ await gPatch(i.id,f); }catch(e){ Object.assign(i,prev); i.state=stateOf(i); throw e; }
 }
 // files library is optional; thumbnails come from Graph each time (never stored)
+/* Files of options that were removed, or not chosen once the selection has a Selected option, are left out (Byron, 2026-12-07,
+   as on the Design screen v79). Kept: files of the selection itself and of its kept options. Nothing is deleted. */
+const KEEP_CH=new Map();   // job -> Set of kept option (CORE_SelectionChoices) ids
+function keepSet(cho){ const by=new Map(); for(const c of cho){ const k=String(c.SelectionLookupId); if(!by.has(k)) by.set(k,[]); by.get(k).push(c); }
+  const keep=new Set(); for(const L of by.values()){ const live=L.filter(c=>c.ChoiceStatus!=='Removed'&&c.ChoiceStatus!=='Declined'), sel=live.filter(c=>c.ChoiceStatus==='Selected'); (sel.length?sel:live).forEach(c=>keep.add(String(c.id))); }
+  return keep; }
+function dropDead(job,rows){ const k=KEEP_CH.get(job); if(!k||!rows) return rows; return rows.filter(x=>{ const c=x.fields&&x.fields.ChoiceLookupId; return c==null||c===''||k.has(String(c)); }); }
 const filesCache=new Map(), filesDone=new Map();   // filesDone: rows once the library has answered, so a sheet can draw them at once
 function jobFiles(job){
   if(!filesCache.has(job)){
-    const p=gAll(`${LISTS}/CORE_SelectionFiles/items?${jobFilter(job)}&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name,webUrl)&$top=999`).catch(e=>{ if(e&&e.status===404) return []; throw e; });
+    const p=gAll(`${LISTS}/CORE_SelectionFiles/items?${jobFilter(job)}&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name,webUrl)&$top=999`).catch(e=>{ if(e&&e.status===404) return []; throw e; })
+      .then(r=>loadJob(job).then(()=>dropDead(job,r),()=>r));   // v32: files of removed / not-chosen options left out
     filesCache.set(job,p); p.then(r=>filesDone.set(job,r),()=>filesCache.delete(job));
   }
   return filesCache.get(job);
