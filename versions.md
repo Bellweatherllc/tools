@@ -26,15 +26,15 @@ Last updated: 2026-12-07
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v80 |
+| Selections · Design | `selections/design.html` | v81 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v29 |
-| Selections · Field Mechanic | `selections/field-view.html` | v36 |
+| Selections · LC | `selections/lc-portal.html` | v30 |
+| Selections · Field Mechanic | `selections/field-view.html` | v37 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v3 |
-| Selections · Warehouse | `selections/warehouse.html` | v18 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v6 |
+| Selections · Warehouse | `selections/warehouse.html` | v19 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v7 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v17 |
+| Selections · Sales | `selections/sales.html` | v18 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections project names, corrected:** Sales v17 → v18, Design v80 → v81, LC v29 → v30, Warehouse v18 → v19, Field Mechanic v36 → v37, Device Viewer v6 → v7, shared picker. The name is the Project Name again (the surname); the code only when it is blank or just the code (then Title, then Client Name). The project menu shows under each name: the client's full name, the address, and the team (Sales, Design, LC, PM).
 - **2026-12-07** — **Selections project names, every screen:** Sales v16 → v17, Design v79 → v80, LC v28 → v29, Warehouse v17 → v18, Field Mechanic v35 → v36, Device Viewer v5 → v6, shared picker (`lib/selections-projects.js`). Project menus and headers showed the job code wherever `CORE_Projects.ProjectName` was blank or held the code. One rule now: Project Name when it is a real name → Client Name – Short Description → Title → job code. Picker search also matches Client Name. The project title switcher shows a visible **Switch** label.
 - **2026-12-07** — **Selections Field Mechanic v34 → v35 and its manual** (Byron, from the FM meeting): **Email** beside Share on every file and link (opens the mail app with the project, item and link filled in; staff-only links say they need a SharePoint sign-in). **Where on site**: Brought to site (one item or a ticked load) asks *In its room / Garage / Basement / Staging area / Other*; saved in `OnHandLocation` as `Onsite, Garage`; the card reads *On site · Garage*, the item *On site, Garage*; **Where on site…** changes it; search finds it. **Comments** (`CORE_SelectionComments`) load with the project: searched, and the three latest shown on the item (Show all for the rest); read only. `field-manual.md` updated for these (Byron asked; other manuals stay on hold).
 - **2026-12-07** — **Selections phone frame (`field-phone.html`) v2 → v3** (Byron: links and no mark still showed in the phone): the Field Mechanic screen inside the phone is always loaded fresh (a `fv` value on its address), so a copy the browser kept from before v34 can't show there.
