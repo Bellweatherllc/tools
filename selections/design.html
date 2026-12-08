@@ -231,6 +231,17 @@ body.cv main.wrap{max-width:none;padding:0;margin:0}
 .cv-budget{max-width:640px;margin:22px auto 0;display:flex;justify-content:center;gap:8px 30px;flex-wrap:wrap;font-size:15px;color:var(--stone)}
 .cv-budget b{color:var(--limestone);font-weight:500;font-variant-numeric:tabular-nums}
 .cv-budget .o{color:var(--note)}
+/* v86 (Byron with the GM and head of sales, 2026-12-08): three budget numbers, never mixed, and the overage fee */
+.cv-bud{max-width:860px;margin:26px auto 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left}
+.cv-bud>div{background:#fff;border:1px solid #E5E1D8;padding:14px 16px;display:grid;gap:4px;align-content:start}
+.cv-bud .k{font:600 11px/1.2 var(--cvsans,inherit);letter-spacing:.12em;text-transform:uppercase;color:var(--stone)}
+.cv-bud .v{font:500 22px/1.15 var(--cvserif);color:var(--limestone);font-variant-numeric:tabular-nums}
+.cv-bud .v.o{color:var(--note)}
+.cv-bud .d{font-size:13.5px;line-height:1.4;color:var(--stone)}
+.cv-fee{max-width:860px;margin:12px auto 0;font-size:14.5px;line-height:1.5;color:var(--limestone);text-align:left}
+.cv-fee.o{border-left:3px solid var(--note);padding-left:12px}
+.cv-rule{max-width:860px;margin:8px auto 0;font-size:13px;line-height:1.45;color:var(--stone);text-align:left}
+@media (max-width:700px){.cv-bud{grid-template-columns:1fr}}
 .cv-opts{list-style:none;margin:18px 0 22px;padding:0;display:grid;gap:14px}
 .cv-opt{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:start;border-top:1px solid #E5E1D8;padding-top:14px}
 .cv-opt .cv-pic{display:grid;place-items:center;width:132px;height:132px;background:#fff;border:1px solid #E5E1D8;overflow:hidden}
@@ -1388,13 +1399,14 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 <div id="spGate"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
-<script src="../lib/selections-nav.js?v=3"></script>
+<script src="../lib/selections-nav.js?v=4"></script>
+<script src="../lib/selections-budget.js?v=1"></script>
 <script src="../lib/selections-projects.js?v=2"></script>
 <script>
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v85';
+const CORE_VERSION = 'v86';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -1500,6 +1512,7 @@ const CORE_VERSION = 'v85';
     if(r.status===404) throw new Error('This link isn’t active. Ask your designer for a new one.');
     if(!r.ok) throw new Error('Your selections couldn’t load right now. Please try again later.');
     LINKDATA=await r.json(); JOB=LINKDATA.job; window.spContacts=Array.isArray(LINKDATA.contacts)?LINKDATA.contacts:[];
+    window.spBudget=LINKDATA.budget||null; if(window.spBudget&&window.SelBudget) SelBudget.setRule(window.spBudget.rule);   // v86: budget totals worked out by the server from every selection and option
     await fromRows(LINKDATA.S||[],LINKDATA.C||[],LINKDATA.A||[],LINKDATA.D||[],[]);
   }
   async function fromRows(S,C,A,D,DS,X){
@@ -3210,29 +3223,24 @@ function priceCalc(unitCostCents, qty, priceCents) {
 const draftPriceCalc = o => priceCalc(toCents(num(o._unitCostDollars)), num(o._qty) ?? 1, toCents(num(o._priceDollars)));
 function pricingHtml(o) {
   const v = k => esc(o[k] ?? ""), p = draftPriceCalc(o);
-  return `<div class="field"><label class="f">Pricing<span class="team-tag">Only the client price is shown to clients</span></label><div class="scroll"><table class="ptab"><thead><tr><th>Unit cost</th><th>Quantity</th><th>Unit</th><th class="num">Builder cost</th><th>Markup</th><th>Client price</th><th class="num">Margin</th></tr></thead>
+  /* v86 (Byron, 2026-12-08): no markup in Selections. The price is the direct cost, the same number the client, Sales and the overage fee use. */
+  return `<div class="field"><label class="f">Pricing<span class="team-tag">Direct cost, no markup</span></label><div class="scroll"><table class="ptab"><thead><tr><th>Unit cost</th><th>Quantity</th><th>Unit</th><th class="num">Unit cost × quantity</th><th>Price</th></tr></thead>
     <tbody><tr><td><input class="input" id="o-ucost" data-od="_unitCostDollars" inputmode="decimal" value="${v("_unitCostDollars")}" placeholder="$0.00"></td>
     <td><input class="input" id="o-pqty" data-od="_qty" inputmode="decimal" value="${v("_qty")}" style="max-width:80px"></td>
     <td><select class="input" id="o-unit" data-od="_unit">${UNITS.map(u => `<option value="${u}" ${String(o._unit || "") === u ? "selected" : ""}>${u || "\u2014"}</option>`).join("")}</select></td>
     <td class="num strong" id="p-bc">${p.bc != null ? money(p.bc) : "\u2014"}</td>
-    <td><div class="pfx"><input class="input" id="o-mk" data-od="_markupPct" inputmode="decimal" value="${v("_markupPct")}" style="max-width:80px">%</div><div class="psub" id="p-mk">${p.mk != null ? money(p.mk) : ""}</div></td>
     <td><input class="input strong" id="o-price" data-od="_priceDollars" inputmode="decimal" value="${v("_priceDollars")}" placeholder="$0.00"></td>
-    <td class="num" id="p-margin">${p.margin != null ? p.margin.toFixed(1) + "%" : "\u2014"}</td></tr></tbody></table></div>
-    <p class="muted" style="font-size:13px;margin:6px 0 0">Enter a unit cost and markup to figure the client price, or type the client price directly.</p></div>`;
+    </tr></tbody></table></div>
+    <p class="muted" style="font-size:13px;margin:6px 0 0">Enter a unit cost and quantity to figure the price, or type the price directly. Never add markup: clients see direct cost.</p></div>`;
 }
 function priceRecalc(src) {
   const o = S.optDraft; if (!o) return;
   const uc = toCents(num(o._unitCostDollars)), q = num(o._qty) ?? 1, bc = uc != null ? Math.round(uc * q) : null;
-  if (src === "price") {
-    const pr = toCents(num(o._priceDollars));
-    if (bc && pr != null) { o._markupPct = String(Math.round((pr - bc) / bc * 1000) / 10); const m = $("#o-mk"); if (m) m.value = o._markupPct; }
-  } else {
-    const mp = num(o._markupPct);
-    if (bc != null && mp != null) { o._priceDollars = String(dollars(Math.round(bc * (1 + mp / 100)))); const pe = $("#o-price"); if (pe) pe.value = o._priceDollars; }
-  }
+  if (src !== "price" && bc != null) { o._priceDollars = String(dollars(bc)); const pe = $("#o-price"); if (pe) pe.value = o._priceDollars; }   // v86: price = unit cost × quantity
+  o._markupPct = "";
   const p = draftPriceCalc(o);
   const set = (id, t) => { const e = $("#" + id); if (e) e.textContent = t; };
-  set("p-bc", p.bc != null ? money(p.bc) : "\u2014"); set("p-mk", p.mk != null ? money(p.mk) : ""); set("p-margin", p.margin != null ? p.margin.toFixed(1) + "%" : "\u2014");
+  set("p-bc", p.bc != null ? money(p.bc) : "\u2014");
 }
 const LIB_STOP = new Set(["and", "the", "with", "for", "per", "each", "all", "new", "main", "room", "material", "materials", "selection", "selections", "item", "items", "template", "prefab", "supply", "install"]);
 function optDetailHtml(it, o) {
@@ -3243,9 +3251,8 @@ function optDetailHtml(it, o) {
   let h = `<div class="opt-detail">`;
   if (imgs.length) h += `<div class="d-imgs">${imgs.map(im => `<a class="thumb" href="${esc(safeUrl(im.url))}" target="_blank" rel="noopener"><img src="${esc(safeUrl(im.url))}" alt=""></a>`).join("")}</div>`;
   const dl = [row("Manufacturer or supplier", esc(o.maker || "")), row("Model or SKU", esc(o.model || "")), row("Finish or color", esc(o.finish || "")), row("Size", esc(o.size || "")),
-    row("Client price", num(o.PriceCents) != null ? money(o.PriceCents) : ""), row("Unit cost", num(io.unitCostCents ?? io.costCents) != null ? `${money(io.unitCostCents ?? io.costCents)}${io.unit ? ` / ${esc(io.unit)}` : ""}` : ""),
-    row("Quantity", num(io.qty) != null && num(io.unitCostCents ?? io.costCents) != null ? esc(String(io.qty)) : ""), row("Builder cost", pc.bc != null ? money(pc.bc) : ""),
-    row("Markup", pc.bc != null && pc.mk != null ? `${money(pc.mk)}${num(io.markupPct) != null ? ` (${io.markupPct}%)` : ""}` : ""), row("Margin", pc.bc != null && pc.margin != null ? pc.margin.toFixed(1) + "%" : "")].join("");
+    row("Price (direct cost)", num(o.PriceCents) != null ? money(o.PriceCents) : ""), row("Unit cost", num(io.unitCostCents ?? io.costCents) != null ? `${money(io.unitCostCents ?? io.costCents)}${io.unit ? ` / ${esc(io.unit)}` : ""}` : ""),
+    row("Quantity", num(io.qty) != null && num(io.unitCostCents ?? io.costCents) != null ? esc(String(io.qty)) : ""), row("Unit cost × quantity", pc.bc != null ? money(pc.bc) : "")].join("");
   if (dl) h += `<dl>${dl}</dl>`;
   if (pl || su) h += `<p style="margin:0 0 4px">${pl ? `<a href="${esc(pl)}" target="_blank" rel="noopener">Product page</a>` : ""}${pl && su ? " &nbsp;·&nbsp; " : ""}${su ? `<a href="${esc(su)}" target="_blank" rel="noopener">Spec sheet</a>` : ""}</p>`;
   if (o.install) h += `<h5>Install notes</h5><div class="pre">${esc(o.install)}</div>`;
@@ -5473,6 +5480,37 @@ function cvSearch(v) {
   box.innerHTML = cvResultsHtml(); box.hidden = !q; root.classList.toggle("cv-q", !!q); cvThumbs(box);
   const nav = document.querySelector(".cv-bar"); if (q && nav) { const gap = box.getBoundingClientRect().top - nav.getBoundingClientRect().bottom; if (gap < 0) window.scrollBy(0, gap); }
 }
+/* v86 (Byron with the GM and head of sales, 2026-12-08): the client's selections budget. Three numbers that are never mixed
+   (lib/selections-budget.js): over or under on what's been chosen; what's left to spend on the rest; where it's heading, from the
+   options gathered so far. Then the overage fee, by the company rule (Admin panel). Direct cost only: no markup anywhere.
+   On the client link the totals come from the server, which sees every selection and option; here they're worked out the same way. */
+const cvBudRow = it => ({ dollar: isDollar(it), allow: num(it.AllowanceCents) || 0, approved: gxApproved(it), price: gxApproved(it) ? chosenCents(it) : null, opts: (it.Choices || []).map(o => num(o.PriceCents)) });   // approved as on Sales and the Approved ring: a chosen option with a price
+function cvBudget() {
+  if (!window.SelBudget) return null;
+  if (window.spBudget) return window.spBudget;
+  if (S.team && !S.budRule) { S.budRule = true; SelBudget.load().then(() => cvSoon()); }
+  return SelBudget.summarize(S.items.map(cvBudRow));
+}
+window.__cvBudget = () => cvBudget();   // for the tests (budget.test.js): the totals the client view shows
+function cvBudgetHtml() {
+  const t = cvPriceRule() === "none" ? null : cvBudget(); if (!t || !t.n || !(t.allow > 0)) return "";   // no allowances entered yet: nothing to measure against
+  const R = SelBudget.rule(), now = SelBudget.fee(t.apprDiff, t.allow), hi = SelBudget.fee(t.hi, t.allow);
+  const pc = v => (Math.round(v * 10) / 10) + "%";
+  const ou = v => v === 0 ? "On allowance" : v > 0 ? money(v) + " over" : money(-v) + " under";
+  const c1 = t.apprN ? [ou(t.apprDiff), t.apprDiff > 0, `${t.apprN} of ${t.n} chosen, each against its own allowance`] : ["Nothing chosen yet", false, `${t.n} selections with allowances`];
+  const c2 = t.left >= 0 ? [money(t.left), false, t.openN ? `for the ${t.openN} still to choose, to finish at your ${money(t.allow)} selections allowance` : `of your ${money(t.allow)} selections allowance`]
+    : [money(-t.left) + " past", true, `your ${money(t.allow)} selections allowance already${t.openN ? `, before the ${t.openN} still to choose` : ""}`];
+  const c3 = !t.openN ? [ou(t.apprDiff), t.apprDiff > 0, "Every selection is chosen"]
+    : !t.pricedOpenN ? [ou(t.lo), t.lo > 0, `if the ${t.openN} still open land on their allowances; no options gathered for them yet`]
+    : [t.lo === t.hi ? ou(t.lo) : `${ou(t.lo)} to ${ou(t.hi).replace("On allowance", "on allowance")}`, t.lo > 0, `if the open selections are chosen from the options gathered so far${t.unpricedN ? `; ${t.unpricedN} with no options yet count at their allowance` : ""}`];
+  const card = (k, [v, o, d]) => `<div><span class="k">${k}</span><span class="v${o ? " o" : ""}">${v}</span><span class="d">${d}</span></div>`;
+  let fee = "";
+  if (now.over > 0) fee = `<p class="cv-fee o">You're ${money(now.over)} (${pc(now.pct)}) over your selections allowance on what you've chosen. ${now.ratePct ? `At that level a ${now.ratePct}% fee for handling, installation and warranty applies, ${money(now.fee)}, so ${money(now.impact)} is added to your budget.` : `That's within the ${R.graceBelowPct}% you can go over with no fee: you pay the difference, dollar for dollar.`}${now.talk ? ` Past ${R.talkFromPct}%, your salesperson will go over it with you.` : ""}</p>`;
+  else if (t.openN && t.pricedOpenN && hi.over > 0) fee = `<p class="cv-fee">Choosing the most expensive options gathered so far would finish ${money(hi.over)} (${pc(hi.pct)}) over${hi.ratePct ? `, plus a ${hi.ratePct}% fee of ${money(hi.fee)}: ${money(hi.impact)} added to your budget` : ""}.</p>`;
+  const bands = SelBudget.bandsText();
+  return `<div class="cv-bud">${card("Chosen so far", c1)}${card("Left to spend", c2)}${card("Where you're heading", c3)}</div>${fee}
+    <p class="cv-rule"><b>Going over.</b> Your selections allowance is one pool. Up to ${R.graceBelowPct}% over, you pay the difference, dollar for dollar. Beyond that, a fee for handling, installation and warranty is added to the whole overage${bands ? ` (${bands})` : ""}. Prices here are what the items cost, with no markup.</p>`;
+}
 function cvSelections() {
   const s = S.settings || {}, ed = cvEditing(), all = S.items, items = all.filter(cvShown), dec = items.filter(isChosen), open = items.filter(it => !isChosen(it));
   const note = ed ? cvEditBox("note", s.clientNote, "Welcome note", "A few words to your client, shown under the title. Leave empty for none.") : String(s.clientNote || "").trim() ? `<p class="cv-note">${esc(String(s.clientNote).trim())}</p>` : "";
@@ -5485,7 +5523,7 @@ function cvSelections() {
       <h1 class="cv-caps">Selections <i>for</i> ${esc(s.projectName || "your home")}</h1>
       <p class="cv-lede">${lede ? esc(lede) + ". " : ""}Every decision you make with us is gathered here, room by room, as each one is confirmed.</p>${note}
       <div class="cv-progress"><div class="row"><span class="cv-label">Decisions made</span><span class="n">${dec.length} of ${items.length}</span></div><div class="cv-track"><i style="width:${items.length ? Math.round(dec.length / items.length * 100) : 0}%"></i></div></div>
-      ${cvPriceRule() === "none" ? "" : `<div class="cv-budget"><span>Allowances <b>${money(allowT)}</b></span>${cvPriceRule() === "full" ? `<span>Selected so far <b>${money(selT)}</b></span>` : ""}${dollar.length ? `<span>${diff === 0 ? "Decisions so far are right at their allowances" : diff > 0 ? `Decisions so far: <b class="o">${money(diff)} over</b> their allowances` : `Decisions so far: <b>${money(-diff)} under</b> their allowances`}</span>` : ""}</div>`}
+      ${cvBudgetHtml()}
     </div></section>${cvCoverHtml(s, ed)}`;
   const rsAll = rooms().filter(r => all.some(i => cvRoom(i) === r)), rs0 = ed ? rsAll : rsAll.filter(r => items.some(i => cvRoom(i) === r));
   const grouped = rs0.length > 8;

@@ -26,15 +26,15 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v85 |
+| Selections · Design | `selections/design.html` | v86 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v38 |
-| Selections · Field Mechanic | `selections/field-view.html` | v40 |
-| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v4 |
-| Selections · Warehouse | `selections/warehouse.html` | v21 |
+| Selections · LC | `selections/lc-portal.html` | v39 |
+| Selections · Field Mechanic | `selections/field-view.html` | v41 |
+| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
+| Selections · Warehouse | `selections/warehouse.html` | v22 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v8 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v22 |
+| Selections · Sales | `selections/sales.html` | v23 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections budget and overage fee** (Byron, from the review with the GM and head of sales). New shared `lib/selections-budget.js`. **Design v85 → v86** client view: three numbers in their own boxes, never mixed: **Chosen so far** (over/under on approved selections, each against its own allowance), **Left to spend** (whole allowance less approved spend), **Where you're heading** (low-to-high finish from the options gathered; open ones with none count at allowance). Then the **overage fee**: selections are one pool; up to the grace % over, dollar for dollar; beyond it a fee on the whole overage by band (defaults: from 2% 20%, from 6% 30%, from 10% 40%), and from 10% "your salesperson will go over it with you". Nothing shows when no allowances are entered. **No markup in Selections:** the option form's Markup and Margin are gone; price = unit cost × quantity, or typed, and is the direct cost everyone sees. **Sales v22 → v23:** Left to spend, Overage fee now, Budget impact (possible), and a "Talk to the client" note past 10%. **Admin panel** (`lib/selections-nav.js`, now `?v=4`): edit the grace %, the bands and the talk-to-Sales %; saved to `CORE_SelectionDesignDocs` `_config` / `overageRule`. **Azure Function `clientView`:** sends budget totals worked out from every selection and option (totals only, never option names) plus the rule; nothing when the project's client prices are set to none. "Approved" for money is a chosen option with a price, the same everywhere. **LC v38 → v39, Warehouse v21 → v22, Field Mechanic v40 → v41, Field Mechanic in a phone v4 → v5** for the new top bar.
 - **2026-12-08** — **Selections · Sales v21 → v22** (Byron: Sales' Gathered and Approved rings didn't match Design on DEMO). Sales now puts every selection in a tier the way Design does: the selection's own tier, the project's override in Project settings, the standard tier by category, else Tier 3. Before, a selection with no override was left out of the rings.
 - **2026-12-08** — **Selections: Admin switch in the top bar** (`lib/selections-nav.js`, loaded as `?v=3`; Byron). Beside the version number, as on the Pipeline, shown only to people whose `CORE_TeamMembers` **PipelineRole** is `admin`. Switching it on (red) opens **Archive projects**: every active project (a Selections row, or a DA Signed / CA Signed / Paused project) with **Archive** (click twice), and a search to find an archived project and **Bring back**. Writes `CORE_SelectionJobs.Archived` only (adds the row when a project has none); the page reloads on close when anything changed. **Design v84 → v85, LC v37 → v38, Sales v20 → v21, Warehouse v20 → v21, Field Mechanic v39 → v40, Field Mechanic in a phone v3 → v4.** Design also drops the inspiration board link everywhere (Project settings, the header, the client view). Design's **Verify** tab: the three sources open. **DA scope** opens the project's DA link from Projects Manager (`CORE_Projects.DAUrl`, as on the Pipeline). **Scope Outline** and **Plans** open the project's folder in the BWC Customers library (`CORE_Projects.SPFolderItemId`, linked by the Pipeline's Doc Linker) to choose the file; the choice is saved in the project settings (`portal/settings` → `verify`) and opened by driveItem id, so a phase-folder move doesn't break it. Scope Outline falls back to the Projects Manager Scope Outline link until a file is chosen. No API key: Graph reads with the signed-in person's Microsoft sign-in. LC's Overview no longer has Archive; an archived project's banner points to the Admin switch.
 - **2026-12-08** — **Selections · Design v83 → v84** (Byron): **Delete** on every library entry, in the Library tab and in Gather's Library panel (beside Add). It asks again (click twice); only the library entry goes, choices already on projects keep their own details. The Delete inside an entry's edit form stays.

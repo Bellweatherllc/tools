@@ -98,6 +98,7 @@ table.sheet{width:100%;border-collapse:collapse;min-width:820px}
 .ring-key{display:grid;grid-template-columns:auto auto;gap:0 6px;font-size:12px;line-height:1.35;color:var(--muted)}
 .ring-key b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
 .k1{color:var(--t1)} .k2{color:var(--t2)} .k3{color:var(--t3)}
+.fee-talk{border-left:3px solid #ef4444;padding:6px 0 6px 12px}
 .hero-rings{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}
 .rset{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rset figcaption{font-size:13px;color:var(--muted);font-weight:500}
@@ -159,11 +160,12 @@ footer.f{padding:40px 0 60px}
 <div id="tt"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
-<script src="../lib/selections-nav.js?v=3"></script>
+<script src="../lib/selections-nav.js?v=4"></script>
+<script src="../lib/selections-budget.js?v=1"></script>
 <script src="../lib/selections-projects.js?v=2"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v22';
+const CORE_VERSION = 'v23';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -340,7 +342,7 @@ async function load(){
   conn('','Loading…');
   const [J,P,S,C,A,PS,TD,AL]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
     all('CORE_Selections',SEL.S),all('CORE_SelectionChoices',SEL.C),all('CORE_SelectionAllowances',SEL.A),
-    docsIn('portal'),docsIn('salesTold'),docsIn('salesAlerts').catch(()=>[])]);
+    docsIn('portal'),docsIn('salesTold'),docsIn('salesAlerts').catch(()=>[]),window.SelBudget?SelBudget.load():null]);   // v23: the overage fee rule (Admin panel)
   const jobs=[...new Set(J.filter(r=>!r.fields.Archived).map(r=>String(r.fields.Job||r.fields.Title||'').trim()).filter(Boolean))];
   const proj=new Map(P.map(r=>[String(r.fields.JobCode||'').trim().toUpperCase(),r]));
   const settings=new Map(PS.filter(d=>d.fields.DocId==='settings').map(d=>[d.fields.Job,parseJ(d.fields.Data)]));
@@ -389,6 +391,23 @@ function saveAlerts(job,data){ const cur=ALERTS.get(job); ALERTS.set(job,{row:cu
     else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesAlerts/'+job).slice(0,255),Job:job,Collection:'salesAlerts',DocId:'settings',Data}})}); t.row=String(r.id); }
     conn('ok','SharePoint'); }catch(e){ console.error(e); if(cur) ALERTS.set(job,cur); else ALERTS.delete(job); conn('bad','Not saved'); flash('The alert settings were not saved to SharePoint. Reload and try again.'); route(); } }); }
 let alertCfgOpen=false;
+/* v23 (Byron with the GM, 2026-12-08): the same three budget numbers and overage fee the client sees (lib/selections-budget.js).
+   Left to spend = allowances less what's approved. The fee is on the whole overage, by the rule in the Admin panel. */
+function feeHtml(j){
+  if(!window.SelBudget) return '';
+  if(!(j.allow>0)) return `<div><dt>Overage fee</dt><dd class="muted">—<small>no allowances entered, so there's nothing to measure the fee against</small></dd></div>`;
+  const R=SelBudget.rule(), now=SelBudget.fee(j.ouNow,j.allow), lo=SelBudget.fee(j.lo,j.allow), hi=SelBudget.fee(j.hi,j.allow), left=j.allow-j.chosen, p=v=>(Math.round(v*10)/10)+'%';
+  const imp=f=>f.over?ou(f.impact):'$0';
+  return `<div><dt>Left to spend</dt><dd class="${left<0?'pos':''}">${left<0?'−'+usd(-left):usd(left)}<small>on the ${j.openN} open, to finish at allowance</small></dd></div>
+      <div><dt>Overage fee now</dt><dd class="${now.fee?'pos':''}">${now.over?usd(now.fee):'$0'}<small>${now.over?`${p(now.pct)} over · ${now.ratePct?now.ratePct+'% fee':'within the '+R.graceBelowPct+'% grace'} · budget ${ou(now.impact)}`:'not over on approved'}</small></dd></div>
+      ${j.openN?`<div><dt>Budget impact, possible</dt><dd>${lo.over===hi.over?imp(hi):`${imp(lo)} to ${imp(hi)}`}<small>overage plus fee, from the options gathered${hi.ratePct?` (up to ${hi.ratePct}%)`:''}</small></dd></div>`:''}`;
+}
+function feeNoteHtml(j){
+  if(!window.SelBudget||!(j.allow>0)) return '';
+  const R=SelBudget.rule(), now=SelBudget.fee(j.ouNow,j.allow), hi=SelBudget.fee(j.hi,j.allow);
+  if(!now.talk&&!(j.openN&&hi.talk)) return '';
+  return `<p class="note fee-talk"><b>Talk to the client.</b> ${now.talk?`Approved choices are ${(Math.round(now.pct*10)/10)}% over the selections allowance`:`The most expensive options gathered would finish ${(Math.round(hi.pct*10)/10)}% over`}: past ${R.talkFromPct}%, Sales goes over it with the client. Fee rule: up to ${R.graceBelowPct}% dollar for dollar, then ${SelBudget.bandsText()}.</p>`;
+}
 function alertsHtml(j){
   const c=alertCfg(j.job), list=alertsFor(j), p=window.SelProjects&&SelProjects.project?SelProjects.project(j.job):null, des=p&&p.team&&p.team.des;
   const rule=[c.total.on?`project over ${[c.total.cents?usd(c.total.cents):'',c.total.pct?c.total.pct+'%':''].filter(Boolean).join(' or ')}`:'',
@@ -516,7 +535,9 @@ function viewJob(code){
       <div><dt>Over/Under now</dt><dd class="${ouCls(j.ouNow)}">${ou(j.ouNow)}<small>${j.noAllowN?`includes ${j.noAllowN} with no allowance`:'&nbsp;'}</small></dd></div>
       <div><dt>Overages to follow up</dt><dd class="${ouCls(utSum)}">${ou(utSum)}<small>${ut.length} choices above allowance</small></dd></div>
       <div><dt>Possible when approved</dt><dd>${j.openN?range(j.lo,j.hi):ou(j.ouNow)}<small>${j.openN} open, ${usd(j.openAllow)} of allowance${j.unpricedN?`, ${j.unpricedN} with no priced option`:''}</small></dd></div>
+      ${feeHtml(j)}
     </dl>
+    ${feeNoteHtml(j)}
     ${alertsHtml(j)}
     <div class="hero-rings">
       <figure class="rset">${ringsSvg(j.tiers,120,'gpct')}<figcaption>Gathered</figcaption></figure>

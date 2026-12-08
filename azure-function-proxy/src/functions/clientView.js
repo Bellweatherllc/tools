@@ -63,6 +63,37 @@ async function g(url) {
 async function gAll(url) { let out = [], next = url, n = 0; while (next && n++ < 20) { const j = await g(next); out = out.concat(j.value || []); next = j['@odata.nextLink'] || null; } return out; }
 const enc = v => encodeURIComponent(String(v).replace(/'/g, "''"));
 const byJob = (list, job, sel) => gAll(`${LISTS}/${list}/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=${sel})&$top=999`);
+/* Selections budget (2026-12-08; the same rules as lib/selections-budget.js, which Design and Sales use): totals only, worked out here
+   from every selection and option, so the client's three numbers match Sales even though the client sees only some options.
+   The overage rule is CORE_SelectionDesignDocs Job '_config' / config / overageRule (edited in the Admin panel). Direct cost only. */
+const RULE0 = { graceBelowPct: 2, bands: [{ fromPct: 2, ratePct: 20 }, { fromPct: 6, ratePct: 30 }, { fromPct: 10, ratePct: 40 }], talkFromPct: 10 };
+function cleanRule(r) {
+  r = r && typeof r === 'object' ? r : {}; const n = v => { if (v == null || v === '') return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
+  const bands = (Array.isArray(r.bands) ? r.bands : RULE0.bands).map(b => ({ fromPct: n(b && b.fromPct), ratePct: n(b && b.ratePct) })).filter(b => b.fromPct != null && b.ratePct != null && b.fromPct >= 0 && b.ratePct >= 0).sort((a, b) => a.fromPct - b.fromPct);
+  const g = n(r.graceBelowPct), t = n(r.talkFromPct);
+  return { graceBelowPct: g != null && g >= 0 ? g : RULE0.graceBelowPct, bands, talkFromPct: t != null && t >= 0 ? t : null };
+}
+function budgetOf(S, C, A, rule) {
+  const pj = x => { try { const v = JSON.parse(x || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+  const alw = new Map(A.map(a => [String(a.id), a])), chBy = new Map();
+  for (const c of C) { if (c.fields.ChoiceStatus === 'Removed') continue; const k = String(c.fields.SelectionLookupId); if (!chBy.has(k)) chBy.set(k, []); chBy.get(k).push(c); }
+  const t = { allow: 0, n: 0, apprN: 0, apprSpend: 0, apprDiff: 0, openN: 0, openAllow: 0, pricedOpenN: 0, unpricedN: 0, lo: 0, hi: 0 };
+  for (const s of S) {
+    const f = s.fields, dd = pj(f.DesignData); if (f.DesignStatus === 'removed' || (dd.allowanceType && dd.allowanceType !== 'amount')) continue;
+    const live = chBy.get(String(s.id)) || [], key = c => c.fields.DesignKey || ('sp-' + c.id), sel = live.filter(c => c.fields.ChoiceStatus === 'Selected');
+    const ap = (dd.approval && dd.approval.optionId) || (sel.length ? key(sel[0]) : null), ds = f.DesignStatus || (sel.length ? 'selected' : 'open');
+    const ch = ap ? live.find(c => key(c) === ap) : null, also = ch && dd.approval && Array.isArray(dd.approval.also) ? dd.approval.also.map(id => live.find(c => key(c) === id)).filter(Boolean) : [];
+    const a0 = f.AllowanceLookupId != null && alw.get(String(f.AllowanceLookupId)), a = Math.round(Number(a0 && a0.fields.AllowanceCents) || 0);
+    const price = ch && ch.fields.PriceCents != null ? [ch].concat(also).reduce((x, c) => x + (Number(c.fields.PriceCents) || 0), 0) : null;
+    t.n++; t.allow += a;
+    // approved as on Sales: a chosen option with a price
+    if ((ds === 'selected' || ds === 'decided') && price != null && price > 0) { t.apprN++; t.apprSpend += price; t.apprDiff += price - a; t.lo += price - a; t.hi += price - a; continue; }
+    t.openN++; t.openAllow += a;
+    const ps = live.map(c => Number(c.fields.PriceCents)).filter(p => Number.isFinite(p) && p > 0).sort((x, y) => x - y);
+    if (ps.length) { t.pricedOpenN++; t.lo += ps[0] - a; t.hi += ps[ps.length - 1] - a; } else t.unpricedN++;
+  }
+  t.left = t.allow - t.apprSpend; t.rule = rule; return t;
+}
 const parseJ = s => { try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
 const strip = (json, keys) => { const o = parseJ(json); for (const k of keys) delete o[k]; return JSON.stringify(o); };
 /* BuilderTrend descriptions carry internal notes (pricing sources, quotes, people's names). Clients get only spec lines
@@ -92,11 +123,12 @@ app.http('clientView', {
       const link = row && parseJ(row.fields.Data);
       if (!link || !link.job || link.active === false) return { status: 404, headers, jsonBody: { error: 'not_found' } };
       const job = String(link.job);
-      const [S, C, A, D, P, F] = await Promise.all([
+      const [S, C, A, D, P, F, CFG] = await Promise.all([
         byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
         byJob('CORE_SelectionDesignDocs', job, SEL.D),
         gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
+        byJob('CORE_SelectionDesignDocs', '_config', SEL.D).catch(() => []),
       ]);
       const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
       const settings = parseJ(setRow && setRow.fields.Data);
@@ -153,7 +185,9 @@ app.http('clientView', {
         for (const x of sels) x.fields.SelectionTotalCents = null;
         for (const d of docs) if (d.fields.Collection === 'meetings') { const m = parseJ(d.fields.Data); for (const g of ['decisions', 'elsewhere']) if (m[g] && typeof m[g] === 'object') for (const k of Object.keys(m[g])) if (m[g][k] && typeof m[g][k] === 'object') delete m[g][k].PriceCents; d.fields = { ...d.fields, Data: JSON.stringify(m) }; }
       }
-      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide } };
+      const ruleRow = CFG.find(r => r.fields && r.fields.Collection === 'config' && r.fields.DocId === 'overageRule');
+      const budget = noMoney ? null : budgetOf(S, C, A, cleanRule(ruleRow ? parseJ(ruleRow.fields.Data) : RULE0));
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget } };
     } catch (e) {
       context.error('clientView failed:', e.message);
       return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
