@@ -672,6 +672,8 @@ span.gx-bgc{text-decoration:none}
 .gx-li .thumb{width:56px;height:56px}
 .gx-li .t{font-size:14px;font-weight:600;line-height:1.25}
 .gx-li .m{font-size:12px;color:var(--muted)}
+.gx-lia{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.lib-del{color:var(--muted)}.lib-del:hover,.lib-del[data-armed="1"]{color:#b42318;border-color:#b42318}   /* v84 (Byron): delete library entries from the list */
 
 .btn.danger{color:var(--over)}
 .btn.small{padding:5px 10px;font-size:13px}
@@ -900,7 +902,7 @@ select.cell{appearance:none;-webkit-appearance:none;cursor:pointer}
 .achip:has(input:checked){background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .achip:has(input:disabled){cursor:default;opacity:.7}
 .achip:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.libt-row{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.libt-row{display:grid;grid-template-columns:56px 1fr auto auto;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .libt-row:hover{background:var(--soft)}
 .libt-row .thumb{width:48px;height:48px}
 .libpic{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.libpic .thumb{width:72px;height:72px;flex:none}.libpic .thumb img{width:100%;height:100%;object-fit:contain;background:#fff;border-radius:4px}.libpic .odrop{flex:1;min-width:180px;margin:0}
@@ -1392,7 +1394,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v83';
+const CORE_VERSION = 'v84';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -3258,7 +3260,7 @@ function libTabHtml() {
     const meta = [e.maker, e.model, e.finish].filter(Boolean).join(", ");
     h += `<div class="libt-row" data-act="libt-edit" data-lid="${esc(e.id)}" tabindex="0"><div class="thumb">${libThumb(e)}</div>
       <div><div class="nm">${esc(e.Title)}${e.kind === "template" ? `<span class="tag">Template</span>` : ""}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ""}</div>
-      <div class="meta">${num(e.PriceCents) != null ? money(e.PriceCents) : ""}</div></div>`;
+      <div class="meta">${num(e.PriceCents) != null ? money(e.PriceCents) : ""}</div><button class="btn small quiet lib-del" data-act="lib-del" data-lid="${esc(e.id)}" data-confirm="Delete?" aria-label="Delete ${esc(e.Title)} from the library" data-tip="Delete from the library" data-tip-d="Choices already on projects keep their own details">Delete</button></div>`;
   }
   return h + `<div style="height:40px"></div>`;
 }
@@ -3941,6 +3943,12 @@ const actions = {
       order: num(o._order) ?? Date.now() / 1000, at: nowIso(), by: S.myId };
     try { await setDoc("choicelib/" + id, e); S.optDraft = null; S.libEditing = false; toast("Library entry saved."); renderToolbar(); renderContent(); } catch (_) {}
   },
+  /* v84 (Byron, 2026-12-08: "the Library needs a way to delete entries"): Delete on every entry, in the Library tab and in Gather's
+     Library panel; asks again (click twice). Only the library entry goes; choices already on a project keep their own copy. */
+  "lib-del": async a => { if (!armConfirm(a)) return; const id = a.dataset.lid, e = (S.choicelib || []).find(x => x.id === id);
+    try { await S.db.doc("choicelib/" + id).delete(); S.choicelib = (S.choicelib || []).filter(x => x.id !== id);
+      toast((e && e.Title ? e.Title + " was" : "Entry") + " removed from the library."); if (S.view === "library") { renderToolbar(); renderContent(); } else if (GX.lib) gxPaint(); }
+    catch (_) { toast("That entry couldn’t be deleted. Try again."); } },
   "libt-del": async a => { if (!armConfirm(a)) return; const o = S.optDraft; if (!o || !o._lid) return; try { await S.db.doc("choicelib/" + o._lid).delete(); S.optDraft = null; S.libEditing = false; toast("Removed from the library."); renderToolbar(); renderContent(); } catch (_) { toast("That couldn\u2019t be removed. Try again."); } },
   "opt-toggle": (a, e) => { if (e && e.target.closest("a,.opt-detail")) return; S.optOpen = S.optOpen === a.dataset.oid ? null : a.dataset.oid; renderDrawer(); },
   "lib-open": () => { S.libPick = true; S.libQ = ""; S.libAll = false; S.optDraft = null; renderDrawer(); },
@@ -4422,7 +4430,7 @@ function gxLibHtml(it) {
     .sort((a, b) => (it && (num(b.Category) === divNum(it.Category)) - (num(a.Category) === divNum(it.Category))) || String(a.Title).localeCompare(String(b.Title)));
   return `<div class="gx-scrim" data-act="gx-lib-close"></div><aside class="gx-lib" role="dialog" aria-label="Library"><div class="gx-lh"><h3>Library</h3><button class="btn small" data-act="gx-lib-close">Close</button></div>
     <input class="input" id="gxLibQ" type="search" placeholder="Search the library" aria-label="Search the library" value="${esc(GX.libQ)}">
-    <div class="gx-ll">${L.map(e => `<div class="gx-li"><div class="thumb">${libThumb(e)}</div><div><div class="t">${esc(e.Title)}</div><div class="m">${esc([e.maker, e.finish, num(e.PriceCents) != null ? money(e.PriceCents) : ""].filter(Boolean).join(" · "))}</div></div><button class="btn small" data-act="gx-libadd" data-lid="${esc(e.id)}">Add</button></div>`).join("") || `<p class="muted">${(S.choicelib || []).length ? "Nothing matches." : "The library is empty. Use Save to library on any option to add one."}</p>`}</div></aside>`;
+    <div class="gx-ll">${L.map(e => `<div class="gx-li"><div class="thumb">${libThumb(e)}</div><div><div class="t">${esc(e.Title)}</div><div class="m">${esc([e.maker, e.finish, num(e.PriceCents) != null ? money(e.PriceCents) : ""].filter(Boolean).join(" · "))}</div></div><span class="gx-lia"><button class="btn small" data-act="gx-libadd" data-lid="${esc(e.id)}">Add</button><button class="btn small quiet lib-del" data-act="lib-del" data-lid="${esc(e.id)}" data-confirm="Delete?" aria-label="Delete ${esc(e.Title)} from the library" data-tip="Delete from the library" data-tip-d="Choices already on projects keep their own details">Delete</button></span></div>`).join("") || `<p class="muted">${(S.choicelib || []).length ? "Nothing matches." : "The library is empty. Use Save to library on any option to add one."}</p>`}</div></aside>`;
 }
 /* completion rings, as on the Sales screen: outer Tier 1, middle Tier 2, inner Tier 3.
    Gathered closes when every selection in the tier has at least one option; Approved when every one has a chosen, priced option. */

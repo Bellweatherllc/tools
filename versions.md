@@ -26,7 +26,7 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v83 |
+| Selections · Design | `selections/design.html` | v84 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v37 |
 | Selections · Field Mechanic | `selections/field-view.html` | v39 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections · Design v83 → v84** (Byron): **Delete** on every library entry, in the Library tab and in Gather's Library panel (beside Add). It asks again (click twice); only the library entry goes, choices already on projects keep their own details. The Delete inside an entry's edit form stays.
 - **2026-12-08** — **Selections · LC v36 → v37, Device Viewer v7 → v8** (Byron). LC: the receipt target is smaller (38 px) with room above and below, so it no longer touches the line under the tabs. Device Viewer: a **Close** button at the right end of its bar shuts the viewer's tab; if the browser won't let it, it goes back to the screen it came from (`?from=`, else the page that opened it, else the Selections home).
 - **2026-12-08** — **Selections · LC v35 → v36** (Byron): the receipt target's centre now lines up with the tab text (the tab row centres its items instead of lining up text baselines). The calendar icon has no circle; it sits flush with the right margin and is underlined while the calendar is open. **Edit schedule on the calendar:** a button by the month on a project; on any calendar, a stage date opens that project's schedule, and the "no stage dates yet" note names each project as a link to its schedule.
 - **2026-12-08** — **Azure Function `gatherProduct`: receipts have their own Anthropic key** (Byron). Receipt reading (LC) uses the app setting `ANTHROPIC_API_SELECTIONS_RECEIPTS`, so its usage shows separately in the Anthropic Console; if that setting is missing it falls back to `ANTHROPIC_API_KEY_SELECTIONS`. Everything else in Gather keeps the Selections key. The health check (GET) adds `receiptKey: true/false`.
