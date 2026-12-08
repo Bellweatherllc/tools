@@ -28,7 +28,7 @@ Last updated: 2026-12-08
 | Selections List Setup | `selections/selections-setup.html` | v15 |
 | Selections · Design | `selections/design.html` | v83 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v35 |
+| Selections · LC | `selections/lc-portal.html` | v36 |
 | Selections · Field Mechanic | `selections/field-view.html` | v39 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v3 |
 | Selections · Warehouse | `selections/warehouse.html` | v20 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections · LC v35 → v36** (Byron): the receipt target's centre now lines up with the tab text (the tab row centres its items instead of lining up text baselines). The calendar icon has no circle; it sits flush with the right margin and is underlined while the calendar is open. **Edit schedule on the calendar:** a button by the month on a project; on any calendar, a stage date opens that project's schedule, and the "no stage dates yet" note names each project as a link to its schedule.
 - **2026-12-08** — **Azure Function `gatherProduct`: receipts have their own Anthropic key** (Byron). Receipt reading (LC) uses the app setting `ANTHROPIC_API_SELECTIONS_RECEIPTS`, so its usage shows separately in the Anthropic Console; if that setting is missing it falls back to `ANTHROPIC_API_KEY_SELECTIONS`. Everything else in Gather keeps the Selections key. The health check (GET) adds `receiptKey: true/false`.
 - **2026-12-08** — **Selections · LC v34 → v35, Field Mechanic v38 → v39** (Byron): **+ Receipt** is now a **round receipt target** beside the tabs, on every tab of a project: drop receipts on it, or click it to choose files (several at once). Several receipts upload, then are read one by one; a ring and a count show progress; at the end one summary (saved, need your OK, to check by hand, skipped) and the Receipts tab opens. Drops while busy wait their turn. Receipt files are now tagged **Kind Receipt** (Byron added the choice; earlier ones stay Quote). Field never shows Receipt files, same as Quote. **Calendar:** no Calendar tab; a calendar icon at the right end of the title row, on the project list and on each project. On a project it shows that project; on the list page it shows the projects in the list you're on (My projects, a person's, All projects), each date named with its project. The icon again goes back. **Trade kit** is a plain underlined tab like the others (no pill).
 - **2026-12-08** — **Selections project lists (shared picker): Sales v19 → v20, Design v82 → v83, LC v33 → v34** (Byron). The **← Selections** link above the list name is gone (its row stays empty, so the title doesn't jump when a project opens). **Salespeople** no longer lists someone in the Sales department whose Team Members `Role` is *Sales and Marketing Coordinator* (doesn't sell jobs); projects that name them as Salesperson still show under their name. The team line under each project in the menu is first names only, without role words (Sales, Design, LC, PM order; someone in two roles named once).
