@@ -436,6 +436,62 @@ async function extract(client, src, att, need) {
   return preferFacts(JSON.parse(t), src.products && src.products.length || Object.keys(src.meta || {}).length ? quickFacts(src) : null);
 }
 
+/* ---------- receipt reading (LC v31; Byron, 2026-12-08) ----------
+   {receipt: {items: [...]}, images: [...] | pdfs: [...]} — the LC screen sends one receipt (a screenshot or a PDF) and the job's items
+   (id, title, model, vendor, finish, room, qty, status, price). Claude reads every purchased line and matches it to an item:
+     sure  — the same product beyond doubt (model or SKU matches, or the same product name and finish with nothing else close)
+     check — probably this item, but a person should confirm (similar name, missing model, two items could fit, quantity differs)
+     none  — no item fits
+   Money comes back in dollars; the page converts to integer cents and splits tax and shipping across the lines. Nothing is saved here. */
+const RECEIPT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['vendor', 'orderNo', 'date', 'subtotal', 'tax', 'shipping', 'otherCharges', 'discount', 'total', 'lines'],
+  properties: {
+    vendor: { type: 'string', description: 'The store or supplier, as printed. Empty if not shown.' },
+    orderNo: { type: 'string', description: 'Order, invoice or receipt number. Empty if not shown.' },
+    date: { type: 'string', description: 'Order or purchase date as YYYY-MM-DD. Empty if not shown.' },
+    subtotal: { type: 'number', description: 'Merchandise subtotal before tax and shipping, in US dollars. 0 if not shown.' },
+    tax: { type: 'number', description: 'Total sales tax in US dollars. 0 if none.' },
+    shipping: { type: 'number', description: 'Shipping, freight and delivery charges in US dollars. 0 if none.' },
+    otherCharges: { type: 'number', description: 'Other order-level fees (handling, fuel, environmental) in US dollars. 0 if none.' },
+    discount: { type: 'number', description: 'Order-level discounts or credits as a positive number of US dollars. 0 if none. Line discounts go in the line total instead.' },
+    total: { type: 'number', description: 'Grand total charged in US dollars. 0 if not shown.' },
+    lines: { type: 'array', description: 'Every purchased product line on the receipt, in order.', items: {
+      type: 'object', additionalProperties: false, required: ['description', 'model', 'qty', 'lineTotal', 'itemId', 'confidence', 'why'],
+      properties: {
+        description: { type: 'string', description: 'The line as printed (product name, finish).' },
+        model: { type: 'string', description: 'Model, SKU or item number on the line. Empty if none.' },
+        qty: { type: 'number', description: 'Quantity bought. 1 if not shown.' },
+        lineTotal: { type: 'number', description: 'Extended price for the line (quantity x unit price, after any line discount), before tax and shipping, in US dollars.' },
+        itemId: { type: 'string', description: 'The id of the job item this line is for, from the list given. Empty when confidence is none.' },
+        confidence: { type: 'string', enum: ['sure', 'check', 'none'] },
+        why: { type: 'string', description: 'A few words: what matched (e.g. "model K-2362-8 matches"), or why a person should check (e.g. "two vanities could fit").' } } } } },
+};
+async function readReceipt(client, body) {
+  const att = attachments(body);
+  if (!att.length) return { error: 'bad_request', message: 'Add a screenshot or PDF of the receipt.' };
+  const c = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const items = (Array.isArray(body.receipt.items) ? body.receipt.items : []).slice(0, 600).map(i => ({ id: c(i && i.id, 80), title: c(i && i.title, 160), model: c(i && i.model, 80),
+    vendor: c(i && i.vendor, 80), finish: c(i && i.finish, 80), room: c(i && i.room, 80), qty: c(i && i.qty, 20), status: c(i && i.status, 40), price: c(i && i.price, 20) })).filter(i => i.id);
+  const ids = new Set(items.map(i => i.id));
+  const req = {
+    model: LOOK, max_tokens: 8000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } },
+    system: 'You read purchase receipts, invoices and order confirmations for a design-build renovation firm and match each purchased line to the job\'s selection items. ' +
+      'Read every line, including ones on later pages. Use only what the receipt shows. Mark a match "sure" only when you have no doubt: the model or SKU matches (ignore case, spaces and dashes), ' +
+      'or the product name and finish clearly match and no other item is close. Use "check" whenever a person should confirm: a similar but not identical name, no model number to compare, ' +
+      'two or more items could fit, or the quantity differs from the item\'s. When the same product appears on several items, prefer ones not ordered yet over ones already received, on site or installed. ' +
+      'Use "none" with an empty itemId when nothing fits. Only use ids from the list.',
+    messages: [{ role: 'user', content: [...att, { type: 'text', text: 'The job\'s items (JSON):\n' + JSON.stringify(items) }] }],
+  };
+  const msg = await client.beta.messages.create(req);
+  if (msg.stop_reason === 'refusal') return { error: 'refusal', message: 'Claude declined to read this receipt.' };
+  if (msg.stop_reason === 'max_tokens') return { error: 'truncated', message: 'The receipt was too long to read in one go; split it into smaller screenshots.' };
+  const r = JSON.parse(msg.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+  r.lines = (r.lines || []).map(l => ids.has(l.itemId) && l.confidence !== 'none' ? l : { ...l, itemId: '', confidence: 'none' });
+  return r;
+}
+
 /* ---------- dependency check (Design v68; Byron, 2026-12-03: "build the dependency check") ----------
    {depCheck: {selections: [...]}} — the Design page sends every selection of one job (title, room, category, tier, the chosen options
    with their details, how many options, BuilderTrend notes, the links a designer already made). Claude reads them with Bellweather's
@@ -537,6 +593,7 @@ app.http('gatherProduct', {
     const url = String(body.url || '').trim().slice(0, 2000), pasted = String(body.text || '').slice(0, 200000), t0 = Date.now();
     try {
       if (body.depCheck) { const r = await depCheck(client, body.depCheck); return { status: r.error === 'bad_request' ? 400 : 200, jsonBody: r }; }
+      if (body.receipt && typeof body.receipt === 'object') { const r = await readReceipt(client, body); return { status: r.error === 'bad_request' ? 400 : 200, jsonBody: r }; }
       if (body.docs && typeof body.docs === 'object') {   // the background document search
         const d = body.docs, c = (v, n) => String(v || '').trim().slice(0, n);
         const out = { title: c(d.title, 140), manufacturer: c(d.manufacturer, 80), model: c(d.model, 80), specSheetUrl: c(d.specSheetUrl, 2000),

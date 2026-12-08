@@ -105,7 +105,8 @@ header.top .brand em{color:var(--muted)}
 .rimg{width:100%;height:150px;border-radius:8px;background:var(--wash);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
 .rimg img{width:100%;height:100%;object-fit:cover;object-position:top}
 .rtitle{font-weight:600} .rtitle .muted{color:var(--muted);font-weight:400}
-.rmeta{font-size:13px;color:var(--ink-2)} .rwarn{font-size:12.5px;color:var(--warn)}
+.rmeta{font-size:13px;color:var(--ink-2)} .rneed{background:#fff8e6;border-radius:8px;padding-left:6px}.rneedlist{margin-bottom:10px}
+.rwarn{font-size:12.5px;color:var(--warn)}
 .rlist{max-height:44vh;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 2px}
 .rlist .check{padding:8px 0}
 .hero.contain{object-fit:contain;background:var(--wash);max-height:320px}
@@ -735,6 +736,7 @@ nav.views>button:first-child{margin-left:0}
         <button data-view="overview">Overview</button>
         <button data-view="receive">Receive</button>
         <button data-view="pull">Pull for site</button>
+        <button data-view="receipts">Receipts</button>
         <button data-view="trades" class="tkbtn">Trade kit</button>
       </nav>
       <button class="rcptplus" data-addrcpt data-tip="Add a receipt" aria-label="Add a receipt" hidden>+<span>Receipt</span></button>
@@ -763,7 +765,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v30';
+const CORE_VERSION = 'v31';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1332,6 +1334,43 @@ function dropDead(job,rows){ const k=KEEP_CH.get(job); if(!k||!rows) return rows
     a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     return Promise.resolve({status:'saved'});
   }
+  /* Receipts (LC v31, Byron 2026-12-08). The file goes in the files library, in the job's folder, tagged Job + Kind Quote (a price
+     document, so the Field screen never shows it). Reading: the gatherProduct function (same Function App as the client link: CORE_Config
+     ClientViewUrl with /clientView → /gatherProduct), called with this person's Microsoft token. Nothing is saved by the function. */
+  const rfUrls=new Map();
+  const receiptFiles={
+    async upload(file,o){ const jb=(o&&o.job)||''; const it=await putLibraryFile(file,jb);
+      try{ await tagLibraryFile(it.id,{Job:jb,Kind:'Quote'}); }catch(e){ console.warn('Receipt saved but not tagged',e); }
+      return {id:it.id,contentType:(it.file&&it.file.mimeType)||file.type,webUrl:it.webUrl||''}; },
+    async blob(id){ const r=await g(`${GRAPH}/drives/${await filesDrive()}/items/${encodeURIComponent(id)}/content`,{raw:true}); return r.blob(); },
+    url(id){ if(!rfUrls.has(id)) rfUrls.set(id,this.blob(id).then(b=>URL.createObjectURL(b))); return rfUrls.get(id); }
+  };
+  let _rfn=null;
+  async function receiptFn(){
+    if(_rfn) return _rfn;
+    const FN_RX=/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.azurewebsites\.net\/api\/clientView(?![a-z0-9])/i;
+    const txt=v=>v&&typeof v==='object'?String(v.Url||v.url||''):String(v==null?'':v);
+    const cols=(await g(`${LISTS}/CORE_Config/columns?$select=name,hidden`)).value||[];
+    const use=[...new Set(['Title',...cols.filter(c=>!c.hidden&&/^(value\d*|key)$/i.test(c.name)).map(c=>c.name)])];
+    const rows=await gAll(`${LISTS}/CORE_Config/items?$expand=fields($select=${use.join(',')})&$top=999`);
+    for(const r of rows) for(const c of use){ const m=txt(r.fields&&r.fields[c]).match(FN_RX); if(m) return _rfn=m[0].replace(/clientview$/i,'gatherProduct'); }
+    return null;
+  }
+  const receiptReader={
+    async read(blob,items){
+      const fn=await receiptFn().catch(()=>null); if(!fn) throw Object.assign(new Error('not set up'),{code:'not_set_up'});
+      const data=await new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result).split(',')[1]||''); fr.onerror=()=>no(fr.error); fr.readAsDataURL(blob); });
+      const pdf=/pdf/i.test(blob.type||'');
+      const body={receipt:{items},...(pdf?{pdfs:[{name:'receipt.pdf',data}]}:{images:[{type:blob.type,data}]})};
+      const tok=await SherpaAuth.getToken();
+      let r; try{ r=await fetch(fn,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body)}); }
+      catch(e){ throw Object.assign(new Error('unreachable'),{code:'unreachable'}); }
+      let j={}; try{ j=await r.json(); }catch(e){}
+      if(r.status===429) throw Object.assign(new Error('busy'),{code:'rate_limited'});
+      if(!r.ok||j.error) throw Object.assign(new Error(j.message||('HTTP '+r.status)),{code:j.error||('http_'+r.status)});
+      return j;
+    }
+  };
   window.claude={ use: async name=>{
     await authReady;
     if(name==='db') return {collection:coll};
@@ -1340,6 +1379,8 @@ function dropDead(job,rows){ const k=KEEP_CH.get(job); if(!k||!rows) return rows
                profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:i===MEID?(ME||i):i}])),
                can:async()=>true, canEdit:async()=>true }; }
     if(name==='downloads') return {save:saveFile};
+    if(name==='receiptFiles') return receiptFiles;
+    if(name==='receiptReader') return receiptReader;
     return null;   // photo uploads and AI receipt reading aren't wired to SharePoint yet
   }};
 })();
@@ -1350,7 +1391,7 @@ function dropDead(job,rows){ const k=KEEP_CH.get(job); if(!k||!rows) return rows
 let JOBS={};
 const ROUGH="Rough-In (Before Walls Close)";
 let rawItems=[], checks={}, items=[], db=null, assets=null, pendingPhotos=[], attachFor=null, user=null, canWrite=true, canEditSel=false, ready=false, loadError=null;
-let attnF=-1; let receipts=[], rcptOpen=null, downloads=null, showAllAttn=false, sampler=null, rcptBusy=false;
+let attnF=-1; let receipts=[], rcptOpen=null, downloads=null, showAllAttn=false, sampler=null, rcptBusy=false, rfiles=null, rreader=null;
 const qJob=new URLSearchParams(location.search).get("job");   // ?job= from the screen menu on Sales or Design
 let view=qJob?"overview":["home","overview","receive","pull","receipts","trades"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
 let job=(()=>{if(qJob)return qJob;try{return localStorage.getItem("bw-job")||""}catch(e){return ""}})(), query="", filter="all", jobsReady=false, showArchived=false, lastKeys=[],
@@ -1538,7 +1579,7 @@ function home(){
 function renderJobs(){
   jmSync();
   renderBulk();
-  {const pb=document.querySelector(".rcptplus:not(.itemplus)"); if(pb)pb.hidden=!(view!=="home"&&canEditSel&&assets&&job);
+  {const pb=document.querySelector(".rcptplus:not(.itemplus)"); if(pb)pb.hidden=!(view!=="home"&&canEditSel&&rfiles&&job);
    const ib=document.querySelector(".itemplus"); if(ib)ib.hidden=!(view!=="home"&&canEditSel&&job);}
   $("#jobs").style.display=(view==="home"||(view==="receive"&&rScope==="all"))?"none":"";
   document.querySelector("nav.views").style.visibility=view==="home"?"hidden":"";
@@ -1882,7 +1923,7 @@ function openDetail(id){
   const setHtml=(()=>{const root=rootOf(r);const set=[root,...items.filter(i=>i!==root&&rootOf(i)===root&&state(i)!=="gone")];if(set.length<2)return "";
     return `<section class="dsec"><h4>In this set</h4><ul class="setlist">${set.map(x=>`<li class="${x.id===r.id?"cur":""}"><button class="link" data-detail="${x.id}">${esc(x.Title)}</button><span class="note">${esc(x.type||"")}</span>${tag(state(x),x)}</li>`).join("")}</ul></section>`})();
   const rcpts=(()=>{const rs=receipts.filter(x=>(x.itemIds||[]).includes(r.id));if(!rs.length)return "";
-    return `<section class="dsec"><h4>Receipts</h4><div class="files big">${rs.map(x=>`<button class="rthumb" data-receipt="${x.id}" data-tip="${esc(rcptLabel(x))}">${isImg(x)?`<img src="/_blob/${x.fileId}" alt="">`:`<span class="pdf">${ICON_DOC}</span>`}<span>${esc(rcptLabel(x))}</span></button>`).join("")}</div></section>`})();
+    return `<section class="dsec"><h4>Receipts</h4><div class="files big">${rs.map(x=>`<button class="rthumb" data-receipt="${x.id}" data-tip="${esc(rcptLabel(x))}">${isImg(x)?`<img data-rf="${esc(x.fileId)}" alt="">`:`<span class="pdf">${ICON_DOC}</span>`}<span>${esc(rcptLabel(x))}</span></button>`).join("")}</div></section>`})();
   $("#sheet").innerHTML=`<button class="sclose" data-close aria-label="Close">×</button>
   <div class="dtop">${li?`<img class="dphoto" src="/_blob/${li.id}" alt="">`:""}<div class="dtitle">
     <div class="meta">${esc(r.Job)} · ${esc(r.Location||"No install location")}${isMat(r)?' · <span class="mtag" style="margin:0">Building material</span>':""}${r.extra?' · <span class="xtag" style="margin:0">Not in scope</span>':""}</div>
@@ -2226,48 +2267,74 @@ function rcptLabel(x){return [x.vendor,x.orderNo?"#"+x.orderNo:"",x.date?fmtDate
 function receiptsView(){
   const L=receipts.filter(x=>x.Job===job).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||(b.createdAt||0)-(a.createdAt||0));
   return `<p class="lede">Order confirmations and receipts – usually one screenshot covering several selections. Add one, then check off the items it covers.</p>
-  ${canEditSel&&assets?`<div class="rdrop" id="rdrop"><button class="btn" data-addrcpt>Upload receipt</button><span>or drop a screenshot or PDF here, or paste one (Ctrl/⌘+V)</span></div>`:""}
+  ${canEditSel&&rfiles?`<div class="rdrop" id="rdrop"><button class="btn" data-addrcpt>Upload receipt</button><span>or drop a screenshot or PDF here, or paste one (Ctrl/⌘+V)</span></div>`:""}
   <div class="rgrid">${L.map(x=>`<button class="rcard" data-receipt="${x.id}">
-    <span class="rimg">${isImg({type:x.type,name:x.name})?`<img src="/_blob/${x.fileId}" alt="" loading="lazy">`:`<span class="pdf">${ICON_DOC}PDF</span>`}</span>
+    <span class="rimg">${isImg({type:x.type,name:x.name})?`<img data-rf="${esc(x.fileId)}" alt="">`:`<span class="pdf">${ICON_DOC}PDF</span>`}</span>
     <span class="rtitle">${esc(x.vendor||"Receipt")}${x.orderNo?` <span class="muted">#${esc(x.orderNo)}</span>`:""}</span>
     <span class="rmeta">${[x.date?fmtDate(x.date):"",typeof x.TotalCents==="number"?usd2(x.TotalCents):"",(x.itemIds||[]).length+" item"+((x.itemIds||[]).length===1?"":"s")].filter(Boolean).join(" · ")}</span>
-    ${(x.itemIds||[]).length?"":`<span class="rwarn">No items linked yet</span>`}</button>`).join("")||`<div class="empty"><b>No receipts yet.</b>${canEditSel?"Upload the first one above.":"Designers and LCs add receipts here."}</div>`}</div>`;
+    ${(x.pending||[]).length?`<span class="rwarn">${x.pending.length} need${x.pending.length>1?"":"s"} your OK</span>`:(x.itemIds||[]).length?"":`<span class="rwarn">No items linked yet</span>`}</button>`).join("")||`<div class="empty"><b>No receipts yet.</b>${canEditSel?"Upload the first one above.":"Designers and LCs add receipts here."}</div>`}</div>`;
 }
 async function addReceiptFiles(list){
   const ok=[...list].filter(f=>/^image\//.test(f.type)||f.type==="application/pdf"||/\.pdf$/i.test(f.name)); if(!ok.length){toast("Photos, screenshots or PDFs only");return}
-  const up=await uploadFiles(ok); if(!up.length)return; const uid=user?await user.id().catch(()=>null):null;
-  const blobs=Object.fromEntries(ok.map(f=>[f.name,f]));
-  for(const f of up){
-    try{const ref=await db.collection("receipts").add({Job:job,fileId:f.id,name:f.name,type:f.type,itemIds:[],date:new Date().toISOString().slice(0,10),createdAt:Date.now(),createdBy:uid});
-      const img=/^image\/(jpeg|png|webp|gif)/i.test(f.type)?blobs[f.name]:null;
-      if(img&&sampler){await readReceipt(ref.id,img)} else if(up.length===1)setTimeout(()=>openReceipt(ref.id),300);
+  if(!rfiles){toast("Receipts can't be added here");return}
+  const uid=user?await user.id().catch(()=>null):null; let added=0;
+  for(const f of ok){
+    if(f.size>20*1024*1024){toast(f.name+" is over 20 MB");continue}
+    let up; try{toast("Uploading "+f.name+"…");up=await rfiles.upload(f,{job})}catch(e){toast("Upload failed – try again");continue}
+    try{const ref=await db.collection("receipts").add({Job:job,fileId:up.id,webUrl:up.webUrl||null,name:f.name,type:up.contentType||f.type,itemIds:[],date:new Date().toISOString().slice(0,10),createdAt:Date.now(),createdBy:uid});
+      added++; const x=receipts.find(r=>r.id===ref.id); if(!x)receipts.push({id:ref.id,Job:job,fileId:up.id,webUrl:up.webUrl||null,name:f.name,type:up.contentType||f.type,itemIds:[]});
+      if(rreader&&readable({type:up.contentType||f.type,name:f.name})) await readReceipt(ref.id,f); else if(ok.length===1) setTimeout(()=>openReceipt(ref.id),300);
     }catch(e){toast("Didn't save – try again")}
   }
-  if(!sampler||up.length>1)toast(up.length===1?"Receipt added – check off the items it covers":"Added "+up.length+" receipts");
+  if(!rreader&&added)toast(added===1?"Receipt added – check off the items it covers":"Added "+added+" receipts");
 }
+const readable=x=>isImg(x)&&/\.(jpe?g|png|webp|gif)$|^image\/(jpeg|png|webp|gif)$/i.test(x.type||x.name||"")||/pdf/i.test(x.type||"")||/\.pdf$/i.test(x.name||"");
+/* Tax, shipping and other charges (less order discounts) are split across the receipt's lines in proportion to each line's price,
+   in integer cents (largest remainder, so the shares add up exactly). Unmatched lines take their share too, so it isn't piled onto matched ones. */
+function splitReceipt(d){
+  const c=v=>typeof v==="number"&&isFinite(v)?Math.round(v*100):0;
+  const lines=(d&&Array.isArray(d.lines)?d.lines:[]).map(l=>({description:String(l.description||""),model:String(l.model||""),qty:l.qty??null,itemId:l.itemId||null,confidence:l.confidence||"none",why:String(l.why||""),LineTotalCents:c(l.lineTotal)}));
+  const extra=c(d&&d.tax)+c(d&&d.shipping)+c(d&&d.otherCharges)-c(d&&d.discount);
+  const base=lines.reduce((t,l)=>t+Math.max(0,l.LineTotalCents),0);
+  const sh=lines.map(()=>0);
+  if(base>0&&extra){ const raw=lines.map(l=>extra*Math.max(0,l.LineTotalCents)/base); raw.forEach((v,i)=>sh[i]=Math.trunc(v));
+    let left=extra-sh.reduce((a,b)=>a+b,0); const ord=raw.map((v,i)=>[Math.abs(v-sh[i]),i]).sort((a,b)=>b[0]-a[0]);
+    for(let k=0;left!==0;k=(k+1)%ord.length){ const st=Math.sign(left); sh[ord[k][1]]+=st; left-=st; } }
+  lines.forEach((l,i)=>{l.ShareCents=sh[i];l.CostCents=l.LineTotalCents+sh[i]});
+  return {lines,extraCents:extra,TaxCents:c(d&&d.tax),ShippingCents:c(d&&d.shipping)};
+}
+/* Obvious matches save on their own (Byron, 2026-12-08): every line for the item is "sure" and the item has no actual cost yet, or the
+   same one. Anything else waits for a person: "check" lines, an item that already has a different actual cost (a re-order or a second receipt). */
 async function readReceipt(id,blob){
-  if(!sampler){toast("Auto-reading isn't available here");return}
+  if(!rreader){toast("Auto-reading isn't available here");return}
   if(rcptBusy)return; rcptBusy=true; toast("Reading the receipt…");
+  const x=receipts.find(r=>r.id===id);
   try{
-    if(!blob){const x=receipts.find(r=>r.id===id);const res=await fetch("/_blob/"+x.fileId);blob=await res.blob()}
-    const jobName=(receipts.find(r=>r.id===id)||{}).Job||job;
+    if(!blob) blob=await rfiles.blob(x.fileId);
+    const jobName=(x&&x.Job)||job;
     const lab={tbd:"not selected",need:"not ordered yet",ord:"ordered, not received",recv:"already received",site:"already on site",owner:"owner supplied",done:"already installed",ret:"being returned"};
-    const list=items.filter(i=>i.Job===jobName&&!["gone"].includes(state(i))).map(i=>({id:i.id,Title:i.Title,sku:i.sku||null,vendor:i.vendor||null,finish:i.color||null,qty:i.qty||null,room:i.Location||null,status:lab[state(i)]||null,extraNotInScope:!!i.extra,addedRecently:!!(i.createdAt&&Date.now()-i.createdAt<14*864e5),notes:i.notes||null}));
-    const prompt=`This image is a purchase receipt, invoice or order confirmation for a home renovation job. Read it and match each purchased line to the job's selections listed below.
-Return JSON only, no other text, in exactly this shape:
-{"vendor":string|null,"orderNo":string|null,"date":"YYYY-MM-DD"|null,"total":number|null,"lines":[{"itemId":string|null,"description":string,"sku":string|null,"qty":number|null,"lineTotal":number|null}]}
-Rules: use an itemId only when you are confident it is the same product (matching SKU or model number, or clearly the same product name and finish). When the same product appears on more than one selection, pick the one this purchase is most likely for: prefer selections that are "not ordered yet" or were added recently (often a re-order or extra), and avoid ones that are already received, on site or installed unless nothing else fits. If a line matches none, set itemId to null. lineTotal is the extended price for that line (qty x unit price) before tax and shipping, as a number with no $ sign. total is the order grand total. Never invent itemIds that are not in the list.
-Selections: ${JSON.stringify(list)}`;
-    const data=await sampler.json(prompt,{images:[blob]});
-    const ids=new Set(list.map(i=>i.id)); const lines=(data&&Array.isArray(data.lines)?data.lines:[]).map(({lineTotal,...l})=>({...l,itemId:ids.has(l.itemId)?l.itemId:null,LineTotalCents:typeof lineTotal==="number"?Math.round(lineTotal*100):null}));
-    const patch={parsed:{lines,readAt:Date.now()}};
-    if(data){if(data.vendor)patch.vendor=normVendor(String(data.vendor));if(data.orderNo)patch.orderNo=String(data.orderNo);if(/^\d{4}-\d{2}-\d{2}$/.test(data.date||""))patch.date=data.date;if(typeof data.total==="number")patch.TotalCents=Math.round(data.total*100)}
-    patch.itemIds=[...new Set(lines.filter(l=>l.itemId).map(l=>l.itemId))];
-    await db.collection("receipts").doc(id).update(patch);
-    const x=receipts.find(r=>r.id===id); if(x)Object.assign(x,patch);
-    const n=patch.itemIds.length; toast(n?`Matched ${n} item${n>1?"s":""} – check and save`:"Couldn't match any items – check them off by hand");
+    const list=items.filter(i=>i.Job===jobName&&state(i)!=="gone").map(i=>({id:i.id,title:i.Title,model:i.sku||"",vendor:i.vendor||"",finish:i.color||"",room:i.Location||"",qty:i.qty==null?"":String(i.qty),status:lab[state(i)]||"",price:typeof i.SelectionTotalCents==="number"?(i.SelectionTotalCents/100).toFixed(2):""}));
+    const d=await rreader.read(blob,list);
+    const ids=new Set(list.map(i=>i.id)); (d.lines||[]).forEach(l=>{if(!ids.has(l.itemId)){l.itemId=null;l.confidence="none"}});
+    const sp=splitReceipt(d);
+    const per={}; sp.lines.forEach(l=>{if(!l.itemId)return;const p=per[l.itemId]||(per[l.itemId]={cents:0,sure:true});p.cents+=l.CostCents;if(l.confidence!=="sure")p.sure=false});
+    const date=/^\d{4}-\d{2}-\d{2}$/.test(d.date||"")?d.date:(x&&x.date)||new Date().toISOString().slice(0,10);
+    const auto=[],pending=[];
+    for(const [iid,p] of Object.entries(per)){ const raw=rawItems.find(i=>i.id===iid); const had=raw&&typeof raw.ActualCostCents==="number"?raw.ActualCostCents:null;
+      if(p.sure&&(had===null||had===p.cents)) auto.push(iid); else pending.push(iid); }
+    let saved=0;
+    for(const iid of auto){ const raw=rawItems.find(i=>i.id===iid); const upd={}; if(!(raw&&raw.ActualCostCents===per[iid].cents)) upd.ActualCostCents=per[iid].cents; if(raw&&!raw.OrderDate) upd.OrderDate=date;
+      if(!Object.keys(upd).length){saved++;continue}
+      try{ await db.collection("items").doc(iid).update(upd); if(raw)Object.assign(raw,upd); saved++; }catch(e){ pending.push(iid); } }
+    const patch={parsed:{lines:sp.lines,readAt:Date.now(),extraCents:sp.extraCents},TaxCents:sp.TaxCents,ShippingCents:sp.ShippingCents,itemIds:auto.filter(i=>!pending.includes(i)),pending,autoSaved:auto.filter(i=>!pending.includes(i))};
+    if(d.vendor)patch.vendor=normVendor(String(d.vendor)); if(d.orderNo)patch.orderNo=String(d.orderNo); patch.date=date;
+    if(typeof d.total==="number"&&d.total>0)patch.TotalCents=Math.round(d.total*100);
+    await db.collection("receipts").doc(id).update(patch); if(x)Object.assign(x,patch);
+    merge();render();
+    const un=sp.lines.filter(l=>!l.itemId).length;
+    toast([saved?`Saved ${saved} sure match${saved>1?"es":""}`:"",pending.length?`${pending.length} need${pending.length>1?"":"s"} your OK`:"",un?`${un} line${un>1?"s":""} didn't match`:""].filter(Boolean).join(" · ")||"Couldn't match any items – check them off by hand");
     setTimeout(()=>openReceipt(id),150);
-  }catch(e){toast(e&&e.code==="rate_limited"?"Too many at once – try again in a minute":"Couldn't read it – check off the items by hand");setTimeout(()=>openReceipt(id),150)}
+  }catch(e){toast(e&&e.code==="rate_limited"?"Too many at once – try again in a minute":e&&e.code==="not_set_up"?"Receipt reading isn't set up (the server address is missing) – check off the items by hand":"Couldn't read it – check off the items by hand");setTimeout(()=>openReceipt(id),150)}
   finally{rcptBusy=false}
 }
 function openReceipt(id){
@@ -2275,20 +2342,26 @@ function openReceipt(id){
   const ed=canEditSel; const sel=new Set(x.itemIds||[]);
   const L=items.filter(i=>i.Job===x.Job&&state(i)!=="gone").sort((a,b)=>roomRank(a.Location)-roomRank(b.Location)||String(a.Location).localeCompare(String(b.Location))||catKey(a.Category)-catKey(b.Category)||(a.seq??0)-(b.seq??0));
   const rooms=[...new Set(L.map(i=>i.Location||"No install location"))];
-  const lp={}; ((x.parsed&&x.parsed.lines)||[]).forEach(l=>{if(l.itemId&&typeof l.LineTotalCents==="number")lp[l.itemId]=(lp[l.itemId]||0)+l.LineTotalCents});
-  const unmatched=((x.parsed&&x.parsed.lines)||[]).filter(l=>!l.itemId);
-  $("#sheet").innerHTML=`<a href="/_blob/${x.fileId}" target="_blank" rel="noopener">${isImg({type:x.type,name:x.name})?`<img class="hero contain" src="/_blob/${x.fileId}" alt="Receipt">`:`<span class="pdf big">${ICON_DOC}Open ${esc(x.name||"receipt")}</span>`}</a>
+  const PL=(x.parsed&&x.parsed.lines)||[], lp={}, lines={};
+  PL.forEach(l=>{if(!l.itemId)return; const v=typeof l.CostCents==="number"?l.CostCents:l.LineTotalCents; if(typeof v==="number")lp[l.itemId]=(lp[l.itemId]||0)+v; (lines[l.itemId]=lines[l.itemId]||[]).push(l)});
+  const unmatched=PL.filter(l=>!l.itemId);
+  const pend=new Set((x.pending||[]).filter(iid=>L.some(i=>i.id===iid))), autoS=(x.autoSaved||[]).filter(iid=>L.some(i=>i.id===iid));
+  const lineNote=iid=>(lines[iid]||[]).map(l=>esc([l.description,l.model].filter(Boolean).join(" · "))+(l.why?` <span class="muted">(${esc(l.why)})</span>`:"")).join("<br>");
+  const rck=(i,checked,need)=>`<label class="check rck${need?" rneed":""}" data-name="${esc((i.Title+" "+(i.vendor||"")+" "+(i.sku||"")).toLowerCase())}"><input type="checkbox" value="${i.id}" ${checked?"checked":""} ${ed?"":"disabled"}><span><span class="title">${esc(i.Title)}</span>${lp[i.id]!=null?` <span class="rprice">${usd2(lp[i.id])} with tax and shipping</span>`:""}${ed?`<span class="rcostwrap">Actual cost <input class="rcost" data-cost="${i.id}" inputmode="decimal" placeholder="$" value="${lp[i.id]!=null?lp[i.id]/100:(typeof i.ActualCostCents==="number"?i.ActualCostCents/100:"")}"></span>`:""}<div class="note">${esc([i.Location,i.color,i.type,i.vendor,i.sku].filter(Boolean).join(" · "))}${i.OrderDate?" · ordered "+fmtDate(i.OrderDate):""}${need&&typeof i.ActualCostCents==="number"&&lp[i.id]!=null&&i.ActualCostCents!==lp[i.id]?` · <b>already has an actual cost of ${usd2(i.ActualCostCents)}</b>`:""}</div>${need&&lines[i.id]?`<div class="note">On the receipt: ${lineNote(i.id)}</div>`:""}</span></label>`;
+  $("#sheet").innerHTML=`<a href="${esc(x.webUrl||("/_blob/"+x.fileId))}" target="_blank" rel="noopener">${isImg({type:x.type,name:x.name})?`<img class="hero contain" data-rf="${esc(x.fileId)}" alt="Receipt">`:`<span class="pdf big">${ICON_DOC}Open ${esc(x.name||"receipt")}</span>`}</a>
   <h3 id="sheetTitle">Receipt</h3>
-  ${ed&&sampler&&isImg({type:x.type,name:x.name})?`<p class="note">${x.parsed?"Read automatically – matches are checked below. Double-check before saving.":""} <button class="link" data-readrc="${x.id}">${x.parsed?"Read it again":"Read this receipt automatically"}</button></p>`:""}
+  ${ed&&rreader&&readable({type:x.type,name:x.name})?`<p class="note">${x.parsed?`Read automatically. ${autoS.length?`${autoS.length} sure match${autoS.length>1?"es were":" was"} saved (actual cost${x.parsed.extraCents?", with its share of tax and shipping":""}).`:""} ${pend.size?`<b>${pend.size} need${pend.size>1?"":"s"} your OK</b>: tick ${pend.size>1?"the ones that are right":"it if it's right"} and Save.`:""}`:""} <button class="link" data-readrc="${x.id}">${x.parsed?"Read it again":"Read this receipt automatically"}</button></p>`:""}
+  ${x.parsed&&x.parsed.extraCents?`<p class="note">Tax${x.ShippingCents?" and shipping":""} (${usd2(x.parsed.extraCents)}) split across the lines by price.</p>`:""}
   <div class="details">
     <label class="field"><span>Vendor</span><input id="rVendor" value="${esc(x.vendor||"")}" ${ed?"":"disabled"} placeholder="e.g. Build"></label>
     <label class="field"><span>Order #</span><input id="rNo" value="${esc(x.orderNo||"")}" ${ed?"":"disabled"}></label>
     <label class="field"><span>Order date</span><input id="rDate" type="date" value="${esc(x.date||"")}" ${ed?"":"disabled"}></label>
     <label class="field"><span>Total</span><input id="rTotal" inputmode="decimal" value="${typeof x.TotalCents==="number"?x.TotalCents/100:""}" ${ed?"":"disabled"}></label>
   </div>
+  ${pend.size?`<h4 class="formhead">Needs your OK</h4><div class="rlist rneedlist">${L.filter(i=>pend.has(i.id)).map(i=>rck(i,false,true)).join("")}</div>`:""}
   <h4 class="formhead">Items on this receipt <span class="note" id="rCount">${sel.size} checked</span></h4>
   <input class="search" id="rFind" placeholder="Filter items" style="width:100%;margin-bottom:8px" ${ed?"":"disabled"}>
-  <div class="rlist">${rooms.map(rm=>`<div class="rroom" data-rroom="${esc(rm)}"><div class="hdate">${esc(rm)}</div>${L.filter(i=>(i.Location||"No install location")===rm).map(i=>`<label class="check rck" data-name="${esc((i.Title+" "+(i.vendor||"")+" "+(i.sku||"")).toLowerCase())}"><input type="checkbox" value="${i.id}" ${sel.has(i.id)?"checked":""} ${ed?"":"disabled"}><span><span class="title">${esc(i.Title)}</span>${lp[i.id]!=null?` <span class="rprice">${usd2(lp[i.id])} on receipt</span>`:""}${ed?`<span class="rcostwrap">Actual cost <input class="rcost" data-cost="${i.id}" inputmode="decimal" placeholder="$" value="${lp[i.id]!=null?lp[i.id]/100:(typeof i.ActualCostCents==="number"?i.ActualCostCents/100:"")}"></span>`:""}<div class="note">${esc([i.color,i.type,i.vendor,i.sku].filter(Boolean).join(" · "))}${i.OrderDate?" · ordered "+fmtDate(i.OrderDate):""}</div></span></label>`).join("")}</div>`).join("")}</div>
+  <div class="rlist">${rooms.map(rm=>`<div class="rroom" data-rroom="${esc(rm)}"><div class="hdate">${esc(rm)}</div>${L.filter(i=>(i.Location||"No install location")===rm&&!pend.has(i.id)).map(i=>rck(i,sel.has(i.id),false)).join("")}</div>`).join("")}</div>
   ${unmatched.length?`<details class="unm"><summary>${unmatched.length} line${unmatched.length>1?"s":""} on the receipt didn't match a selection</summary>${unmatched.map(l=>`<div class="note">${esc(l.description||"")}${l.sku?" · "+esc(l.sku):""}${typeof l.LineTotalCents==="number"?" · "+usd2(l.LineTotalCents):""}</div>`).join("")}</details>`:""}
   ${ed?`<label class="check" style="border:0;padding:10px 0 2px"><input type="checkbox" id="rMark" checked><span>Mark checked items as ordered on the order date (if they don't have one yet)</span></label>`:""}
   ${ed?`<label class="check" style="border:0;padding:2px 0 10px"><input type="checkbox" id="rCost" checked><span>Save the actual cost for each checked item</span></label>`:""}
@@ -2615,7 +2688,8 @@ document.addEventListener("click",async e=>{
     const date=$("#rDate").value||null, mark=$("#rMark")&&$("#rMark").checked, costSet=$("#rCost")&&$("#rCost").checked;
     const costIn={}; document.querySelectorAll(".rcost").forEach(el=>{costIn[el.dataset.cost]=el.value.trim()});
     closeSheet(); rcptOpen=null;
-    try{await db.collection("receipts").doc(id).update({vendor:normVendor($("#rVendor").value.trim())||null,orderNo:$("#rNo").value.trim()||null,date,TotalCents:tot,itemIds:ids});
+    const pending=(x.pending||[]).filter(iid=>!ids.includes(iid));
+    try{await db.collection("receipts").doc(id).update({vendor:normVendor($("#rVendor").value.trim())||null,orderNo:$("#rNo").value.trim()||null,date,TotalCents:tot,itemIds:ids,pending});x.pending=pending;
       let n=0; if(mark&&date){for(const iid of ids){const raw=rawItems.find(i=>i.id===iid);if(raw&&!raw.OrderDate){try{await db.collection("items").doc(iid).update({OrderDate:date});raw.OrderDate=date;n++}catch(e){}}}merge();render()}
       let c=0; if(costSet){
         for(const iid of ids){const inp=costIn[iid];if(inp==null||inp==="")continue;const v=toCents(inp);if(v===null||isNaN(v))continue;const raw=rawItems.find(i=>i.id===iid);if(raw&&raw.ActualCostCents===v)continue;try{await db.collection("items").doc(iid).update({ActualCostCents:v});if(raw)raw.ActualCostCents=v;c++}catch(e){}}merge();render()}
@@ -3075,6 +3149,8 @@ document.addEventListener("click",async e=>{
   }catch(err){ sv.disabled=false; toast("Didn't save – try again"); }
 });
 
+/* receipt pictures: <img data-rf="fileId"> gets its address from the receipt file adapter (an object URL from SharePoint, or /_blob/ in the artifact) */
+new MutationObserver(()=>{ if(!rfiles) return; document.querySelectorAll("img[data-rf]:not([data-rfd])").forEach(im=>{ im.dataset.rfd="1"; Promise.resolve(rfiles.url(im.dataset.rf)).then(u=>{ if(u) im.src=u; }).catch(()=>{}); }); }).observe(document.body,{childList:true,subtree:true});
 render();
 (async()=>{
   if(!window.claude||!window.claude.use){loadError="Couldn\u2019t start: sign-in isn\u2019t available.";render();return}
@@ -3083,6 +3159,12 @@ render();
   assets=await window.claude.use("assets");
   downloads=await window.claude.use("downloads").catch(()=>null);
   sampler=await window.claude.use("sample").catch(()=>null);
+  rfiles=await window.claude.use("receiptFiles").catch(()=>null);
+  rreader=await window.claude.use("receiptReader").catch(()=>null);
+  if(!rfiles&&assets) rfiles={upload:f=>assets.upload(f),blob:async id=>(await fetch("/_blob/"+id)).blob(),url:id=>"/_blob/"+id};
+  if(!rreader&&sampler) rreader={read:async(blob,list)=>{   // the artifact's own Claude (no function there)
+    const d=await sampler.json(`Read this purchase receipt and match each purchased line to the job's items. Return JSON only: {"vendor":"","orderNo":"","date":"YYYY-MM-DD","subtotal":0,"tax":0,"shipping":0,"otherCharges":0,"discount":0,"total":0,"lines":[{"description":"","model":"","qty":1,"lineTotal":0,"itemId":"","confidence":"sure|check|none","why":""}]}. Dollars as numbers. "sure" only when the model/SKU matches or the name and finish clearly match with nothing else close; "check" when a person should confirm. Items: ${JSON.stringify(list)}`,{images:[blob]});
+    return d||{}; }};
   if(!db){loadError="Sign in to see selections.";render();return}
   if(user){const c=await user.can("data.write");canWrite=c!==false;canEditSel=await user.canEdit().catch(()=>false)}
   db.collection("jobs").limit(200).onSnapshot(snap=>{
