@@ -337,6 +337,26 @@ body.homeview .hsec{color:#101820}
   body.homeview header.top,body.homeview::before{background:var(--paper)}
   body.homeview .bubble,body.homeview .wk,body.homeview .attn,body.homeview .plist,body.homeview .weekempty,body.homeview .attn.ok,body.homeview .atabs button,body.homeview .apill{background:var(--wash);border-color:var(--line-2)}
   body.homeview .lede{color:var(--muted)}}
+/* v41: the selected Needs attention filter stays dark on the home page (the home page's white buttons were overriding it) */
+body.homeview .atabs button[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+/* v41: Coming up = Stages starting + To order, side by side (from the LC prototype's Dashboard) */
+.upgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0 0 8px}
+.upsec{border:1px solid var(--line-2);border-radius:12px;background:var(--paper);padding:14px 16px 8px;min-width:0}
+.upsec h3{display:flex;align-items:center;gap:8px;font-family:var(--serif);font-weight:500;font-size:20px;margin:0 0 6px}
+.upsec h3 .ico{width:18px;height:18px;color:var(--ink-2)}
+.upsec h3 .cnt{font-family:var(--sans);font-size:12px;font-weight:600;background:var(--ink);color:var(--paper);border-radius:999px;padding:1px 8px}
+.upsec .note{margin:6px 0 8px}
+.uprow{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:10px 0;font:inherit;color:inherit;cursor:pointer}
+.uprow:hover b{text-decoration:underline;text-underline-offset:3px}
+.upwhen{flex:none;width:92px;font-size:13px;font-weight:600;color:var(--ink-2);line-height:1.3}
+.upwhen .late{color:var(--warn)}
+.uptxt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.uptxt b{font-weight:500;font-size:14.5px} .uptxt>span:not(.upn){font-size:13px;color:var(--muted)}
+.upn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}
+.upn i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.upmore{display:block;margin:6px 0 4px}
+@media (max-width:760px){.upgrid{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-color-scheme:dark){body.homeview .upsec{background:var(--wash);border-color:var(--line-2)}}
 .subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line-2);margin:0 0 20px}
 .subtabs button{border:0;border-bottom:2px solid transparent;background:none;padding:10px 4px 8px;margin-right:18px;font:inherit;font-size:15px;color:var(--ink-2);cursor:pointer}
 .subtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
@@ -848,7 +868,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v40';
+const CORE_VERSION = 'v41';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1721,12 +1741,22 @@ function nextMs(n){
   const f=activeMs(n).map(([k,l])=>({k,label:l,date:m[k]})).filter(x=>x.date&&x.date>=today).sort((a,b)=>a.date.localeCompare(b.date))[0];
   if(!f)return null; f.soon=dayDiff(f.date)<=7; return f;
 }
+/* v41 (Byron, 2026-12-08): Coming up, from the LC prototype's Dashboard. Two cards: Stages starting (next two weeks) and
+   To order (not ordered yet, order-by date within two weeks or already past, latest first by date). A row opens the project. */
+let upMore=false;
 function weekStrip(){
-  const today=new Date().toISOString().slice(0,10); const L=[];
-  for(const n of Object.keys(JOBS)){if(isArch(n)||!inView(n))continue;const m=JOBS[n].milestones||{};for(const [k,l] of activeMs(n)){const d=m[k];if(d&&dayDiff(d)>=0&&dayDiff(d)<=14)L.push({n,l,d})}}
-  L.sort((a,b)=>a.d.localeCompare(b.d));
-  const dl=d=>{const dd=dayDiff(d);if(dd===0)return "Today";if(dd===1)return "Tomorrow";return new Date(d+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})};
-  return `<h2 class="hsec">Coming up</h2>${L.length?`<div class="week">${L.map(x=>`<button class="wk ${x.d===today?"today":""}" data-job="${esc(x.n)}" data-open="1"><span class="wday">${dl(x.d)}</span><span class="wjob">${esc(PN(x.n))}</span><span class="wms">${esc(x.l)}</span></button>`).join("")}</div>`:`<div class="weekempty">Nothing on the timeline for the next two weeks.${canEditSel?" Open a project and tap its timeline to add stage dates.":""}</div>`}`;
+  const act=n=>JOBS[n]&&!isArch(n)&&inView(n), H=14;
+  const dl=d=>{const dd=dayDiff(d);if(dd<0)return `<span class="late">${-dd} day${dd===-1?"":"s"} late</span>`;if(dd===0)return "Today";if(dd===1)return "Tomorrow";return new Date(d+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})};
+  const ST=[];for(const n of Object.keys(JOBS)){if(!act(n))continue;const m=JOBS[n].milestones||{};for(const [k,l] of activeMs(n)){const d=m[k];if(d&&dayDiff(d)>=0&&dayDiff(d)<=H)ST.push({n,l,d})}}
+  ST.sort((a,b)=>a.d.localeCompare(b.d));
+  const TO=items.filter(i=>act(i.Job)&&["need","tbd"].includes(state(i))&&orderBy(i)&&dayDiff(orderBy(i))<=H).map(i=>({i,d:orderBy(i)})).sort((a,b)=>a.d.localeCompare(b.d));
+  const row=(n,main,sub,when,then)=>`<button class="uprow" data-job="${esc(n)}" data-open="1"${then?` data-then="${esc(then)}"`:""}><span class="upwhen">${when}</span><span class="uptxt"><span class="upn"><i style="background:${jobColor(n)}"></i>${esc(PN(n))}</span><b>${main}</b>${sub?`<span>${sub}</span>`:""}</span></button>`;
+  const sec=(title,icon,n,body,empty)=>`<section class="upsec"><h3>${icon}${title}${n?` <span class="cnt">${n}</span>`:""}</h3>${body||`<p class="note">${empty}</p>`}</section>`;
+  const TOs=upMore?TO:TO.slice(0,8);
+  return `<h2 class="hsec">Coming up</h2><div class="upgrid">
+  ${sec("Stages starting",ICON_CLOCK,ST.length,ST.map(x=>row(x.n,esc(x.l),"",dl(x.d))).join(""),`Nothing on the timeline for the next two weeks.${canEditSel?" Open a project and tap its timeline to add stage dates.":""}`)}
+  ${sec("To order",ICON_DOC,TO.length,TOs.map(x=>row(x.i.Job,esc(x.i.Title),`${esc(x.i.Location||"")}${x.i.Location?" \u00b7 ":""}for ${esc(MSL[phaseOf(x.i)]||"")}`,`Order by<br>${dl(x.d)}`,x.i.id)).join("")+(TO.length>8?`<button class="link upmore" data-upmore>${upMore?"Show fewer":"Show all "+TO.length}</button>`:""),"Nothing needs ordering in the next two weeks.")}
+  </div>`;
 }
 function home(){
   const act=byRecent(Object.keys(JOBS).filter(n=>!isArch(n)&&inView(n))), arc=cur().kind==="all"?Object.keys(JOBS).filter(isArch):[];
@@ -2935,6 +2965,7 @@ document.addEventListener("click",async e=>{
     try{await jobDoc(n).update({milestones:m});toast(v?MSL[k]+" set for "+fmtDate(v):MSL[k]+" date cleared")}catch(e){toast("Didn't save \u2013 try again")}
   }
   else if(t.dataset.editjob){openEditJob(t.dataset.editjob)}
+  else if(t.hasAttribute("data-upmore")){upMore=!upMore;render()}
   else if(t.dataset.taskadd){addTask(t.dataset.taskadd)}
   else if(t.hasAttribute("data-taskshow")){showDoneTasks=!showDoneTasks;render()}
   else if(t.dataset.taskdel){const id=t.dataset.taskdel;const tk=tasks.find(x=>x.id===id);if(!tk)return;const {id:_i,...data}=tk;try{await db.collection("tasks").doc(id).delete();undoToast("Task deleted",async()=>{await db.collection("tasks").doc(id).set(data)})}catch(e){toast("Didn't delete \u2013 try again")}}
