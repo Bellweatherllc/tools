@@ -26,15 +26,15 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v84 |
+| Selections · Design | `selections/design.html` | v85 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v37 |
-| Selections · Field Mechanic | `selections/field-view.html` | v39 |
-| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v3 |
-| Selections · Warehouse | `selections/warehouse.html` | v20 |
+| Selections · LC | `selections/lc-portal.html` | v38 |
+| Selections · Field Mechanic | `selections/field-view.html` | v40 |
+| Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v4 |
+| Selections · Warehouse | `selections/warehouse.html` | v21 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v8 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v20 |
+| Selections · Sales | `selections/sales.html` | v21 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections: Admin switch in the top bar** (`lib/selections-nav.js`, loaded as `?v=3`; Byron). Beside the version number, as on the Pipeline, shown only to people whose `CORE_TeamMembers` **PipelineRole** is `admin`. Switching it on (red) opens **Archive projects**: every active project (a Selections row, or a DA Signed / CA Signed / Paused project) with **Archive** (click twice), and a search to find an archived project and **Bring back**. Writes `CORE_SelectionJobs.Archived` only (adds the row when a project has none); the page reloads on close when anything changed. **Design v84 → v85, LC v37 → v38, Sales v20 → v21, Warehouse v20 → v21, Field Mechanic v39 → v40, Field Mechanic in a phone v3 → v4.** Design also drops the inspiration board link everywhere (Project settings, the header, the client view). Design's **Verify** tab: the three sources open. **DA scope** opens the project's DA link from Projects Manager (`CORE_Projects.DAUrl`, as on the Pipeline). **Scope Outline** and **Plans** open the project's folder in the BWC Customers library (`CORE_Projects.SPFolderItemId`, linked by the Pipeline's Doc Linker) to choose the file; the choice is saved in the project settings (`portal/settings` → `verify`) and opened by driveItem id, so a phase-folder move doesn't break it. Scope Outline falls back to the Projects Manager Scope Outline link until a file is chosen. No API key: Graph reads with the signed-in person's Microsoft sign-in. LC's Overview no longer has Archive; an archived project's banner points to the Admin switch.
 - **2026-12-08** — **Selections · Design v83 → v84** (Byron): **Delete** on every library entry, in the Library tab and in Gather's Library panel (beside Add). It asks again (click twice); only the library entry goes, choices already on projects keep their own details. The Delete inside an entry's edit form stays.
 - **2026-12-08** — **Selections · LC v36 → v37, Device Viewer v7 → v8** (Byron). LC: the receipt target is smaller (38 px) with room above and below, so it no longer touches the line under the tabs. Device Viewer: a **Close** button at the right end of its bar shuts the viewer's tab; if the browser won't let it, it goes back to the screen it came from (`?from=`, else the page that opened it, else the Selections home).
 - **2026-12-08** — **Selections · LC v35 → v36** (Byron): the receipt target's centre now lines up with the tab text (the tab row centres its items instead of lining up text baselines). The calendar icon has no circle; it sits flush with the right margin and is underlined while the calendar is open. **Edit schedule on the calendar:** a button by the month on a project; on any calendar, a stage date opens that project's schedule, and the "no stage dates yet" note names each project as a link to its schedule.

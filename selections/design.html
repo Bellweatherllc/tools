@@ -744,7 +744,7 @@ table.sheet{width:100%;border-collapse:collapse;min-width:760px}
 .pill.selected{background:var(--sel-soft);color:var(--sel)}
 .pill.considering{background:var(--warn-soft);color:var(--warn)}
 .pill.open{background:var(--accent-soft);color:var(--accent)}
-.vf{max-width:760px;padding:24px 0 48px}.vf h2{font-family:var(--serif);font-weight:400;font-size:28px;margin:0 0 6px}.vf h3{font-size:16px;margin:24px 0 8px}.vf-lede{color:var(--muted);margin:0 0 18px}.vf-lede b{color:var(--ink)}.vf-src{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.vf-src div{border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;display:grid;gap:2px}.vf-src span{color:var(--muted);font-size:13px}.vf-list{margin:0 0 20px;padding-left:20px;display:grid;gap:6px}
+.vf{max-width:760px;padding:24px 0 48px}.vf h2{font-family:var(--serif);font-weight:400;font-size:28px;margin:0 0 6px}.vf h3{font-size:16px;margin:24px 0 8px}.vf-lede{color:var(--muted);margin:0 0 18px}.vf-lede b{color:var(--ink)}.vf-src{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.vf-src div{border:1px solid var(--line-strong);border-radius:8px;padding:10px 12px;display:grid;gap:2px}.vf-src span{color:var(--muted);font-size:13px}.vf-open{justify-self:start;font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.vf-open:disabled{text-decoration:none;cursor:default;color:var(--muted)}.vf-ch{justify-self:start;font:inherit;font-size:12.5px;color:var(--muted);background:none;border:0;padding:0;margin-top:4px;cursor:pointer;text-decoration:underline}.fp-path{display:flex;flex-wrap:wrap;gap:4px;font-size:13px;margin:0 0 10px}.fp-path button{font:inherit;background:none;border:0;padding:0;color:var(--muted);cursor:pointer;text-decoration:underline}.fp-list{max-height:52vh;overflow:auto;border-top:1px solid var(--line)}.fp-row{display:flex;width:100%;gap:10px;align-items:center;text-align:left;font:inherit;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 4px;cursor:pointer;color:var(--ink)}.fp-row:hover{background:var(--soft,#f2f0ea)}.fp-row small{margin-left:auto;color:var(--muted)}.vf-list{margin:0 0 20px;padding-left:20px;display:grid;gap:6px}
 .empty{padding:60px 0;text-align:center;color:var(--muted);max-width:520px;margin:0 auto}
 .empty h3{font-family:var(--serif);font-weight:400;font-size:24px;color:var(--ink);margin:0 0 8px}
 
@@ -1388,7 +1388,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 <div id="spGate"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
-<script src="../lib/selections-nav.js?v=2"></script>
+<script src="../lib/selections-nav.js?v=3"></script>
 <script src="../lib/selections-projects.js?v=2"></script>
 <script>
 /* topbar: SharePoint connection state (green dot = connected) */
@@ -1534,6 +1534,21 @@ const CORE_VERSION = 'v85';
     const mail=n=>{ const t=team.find(f=>nmz(f.EmployeeName||f.Title)===nmz(n)); return t?String(t.email||'').split(/[;,]/)[0].trim():''; };
     return [['Your designer',pr.fields.DesignerName],['Your project manager',pr.fields.PMName]].map(([role,n])=>({role,name:String(n||'').trim(),email:mail(n)})).filter(c=>c.name);
   }
+  /* Verify sources (v85, Byron 2026-12-08). DA: CORE_Projects.DAUrl, set in Projects Manager (the Pipeline's DA link). Scope Outline and
+     Plans: a file chosen from the project's folder in the BWC Customers library (CORE_Projects.SPFolderItemId, linked by the Pipeline's
+     Doc Linker). Files are opened by driveItem id, so a phase-folder move doesn't break them. No Anthropic key: these are Graph reads
+     with the signed-in person's Microsoft sign-in. */
+  let custDrive=null;
+  window.spVerifyLinks=async()=>{ const pr=await projFor(JOB); if(!pr) return {da:'',so:'',folder:''};
+    const it=await g(`${LISTS}/CORE_Projects/items/${pr.id}?$expand=fields($select=Title,JobCode,DAUrl,ScopeOutline,SPFolderItemId)`), f=(it&&it.fields)||{};
+    return {da:String(f.DAUrl||'').trim(), so:String(typeof f.ScopeOutline==='string'?f.ScopeOutline:((f.ScopeOutline&&f.ScopeOutline.Url)||'')).trim(), folder:String(f.SPFolderItemId||'').trim()}; };
+  window.spCustDrive=async()=>{ if(custDrive) return custDrive;
+    const j=await g('https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWC:/drives?$select=id,name');
+    const d=((j&&j.value)||[]).find(x=>/^customers$/i.test(String(x.name||'').trim())); if(!d) throw Object.assign(new Error('No Customers library on the BWC site'),{code:'not_found'});
+    return custDrive=d.id; };
+  window.spFolderKids=async(drive,id)=>(await gAll(`https://graph.microsoft.com/v1.0/drives/${drive}/items/${id}/children?$select=id,name,folder,file,lastModifiedDateTime&$top=200`))
+    .sort((a,b)=>(!!b.folder-!!a.folder)||String(a.name).localeCompare(String(b.name),undefined,{numeric:true}));
+  window.spFileUrl=async(drive,id)=>{ const it=await g(`https://graph.microsoft.com/v1.0/drives/${drive}/items/${id}?$select=id,name,webUrl`); return (it&&it.webUrl)||''; };
   async function pipelineTiers(job){
     const rows=await projects();
     const hit=rows.find(r=>String(r.fields.JobCode||'').trim().toUpperCase()===String(job).trim().toUpperCase());
@@ -2997,8 +3012,41 @@ function recapLines(m) {
 }
 /* v57 (Byron, 2026-12-03): Verify, a placeholder. An alignment check, run any time, of the selections against the DA scope, the Scope Outline and the plans.
    Not built yet: the page only says what it will check. Notes: Bellweatherllc/selections docs/verify-notes.md. */
+/* v85: the folder picker. Starts in the project's folder (CORE_Projects.SPFolderItemId); folders open, a file is chosen. */
+async function fpOpen(k) {
+  const V = S.vlinks || (window.spVerifyLinks ? await spVerifyLinks().catch(() => null) : null), label = k === "so" ? "Scope Outline" : "Plans";
+  if (!V || !V.folder) { openDlg(`<div class="d-in"><div class="d-head"><div><h2>Choose the ${label}</h2></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body"><p>This project has no SharePoint folder linked yet. The Pipeline's Doc Linker links it; then come back here.</p></div></div>`); return; }
+  try { S.fp = { k, label, drive: await spCustDrive(), trail: [] }; } catch (_) { toast("The SharePoint project folders couldn’t be reached. Try again."); return; }
+  fpLoad(V.folder, "Project folder", 0);
+}
+async function fpLoad(id, name, depth) {
+  const F = S.fp; if (!F) return;
+  F.trail = F.trail.slice(0, depth).concat([{ id, name }]);
+  const head = `<div class="d-in"><div class="d-head"><div><h2>Choose the ${esc(F.label)}</h2></div><button class="btn quiet" data-act="close-dlg">Cancel</button></div><div class="d-body"><div class="fp-path">${F.trail.map((t, i) => i < F.trail.length - 1 ? `<button data-act="fp-go" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-depth="${i}">${esc(t.name)}</button> ›` : `<b>${esc(t.name)}</b>`).join(" ")}</div>`;
+  const foot = `</div></div>`;
+  openDlg(head + `<p class="muted">Reading the folder…</p>` + foot);
+  let kids; try { kids = await spFolderKids(F.drive, id); } catch (_) { openDlg(head + `<p>This folder couldn’t be read. Try again.</p>` + foot); return; }
+  if (S.fp !== F) return;
+  const d = F.trail.length;
+  openDlg(head + `<div class="fp-list">${kids.length ? kids.map(x => x.folder
+    ? `<button class="fp-row" data-act="fp-go" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-depth="${d}">📁 ${esc(x.name)}<small>${x.folder.childCount != null ? x.folder.childCount + " items" : ""}</small></button>`
+    : `<button class="fp-row" data-act="fp-pick" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${esc(x.name)}<small>${x.lastModifiedDateTime ? fmtDate(String(x.lastModifiedDateTime).slice(0, 10)) : ""}</small></button>`).join("")
+    : `<p class="muted">This folder is empty.</p>`}</div>` + foot);
+}
 function verifyHtml() {
-  const src = [["DA scope", "What the Design Agreement says is in the job"], ["Scope Outline", "The rooms, items and allowances agreed with the client"], ["Plans", "The drawings: fixture counts, room by room"]];
+  const V = S.vlinks, pick = (S.settings && S.settings.verify) || {};
+  if (V === undefined && window.spVerifyLinks) { S.vlinks = null; spVerifyLinks().then(v => { S.vlinks = v; }, () => { S.vlinks = { da: "", so: "", folder: "", err: true }; }).then(() => { if (S.view === "verify") renderContent(); }); }
+  /* v85 (Byron, 2026-12-08): the three sources open. DA: the Pipeline's DA link (Projects Manager). Scope Outline and Plans: a file chosen from
+     the project's SharePoint folder; Choose (or the first click) opens the folder to pick it. */
+  const fileBtn = (k, label, d) => { const f = pick[k], dflt = k === "so" && V && V.so;
+    const open = f ? `<button class="vf-open" data-act="vf-open" data-k="${k}" data-tip="Open ${esc(f.name)}" data-tip-d="From the project's SharePoint folder">${label}</button>`
+      : dflt ? `<a class="vf-open" href="${esc(V.so)}" target="_blank" rel="noopener" data-tip="Open the Scope Outline" data-tip-d="The link in Projects Manager">${label}</a>`
+      : `<button class="vf-open" data-act="vf-pick" data-k="${k}" data-tip="Choose the ${label} file" data-tip-d="Opens the project's SharePoint folder">${label}</button>`;
+    return `<div>${open}<span>${f ? esc(f.name) : dflt ? "From Projects Manager" : d}</span>${f || dflt ? `<button class="vf-ch" data-act="vf-pick" data-k="${k}">${f ? "Change file" : "Choose a file instead"}</button>` : ""}</div>`; };
+  const daBtn = V && V.da ? `<a class="vf-open" href="${esc(V.da)}" target="_blank" rel="noopener" data-tip="Open the Design Agreement" data-tip-d="The DA link in Projects Manager">DA scope</a>`
+    : `<button class="vf-open" disabled data-tip="${V ? "No DA link yet" : "Reading the project…"}" data-tip-d="${V ? "Add it in Projects Manager (DA link)" : ""}">DA scope</button>`;
+  const srcHtml = `<div>${daBtn}<span>${V && !V.da ? "No DA link in Projects Manager yet" : "What the Design Agreement says is in the job"}</span></div>`
+    + fileBtn("so", "Scope Outline", "The rooms, items and allowances agreed with the client") + fileBtn("plans", "Plans", "The drawings: fixture counts, room by room");
   const chk = [
     ["Quantities", "The selections list 3 sinks, but the plans show 4. Counts per item type and per room, against the plans and the Scope Outline."],
     ["Missing selections", "Something in the scope or on the plans with no selection yet (a powder room with no vanity light)."],
@@ -3006,8 +3054,8 @@ function verifyHtml() {
     ["Overages not passed to Sales", "A choice over its allowance that Sales hasn't been told about, so it isn't in a change order yet."],
     ["Scope changes", "Rooms or items added or dropped since the DA, which the selections don't reflect yet."]
   ];
-  return `<section class="vf"><h2>Verify</h2><p class="vf-lede">An alignment check you can run at any time: do the selections match the DA scope, the Scope Outline and the plans? <b>Coming later.</b> Nothing is checked yet.</p>
-    <div class="vf-src">${src.map(([t, d]) => `<div><b>${t}</b><span>${d}</span></div>`).join("")}</div>
+  return `<section class="vf"><h2>Verify</h2><p class="vf-lede">An alignment check you can run at any time: do the selections match the DA scope, the Scope Outline and the plans? <b>The check is coming later.</b> The three sources open now.</p>
+    <div class="vf-src">${srcHtml}</div>
     <h3>What it will flag</h3><ul class="vf-list">${chk.map(([t, d]) => `<li><b>${t}.</b> ${d}</li>`).join("")}</ul>
     <button class="btn primary" disabled data-tip="Not built yet" data-tip-d="This page is a placeholder for the alignment check">Run the check</button></section>`;
 }
@@ -3837,6 +3885,16 @@ function armConfirm(el) {
   return false;
 }
 const actions = {
+  /* v85 Verify: choose a Scope Outline / Plans file from the project's SharePoint folder, then open it by id */
+  "vf-pick": a => fpOpen(a.dataset.k),
+  "fp-go": a => fpLoad(a.dataset.id, a.dataset.name, +a.dataset.depth),
+  "fp-pick": async a => { const k = S.fp && S.fp.k; if (!k) return;
+    const v = Object.assign({}, (S.settings && S.settings.verify) || {}, { [k]: { driveId: S.fp.drive, id: a.dataset.id, name: a.dataset.name } });
+    try { await setDoc("portal/settings", Object.assign({}, S.settings, { verify: v })); closeDlg(); toast((k === "so" ? "Scope Outline" : "Plans") + ": " + a.dataset.name); } catch (_) { toast("That couldn\u2019t be saved. Try again."); } },
+  "vf-open": async a => { const f = ((S.settings && S.settings.verify) || {})[a.dataset.k]; if (!f) return;
+    const w = window.open("", "_blank");
+    try { const u = await spFileUrl(f.driveId, f.id); if (!u) throw 0; if (w) w.location = u; else location.href = u; }
+    catch (_) { if (w) w.close(); toast("That file couldn\u2019t be found. It may have been deleted. Choose it again."); } },
   "view": a => setView(a.dataset.v),
   "group": a => { S[a.dataset.k] = a.dataset.g; renderToolbar(); renderContent(); },
   "open": a => openDrawer(a.dataset.id),
