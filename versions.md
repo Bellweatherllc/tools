@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 ## Live tools
 
@@ -26,15 +26,15 @@ Last updated: 2026-12-07
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v15 |
-| Selections · Design | `selections/design.html` | v81 |
+| Selections · Design | `selections/design.html` | v82 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v31 |
-| Selections · Field Mechanic | `selections/field-view.html` | v37 |
+| Selections · LC | `selections/lc-portal.html` | v33 |
+| Selections · Field Mechanic | `selections/field-view.html` | v38 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v3 |
-| Selections · Warehouse | `selections/warehouse.html` | v19 |
+| Selections · Warehouse | `selections/warehouse.html` | v20 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v7 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v18 |
+| Selections · Sales | `selections/sales.html` | v19 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-08** — **Selections · LC v32 → v33: Calendar tab.** A month of the project's dates: the stage dates typed in Edit schedule (Demo through Punch), each item's order-by date (needed date minus lead time, or 14 days, minus a week), ordered dates, expected arrival (order date plus lead time) and received dates. **All projects / This project** switch. Above the month, alerts: orders past their expected arrival and not received, items past their order-by date and not ordered, items needed within a week and not on site. A project with no stage dates says so and points to Edit schedule. On phones the month gives way to a list by day. Dates are typed by hand for now; dependencies and a project Gantt come later.
+- **2026-12-08** — **Selections search across all projects:** Sales v18 → v19, Design v81 → v82, LC v31 → v32, Warehouse v19 → v20, Field Mechanic v37 → v38, top bar (`lib/selections-nav.js`). A magnifier in the top bar, the same place on every screen (Sales included, so the bar is identical everywhere). Searches every project, archived ones too, by model number, product name, room, bay or category; results grouped by project, each with its status (Approved / Not chosen / Considered), where it is stored and its price, and open that project on the screen you are on. Not shown inside the phone frame.
 - **2026-12-08** — **Selections · LC v30 → v31: receipt reading.** Drop or paste a receipt (screenshot or PDF) in Receipts (now a tab beside Pull for site). The file goes in the job's folder in the files library, tagged Kind Quote. Claude reads it through the Gather function (`gatherProduct`, new receipt mode, Sonnet 5.5) and matches each line to the job's items. Tax, shipping and other charges (less order discounts) are split across the lines by price, in cents. Sure matches save on their own (actual cost; order date if it had none); questionable ones, and items that already have a different actual cost, wait under **Needs your OK**. **Azure Function:** `gatherProduct` gains `{receipt:{items}}` with images/pdfs; deploys with this push.
 - **2026-12-08** — **Selections project names, corrected:** Sales v17 → v18, Design v80 → v81, LC v29 → v30, Warehouse v18 → v19, Field Mechanic v36 → v37, Device Viewer v6 → v7, shared picker. The name is the Project Name again (the surname); the code only when it is blank or just the code (then Title, then Client Name). The project menu shows under each name: the client's full name, the address, and the team (Sales, Design, LC, PM).
 - **2026-12-07** — **Selections project names, every screen:** Sales v16 → v17, Design v79 → v80, LC v28 → v29, Warehouse v17 → v18, Field Mechanic v35 → v36, Device Viewer v5 → v6, shared picker (`lib/selections-projects.js`). Project menus and headers showed the job code wherever `CORE_Projects.ProjectName` was blank or held the code. One rule now: Project Name when it is a real name → Client Name – Short Description → Title → job code. Picker search also matches Client Name. The project title switcher shows a visible **Switch** label.
