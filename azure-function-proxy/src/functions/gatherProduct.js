@@ -556,8 +556,11 @@ app.http('gatherProduct', {
   handler: async (request, context) => {
     // GET: a health check anyone can open in a browser. Says whether the function is running and whether the Anthropic key is set
     // (never the key itself). Used to tell "not deployed" from "missing key" from "blocked by the browser".
-    const keyName = process.env.ANTHROPIC_API_KEY_SELECTIONS ? 'ANTHROPIC_API_KEY_SELECTIONS' : '';
-    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
+    // Receipt reading has its own key, ANTHROPIC_API_SELECTIONS_RECEIPTS (Byron, 2026-12-08), so its usage shows on its own in the Anthropic
+    // Console; without it, receipts use the Selections key like everything else here.
+    const RECEIPT_KEY = 'ANTHROPIC_API_SELECTIONS_RECEIPTS', hasRk = !!String(process.env[RECEIPT_KEY] || '').trim();
+    let keyName = process.env.ANTHROPIC_API_KEY_SELECTIONS ? 'ANTHROPIC_API_KEY_SELECTIONS' : '';
+    if (request.method === 'GET') return { status: 200, jsonBody: { ok: true, fn: 'gatherProduct', anthropicKey: !!keyName, keySetting: keyName || null, receiptKey: hasRk, workspaceId: !!String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim(), model: MODEL } };
     let body; try { body = await request.json(); } catch (e) { return { status: 400, jsonBody: { error: 'bad_request', message: 'The request was empty or not JSON.' } }; }
     if (!(await allowed(request))) return { status: 401, jsonBody: { error: 'sign_in', message: 'Sign in with your Bellweather account to read product pages.' } };
     if (body.fetchDoc) { const u = String(body.fetchDoc).trim().slice(0, 2000); if (!/^https:\/\//i.test(u)) return { status: 400, jsonBody: { error: 'bad_url', message: 'Only https links.' } };
@@ -579,8 +582,9 @@ app.http('gatherProduct', {
       const pictures = (await Promise.all(list.map(getPic))).filter(Boolean);
       return { status: 200, jsonBody: { pictures, ms: { pictures: Date.now() - q0 } } };
     }
+    if (body.receipt && typeof body.receipt === 'object' && hasRk) keyName = RECEIPT_KEY;
     const apiKey = (keyName ? String(process.env[keyName]) : '').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');   // a pasted key often carries a space, line break or quotes
-    if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: 'ANTHROPIC_API_KEY_SELECTIONS holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
+    if (/^wrkspc_/.test(apiKey)) return { status: 500, jsonBody: { error: 'not_a_key', message: keyName + ' holds a workspace id (wrkspc_…), not an API key. In the Anthropic Console, create an API key inside that workspace and paste the key itself (it starts with sk-ant-).' } };
     if (!apiKey) { context.error('ANTHROPIC_API_KEY_SELECTIONS app setting is missing.'); return { status: 500, jsonBody: { error: 'not_configured', message: 'The Gather server has no Anthropic key: an administrator adds ANTHROPIC_API_KEY_SELECTIONS under the Function App’s Settings > Environment variables.' } }; }
     // A key made outside any Anthropic workspace needs the workspace's id on every request (ANTHROPIC_WORKSPACE_ID, optional)
     const ws = String(process.env.ANTHROPIC_WORKSPACE_ID || '').trim();
