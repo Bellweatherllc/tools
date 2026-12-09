@@ -26,15 +26,15 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v87 |
+| Selections · Design | `selections/design.html` | v88 |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v41 |
+| Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v8 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v23 |
+| Selections · Sales | `selections/sales.html` | v24 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-09** — **Selections · Design v87 → v88, LC v41 → v42, Sales v23 → v24** (Byron): the project name at the top no longer has the word **Switch** beside it (clicking the name still switches projects; `lib/selections-projects.js`, loaded as `?v=3`). Design's **Project settings** no longer has **Project type**; the header and the client view show only the address.
 - **2026-12-08** — **Selections · Design v86 → v87** (Byron): a calmer **Gather**. **Add an option** is compact (smaller drop square and type) and no taller than the distance from the screen tabs to Find a selection; the Auto Fill tips start closed. **Option cards** show only Approve (or ✓ Approved, click to undo), Edit, Move, Remove, the picture, the option number, the name, the product code, the price and the difference from the allowance. Everything else is in **Edit**: maker, finish, size, lead time, links and documents, Show client, On schedule, + Library, More pictures, Look elsewhere, saving documents to the files library, and what the client would see blank. Once an option is approved, the others are grayed and smaller (full colour on hover).
 - **2026-12-08** — **Selections · LC v40 → v41** (Byron, from the LC prototype's Dashboard). LC home's **Coming up** is two cards side by side (stacked on a phone): **Stages starting** in the next two weeks, and **To order**: every item not yet ordered whose order-by date (stage date less lead time plus a week) is within two weeks or already past, soonest first, with the room and the stage it's for; a past date says how many days late. First 8, then Show all. A row opens the project. **Fix:** the selected Needs attention filter (e.g. All 14) was white on white; it's dark with light text again.
 - **2026-12-08** — **Selections · LC v39 → v40, Selections Setup v15 → v16** (Byron, from the LC prototype artifact). **LC Overview in cards:** for one project, a project card (name, client, address, Plans and Matterport, project team) with the project's colour stripe, a **Tasks** card, a **Timeline** card, then **Progress** and **Financials** side by side; they stack on a phone. The shared top bar, My projects, Switch and the tabs stay as they were. **Financials** shows the selections budget from `lib/selections-budget.js`, the same numbers the client and Sales see (Selections allowance, Chosen so far, Left to spend, Where it's heading, the overage fee, "Talk to Sales" past the talk %), then what's priced so far (selections, building materials) and actual cost. The old per-line Over allowance figures are gone from the project Overview. **Tasks:** add a task with an optional due date (Enter or Add), tick it off (Undo), delete it (Undo), Show done (who finished it, and when); an overdue date is red. Tasks live in a new list **`CORE_SelectionTasks`** (Title = the task; Job, TaskKey, DueDate, Done, DoneAt, DoneBy, AddedBy), created by **Selections Setup v16**; until it's run, the Tasks card says so. Not carried over from the artifact on purpose: its job chips, its own header and Warehouse tab, Archive on the Overview, editing the project team, the Dashboard and Warehouse tiles, and its costs and change-orders screen.
