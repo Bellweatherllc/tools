@@ -26,7 +26,7 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v89 |
+| Selections · Design | `selections/design.html` | v90 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-09** — **Selections · Design v89 → v90** (Byron): the Gathered and Approved rings at the top are 15% larger. The tier legend has no bars and is stacked, one line per tier: **T1** 3 selections / 1 gathered / 1 approved, then the due date when there is one.
 - **2026-12-09** — **Selections · Design v88 → v89, Sales v24 → v25** (Byron): the sample project **DEMO** has no Pipeline tiers, so it gets sample tier dates counted from today: Tier I in 3 weeks, Tier II in 7, Tier III in 12, each on a Friday. They show on Design (and its client view) and Sales. A tier date set in the Pipeline for DEMO always wins. Other projects are unchanged.
 - **2026-12-09** — **Selections · Design v87 → v88, LC v41 → v42, Sales v23 → v24** (Byron): the project name at the top no longer has the word **Switch** beside it (clicking the name still switches projects; `lib/selections-projects.js`, loaded as `?v=3`). Design's **Project settings** no longer has **Project type**; the header and the client view show only the address.
 - **2026-12-08** — **Selections · Design v86 → v87** (Byron): a calmer **Gather**. **Add an option** is compact (smaller drop square and type) and no taller than the distance from the screen tabs to Find a selection; the Auto Fill tips start closed. **Option cards** show only Approve (or ✓ Approved, click to undo), Edit, Move, Remove, the picture, the option number, the name, the product code, the price and the difference from the allowance. Everything else is in **Edit**: maker, finish, size, lead time, links and documents, Show client, On schedule, + Library, More pictures, Look elsewhere, saving documents to the files library, and what the client would see blank. Once an option is approved, the others are grayed and smaller (full colour on hover).
