@@ -1430,7 +1430,7 @@ body:not(.cv) .top-row{min-height:104px}   /* the status's height on every tab, 
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v88';
+const CORE_VERSION = 'v89';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
    (nothing is sent anywhere), and the last project you opened is used when the address names none. */
@@ -1553,11 +1553,16 @@ const CORE_VERSION = 'v88';
     const st=docs.get('portal').get('settings'); st.tierDates={}; window.spTierSource=null; window.spAddress=null;
     try{ const t=LINK?(LINKDATA.project?{dates:tiersFrom(LINKDATA.project.GanttData),project:LINKDATA.project.ProjectName||JOB}:null):await pipelineTiers(JOB); if(t){ st.tierDates={...t.dates}; window.spTierSource=t; } }
     catch(e){ console.warn('Selections: could not read Pipeline tier dates',e); }
+    if(isDemo(JOB)){ const d=demoTiers(); for(const k of [1,2,3]) if(!st.tierDates[k]) st.tierDates[k]=d[k]; }   // DEMO: sample tier dates
     try{ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB), ad=String(pr&&pr.fields&&pr.fields.Address||'').trim(); if(ad){ st.address=ad; window.spAddress=ad; } }
     catch(e){ console.warn('Selections: could not read the address from Projects Manager',e); }
     if(LINK&&LINKDATA.cover&&LINKDATA.cover.id) docs.get('portal').get('settings').cover={fileId:String(LINKDATA.cover.id)};   // the function sends the cover photo apart from the settings
   }
   // Pipeline week w → that week's Friday. Week 0 is the week of Monday 2025-01-06 (Pipeline: CAL_ABS_EARLIEST 2025-01-01, weeks start Monday).
+/* DEMO only (Byron, 2026-12-09): the sample project has no Pipeline tiers, so it gets sample dates counted from today (Tier I in 3 weeks,
+     II in 7, III in 12, each on a Friday). A tier date set in the Pipeline for DEMO always wins. */
+  const demoTiers=()=>{ const f=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+n); d.setDate(d.getDate()+((5-d.getDay()+7)%7)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }; return {1:f(21),2:f(49),3:f(84)}; };
+  const isDemo=j=>String(j||'').trim().toUpperCase()==='DEMO';
   const tierFriday=w=>new Date(Date.UTC(2025,0,10)+Math.round(w)*7*864e5).toISOString().slice(0,10);
   /* CORE_Projects: the Pipeline's project record, matched by JobCode = Job. Read once: project names, stage, Designer 1/2. */
   let projP=null;
@@ -1794,6 +1799,7 @@ const CORE_VERSION = 'v88';
       // tier dates for the projects that have selections (GanttData is large: one project at a time)
       await Promise.all([...out.keys()].map(async job=>{ const pr=SelProjects.project&&SelProjects.project(job); const id=pr&&pr.spId; if(!id) return;
         try{ const it=await g(`${LISTS}/CORE_Projects/items/${id}?$expand=fields($select=Title,GanttData)`); out.get(job).dates=tiersFrom(it.fields&&it.fields.GanttData); }catch(e){} }));
+      for(const [job,j] of out) if(isDemo(job)){ const d=demoTiers(); for(const k of [1,2,3]) if(!j.dates[k]) j.dates[k]=d[k]; }   // DEMO: sample tier dates
       const t0=ovToday();
       for(const j of out.values()){ j.past=[1,2,3].reduce((n,t)=>n+(j.dates[t]&&j.dates[t]<t0?j.tiers[t].open:0),0);
         const nx=[1,2,3].filter(t=>j.dates[t]&&j.dates[t]>=t0&&j.tiers[t].open).sort((a,b)=>j.dates[a].localeCompare(j.dates[b]))[0]; j.next=nx?{t:nx,date:j.dates[nx]}:null; }

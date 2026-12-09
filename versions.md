@@ -26,7 +26,7 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v88 |
+| Selections · Design | `selections/design.html` | v89 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
@@ -34,7 +34,7 @@ Last updated: 2026-12-08
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v8 |
 | Selections (home) | `selections/index.html` | v27 |
-| Selections · Sales | `selections/sales.html` | v24 |
+| Selections · Sales | `selections/sales.html` | v25 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-09** — **Selections · Design v88 → v89, Sales v24 → v25** (Byron): the sample project **DEMO** has no Pipeline tiers, so it gets sample tier dates counted from today: Tier I in 3 weeks, Tier II in 7, Tier III in 12, each on a Friday. They show on Design (and its client view) and Sales. A tier date set in the Pipeline for DEMO always wins. Other projects are unchanged.
 - **2026-12-09** — **Selections · Design v87 → v88, LC v41 → v42, Sales v23 → v24** (Byron): the project name at the top no longer has the word **Switch** beside it (clicking the name still switches projects; `lib/selections-projects.js`, loaded as `?v=3`). Design's **Project settings** no longer has **Project type**; the header and the client view show only the address.
 - **2026-12-08** — **Selections · Design v86 → v87** (Byron): a calmer **Gather**. **Add an option** is compact (smaller drop square and type) and no taller than the distance from the screen tabs to Find a selection; the Auto Fill tips start closed. **Option cards** show only Approve (or ✓ Approved, click to undo), Edit, Move, Remove, the picture, the option number, the name, the product code, the price and the difference from the allowance. Everything else is in **Edit**: maker, finish, size, lead time, links and documents, Show client, On schedule, + Library, More pictures, Look elsewhere, saving documents to the files library, and what the client would see blank. Once an option is approved, the others are grayed and smaller (full colour on hover).
 - **2026-12-08** — **Selections · LC v40 → v41** (Byron, from the LC prototype's Dashboard). LC home's **Coming up** is two cards side by side (stacked on a phone): **Stages starting** in the next two weeks, and **To order**: every item not yet ordered whose order-by date (stage date less lead time plus a week) is within two weeks or already past, soonest first, with the room and the stage it's for; a past date says how many days late. First 8, then Show all. A row opens the project. **Fix:** the selected Needs attention filter (e.g. All 14) was white on white; it's dark with light text again.
