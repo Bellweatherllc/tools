@@ -26,7 +26,7 @@ Last updated: 2026-12-08
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v91 |
+| Selections · Design | `selections/design.html` | v92 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-09** — **Selections · Design v91 → v92** (Byron): Gather's Add an option panel is gone: one slim line says drop or paste a link, pictures or a PDF anywhere (Auto Fill), with a small ? for the tips (and the Send to Gather bookmark) and + Add option to fill one in by hand. Send to Gather now opens a small window that asks for the project and the selection (the last one used is ready; search); Add hands it to a tab open on that project, which switches to that selection, or the window becomes Gather itself. The Library tab opens the sliding panel (Edit the library opens the full page). Dependencies fold under each selection, Check job sits on the Show row, and an item a product needs that the job doesn't have offers Add selection (same room, linked). Tier rings 15% larger (87px) with each % inside its ring; the tier legend is a small table of fractions (gathered / approved out of the tier's selections) and due dates.
 - **2026-12-09** — **Selections · Design v90 → v91** (Byron): on Gather, the options that aren't approved are grayed but keep their picture size, and their Approve is plain text (no box). Undoing an approval takes two clicks: ✓ Approved, then Undo approval?, as Remove does.
 - **2026-12-09** — **Selections · Design v89 → v90** (Byron): the Gathered and Approved rings at the top are 15% larger. The tier legend has no bars and is stacked, one line per tier: **T1** 3 selections / 1 gathered / 1 approved, then the due date when there is one.
 - **2026-12-09** — **Selections · Design v88 → v89, Sales v24 → v25** (Byron): the sample project **DEMO** has no Pipeline tiers, so it gets sample tier dates counted from today: Tier I in 3 weeks, Tier II in 7, Tier III in 12, each on a Friday. They show on Design (and its client view) and Sales. A tier date set in the Pipeline for DEMO always wins. Other projects are unchanged.
