@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 ## Live tools
 
@@ -51,7 +51,7 @@ Last updated: 2026-12-08
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v32 |
+| BW Tool Index | `bw-tool-index.html` | v34 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -293,6 +293,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-09** — BW Tool Index v34: Selections section is three tiles — **Selections** (opens Design; the top bar reaches Sales, LC, Warehouse and Field Mechanic), **Selections Process Map** (`selections/index.html`) and **Selections List Setup**.
+- **2026-12-09** — BW Tool Index v33: Selections section trimmed to two tiles — **Selections** (the Selections home, `selections/index.html`, which reaches every screen; each screen's top bar switches between them) and **Selections List Setup**. The per-screen tiles (Design, Client View, Warehouse, Field Mechanic, LC, Sales, Trades, Device Viewer) are gone from saved layouts too.
 - **2026-11-30** — BW Tool Index v28: saved layouts now merge with the defaults on every load, so new tiles (Selections · Sales, Device Viewer) reach browsers that already had a saved layout, retired tiles drop out, and admin-removed or admin-edited tiles stay as the user left them. New tile Selections · Client View (opens Design; Preview client view shows what clients see).
 - **2026-11-25** — Permit & Zoning Tracker v189 → v190: **AMENDMENTS** — per Byron: "I've added another list called AMENDMENTS. If it gets used, it would be after a permit is approved... If a card lands in it the permit is still approved, but there will be a number of things that a designer will need to do to resolve them... I'd like the permit number to be present, and the zoning and permit timing boxes should be present, but I'd also like there to be a solid color band above the permit number that indicates 'AMENDMENTS' and that carries a direct link to the trello card to dig in for more details. It should probably also say 'link for details'." Prototyped first (static mockup, no code) before building it. The Amendments list carries no zoning/permit prefix — unlike every other tracked list, it's one shared list, not four — so a card sitting there gets its category inferred from its own move history (the last list it resolved through normally) and its rank forced to `approved`, confirmed by Byron: "landing there is 'wholly approved,' it just means there are loose ends to resolve." The approved record view is otherwise unchanged (Zoning/Permitting boxes, Permit #, stat-band still read APPROVED) — a new solid-orange `.amendments-band` (reusing `var(--grad-orange)`, the same color this file already uses for the At Risk tier) sits directly above the Permit # box, reading "AMENDMENTS" / "Link for details", linking straight to the card (`https://trello.com/c/{shortLink}`) via the card's own synced shortLink.
 
