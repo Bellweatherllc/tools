@@ -26,7 +26,7 @@ Last updated: 2026-12-09
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v94 |
+| Selections · Design | `selections/design.html` | v95 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-10** — **Selections · Design v94 → v95** (Byron): tab order Budget tracker, Gather, Selection sheet, Mood boards, Meetings, Client view, Schedules, Verify, Library (Client view moved after Meetings).
 - **2026-12-10** — **Selections · Design v93 → v94, Device Viewer v8 → v9** (Byron): **11 × 17 print boards for clients.** On the Device Viewer's Client screen, the device list has a Print group with an 11 × 17 in landscape sheet. The client link opens with `&print=1117`: one board per room (up to 8 selections a sheet, larger pictures when a room has fewer; a room with more continues on the next sheet), with the project, address and date at the top and a sheet count at the foot. **Save as PDF** in the viewer's bar prints it on 17 × 11 in paper (choose Save as PDF as the printer). Shows what the client link shows: hidden selections, rooms and options stay out; prices follow the client view's price setting.
 - **2026-12-10** — **Selections · Design v92 → v93** (Byron): a new option shows the client by default (Show client starts ticked; untick it to hide the option). Options that already exist keep their setting.
 - **2026-12-09** — **Selections · Sales v25 → v26** (Byron): tiers in Roman numerals everywhere (Tier I, T-I): the tier cards, ring keys, groups, alerts and next-tier line.
