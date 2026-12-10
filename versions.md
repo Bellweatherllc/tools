@@ -26,14 +26,14 @@ Last updated: 2026-12-09
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v97 |
+| Selections · Design | `selections/design.html` | v98 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v9 |
-| Selections (home) | `selections/index.html` | v27 |
+| Selections (home) | `selections/index.html` | v28 |
 | Selections · Sales | `selections/sales.html` | v26 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-10** — **Selections · Design v97 → v98, Home (Process Map) v27 → v28** (Byron): turning a client link off now pauses it (the same code is kept, marked off) and Turn back on reopens the same link, so links already sent and printed QR codes work again; Make a new link still replaces it for good (two clicks when the link is off). The version number moves off the client's page into the team's preview band. Process Map: the Client link card shows Design's version (the client's page is Design's client mode; `client.html` only forwards the link).
 - **2026-12-10** — **Selections · Design v96 → v97** (Byron): the first 11×17 print board carries a QR code of the client link ("Scan to see your selections online"; drawn with qrcode-generator 1.4.4 from cdnjs). Schedules: a ? beside Issue Rev explains what it does and doesn't do. Gather Edit: an option with a Product page but no pictures read from it offers "Pictures on the page" (reads the page, then shows its pictures to pick from). The tab bar never shows a vertical scroll bar.
 - **2026-12-10** — **Selections · Design v95 → v96, Field Mechanic v41 → v42** (Byron): product pictures let their box show through in every view (meeting one at a time and all at a glance, Gather, client view, print boards, Field). A transparent background shows the box color; a white one drops out (multiply, as on mood boards). In Design's dark mode pictures keep a white backing.
 - **2026-12-10** — **Selections · Design v94 → v95** (Byron): tab order Budget tracker, Gather, Selection sheet, Mood boards, Meetings, Client view, Schedules, Verify, Library (Client view moved after Meetings).

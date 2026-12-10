@@ -177,7 +177,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 .preview-bar{background:var(--accent);color:var(--accent-ink);font-size:14px}
 .preview-bar .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:10px;padding-bottom:10px}
-.preview-bar .pb-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.preview-bar .pb-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.preview-bar .pb-ver{color:#ef4444;font:700 12px/1 'TT Norms Pro',sans-serif;letter-spacing:.5px;margin-left:4px}
 .preview-bar button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:5px 12px;cursor:pointer;font-weight:500}
 .preview-bar .pb-dv{color:inherit;border:1px solid currentColor;border-radius:6px;padding:5px 12px;font-weight:500;text-decoration:none;font-size:14px}
 
@@ -1551,7 +1552,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v97';
+const CORE_VERSION = 'v98';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -1656,7 +1657,7 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
   async function loadLink(){
     if(!LINK_FN) throw new Error('This link is incomplete. Ask your designer for a new one.');
     let r; try{ r=await fetch(LINK_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:LINK})}); }catch(e){ throw new Error('Couldn’t reach Bellweather. Check your connection and reload.'); }
-    if(r.status===404) throw new Error('This link isn’t active. Ask your designer for a new one.');
+    if(r.status===404) throw new Error('This link isn’t active right now. Ask your designer.');
     if(!r.ok) throw new Error('Your selections couldn’t load right now. Please try again later.');
     LINKDATA=await r.json(); JOB=LINKDATA.job; window.spContacts=Array.isArray(LINKDATA.contacts)?LINKDATA.contacts:[];
     window.spBudget=LINKDATA.budget||null; if(window.spBudget&&window.SelBudget) SelBudget.setRule(window.spBudget.rule);   // v86: budget totals worked out by the server from every selection and option
@@ -2205,7 +2206,16 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
       if(!(await this.endpoint())) throw Object.assign(new Error('not saved'),{code:'not_saved'});
       return u;
     },
-    async get(){ const fn=await this.endpoint(); const why=this.why; const r=fn?(await this.rows()).find(x=>parseJ(x.fields.Data).active!==false):null; return {job:JOB,fn,why,code:r?r.fields.DocId:null,url:r&&fn?this.url(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null}; },
+    /* v98 (Byron, 2026-12-10): Turn off pauses the link (Data.active false, the row and its code kept), so Turn back on reopens the same
+       link and any printed QR code. The server already refuses a paused code. Make a new link still deletes the old code for good. */
+    async get(){ const fn=await this.endpoint(); const why=this.why; const rows=fn?await this.rows():[]; const r=rows.find(x=>parseJ(x.fields.Data).active!==false);
+      const p=r?null:rows.slice().sort((a,b)=>String(parseJ(b.fields.Data).at||'').localeCompare(String(parseJ(a.fields.Data).at||'')))[0];
+      const pd=p?parseJ(p.fields.Data):null;
+      return {job:JOB,fn,why,code:r?r.fields.DocId:null,url:r&&fn?this.url(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null,off:p&&fn?{url:this.url(p.fields.DocId,fn),at:pd.at||null,offAt:pd.offAt||null}:null}; },
+    async pause(){ for(const r of await this.rows()){ const d=parseJ(r.fields.Data); if(d.active===false) continue; await patch(L.D,r.id,{Data:JSON.stringify({...d,active:false,offBy:ME,offAt:new Date().toISOString()})}); } },
+    async resume(){ const rows=await this.rows(); if(rows.some(x=>parseJ(x.fields.Data).active!==false)) return;
+      const p=rows.slice().sort((a,b)=>String(parseJ(b.fields.Data).at||'').localeCompare(String(parseJ(a.fields.Data).at||'')))[0]; if(!p) throw new Error('no link');
+      const d=parseJ(p.fields.Data); delete d.offBy; delete d.offAt; await patch(L.D,p.id,{Data:JSON.stringify({...d,active:true,onBy:ME,onAt:new Date().toISOString()})}); },
     async revoke(){ for(const r of await this.rows()) await del(L.D,r.id); },
     async create(){ const fn=await this.endpoint(); if(!fn) throw Object.assign(new Error('no endpoint'),{code:'no_endpoint'});
       await this.revoke(); const b=new Uint8Array(32); crypto.getRandomValues(b); const code=btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -2503,7 +2513,7 @@ function renderHeader() {
     $("#pbMsg").textContent = S.cvEdit ? "Editing what the client sees. Hide and Show save at once; notes save when you click Save." : "You’re previewing what the client sees.";
     $("#pbActs").innerHTML = `<button type="button" data-act="cv-edit" aria-pressed="${!!S.cvEdit}" data-tip="Hide selections or rooms, write notes to the client, set the cover photo">${S.cvEdit ? "Done editing" : "Edit client view"}</button>`
       + (dv ? `<a class="pb-dv" href="${esc(dv)}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop, through the live link">See on devices</a>` : `<button type="button" data-act="pb-nodv" data-tip="Needs a client link first">See on devices</button>`)
-      + `<button type="button" data-act="exit-preview">Exit preview</button>`;
+      + `<button type="button" data-act="exit-preview">Exit preview</button><span class="pb-ver" aria-label="Version">${esc(CORE_VERSION)}</span>`;
   }
   const ll = $("#linkLine"), lk = S.team && !S.preview && S.link && S.link.url ? S.link : null;
   ll.hidden = true;   // v43 (Byron): the client link lives in Project settings; nothing about it on the main page
@@ -3690,7 +3700,10 @@ async function linkDlg() {
     <div class="actions"><button class="btn primary" data-act="link-setup" data-tip="Saves this address as ClientViewUrl in CORE_Config, for everyone">Save address</button><button class="btn" data-act="preview" data-tip="See and edit the client's page; links can be made once setup is finished">Preview client view</button></div>`;
   else if (cur.url) body = intro + `<div class="field"><label class="f" for="linkUrl">Link</label><input class="input" id="linkUrl" readonly value="${esc(cur.url)}"></div>
     ${cur.at ? `<p class="muted" style="font-size:13px">Made ${esc(fmtDate(String(cur.at).slice(0, 10)))}.</p>` : ""}
-    <div class="actions"><button class="btn primary" data-act="link-copy">Copy link</button><a class="btn" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(cur.job || "")}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop">See on devices</a><span class="spacer" style="flex:1"></span><button class="btn quiet" data-act="link-create" data-tip="Turns off the old link and makes a new one">Make a new link</button><button class="btn danger" data-act="link-off" data-confirm="Click again to turn off">Turn off link</button></div>`;
+    <div class="actions"><button class="btn primary" data-act="link-copy">Copy link</button><a class="btn" href="device-viewer.html?tool=client&amp;job=${encodeURIComponent(cur.job || "")}" target="_blank" rel="noopener" data-tip="What the client sees on an iPhone, iPad or laptop">See on devices</a><span class="spacer" style="flex:1"></span><button class="btn quiet" data-act="link-create" data-tip="Deletes the old link for good and makes a new one">Make a new link</button><button class="btn danger" data-act="link-off" data-confirm="Click again to turn off" data-tip="The client can’t open it until you turn it back on. It stays the same link.">Turn off link</button></div>`;
+  else if (cur.off) body = `<p><b>This link is turned off.</b> Your client sees “This link isn’t active”. Turn it back on and the same link, and any printed QR code, opens again.</p><div class="field"><label class="f" for="linkUrl">Link (off)</label><input class="input" id="linkUrl" readonly value="${esc(cur.off.url)}" style="opacity:.55"></div>
+    ${cur.off.offAt ? `<p class="muted" style="font-size:13px">Turned off ${esc(fmtDate(String(cur.off.offAt).slice(0, 10)))}.</p>` : ""}
+    <div class="actions"><button class="btn primary" data-act="link-on">Turn link back on</button><button class="btn" data-act="preview">Preview client view</button><span class="spacer" style="flex:1"></span><button class="btn quiet" data-act="link-create" data-confirm="Click again: the old link stops for good" data-tip="Deletes the old link for good and makes a new one">Make a new link</button></div>`;
   else body = intro + `<div class="actions"><button class="btn primary" data-act="link-create">Make a link</button><button class="btn" data-act="preview" data-tip="See and edit the client's page before you send a link">Preview client view first</button></div>`;
   openDlg(head + body + `</div></div>`);
 }
@@ -3727,9 +3740,11 @@ function setLinkHtml() {
   const lk = S.link;
   if (!lk) return `<p class="muted" style="font-size:14px;margin:0">Checking…</p>`;
   if (!lk.fn) return `<p class="muted" style="font-size:14px;margin:0">Client links aren’t set up yet. Open the <b>Client view</b> tab to finish the setup.</p>`;
+  if (!lk.url && lk.off) return `<p class="muted" style="font-size:14px;margin:0 0 8px">The client link is <b>off</b>. Turn it back on and the same link, and any printed QR code, opens again.</p><div class="field" style="margin-bottom:8px"><input class="input" id="linkUrl" readonly value="${esc(lk.off.url)}" aria-label="Client link (off)" style="opacity:.55"></div>
+    <div class="actions"><button type="button" class="btn" data-act="set-link-on">Turn back on</button><button type="button" class="btn quiet" data-act="set-link-make" data-confirm="Click again: the old link stops for good" data-tip="Deletes the old link for good and makes a new one">Make a new link</button></div>`;
   if (!lk.url) return `<p class="muted" style="font-size:14px;margin:0 0 10px">No client link yet. A link opens your client’s selections, with full prices, without a Microsoft sign-in. Anyone with it can open it, so send it only to the client.</p><div class="actions"><button type="button" class="btn" data-act="set-link-make">Make a link</button></div>`;
   return `<div class="field" style="margin-bottom:8px"><input class="input" id="linkUrl" readonly value="${esc(lk.url)}" aria-label="Client link"></div>
-    <div class="actions"><button type="button" class="btn" data-act="link-copy">Copy</button><button type="button" class="btn danger" data-act="set-link-off" data-confirm="Click again to turn off" data-tip="The link stops opening for the client. You can make a new one here.">Turn off</button>${lk.at ? `<span class="muted" style="font-size:13px">Made ${esc(fmtDate(String(lk.at).slice(0, 10)))}.</span>` : ""}</div>`;
+    <div class="actions"><button type="button" class="btn" data-act="link-copy">Copy</button><button type="button" class="btn danger" data-act="set-link-off" data-confirm="Click again to turn off" data-tip="The client can’t open it until you turn it back on. It stays the same link.">Turn off</button>${lk.at ? `<span class="muted" style="font-size:13px">Made ${esc(fmtDate(String(lk.at).slice(0, 10)))}.</span>` : ""}</div>`;
 }
 async function setLinkRefresh() { try { S.link = await (await window.claude.use("links")).get(); } catch (_) {} const b = $("#setLink"); if (b) b.innerHTML = setLinkHtml(); renderHeader(); renderTabs(); }
 /* v62: What your client sees (see CF above). Rows for the categories this project uses; others keep what they had. */
@@ -4071,18 +4086,20 @@ const actions = {
     if (lk && lk.url) actions.preview(); else linkDlg(); },
   "exit-preview": () => { S.preview = false; S.cvEdit = false; S.cvDraft = {}; closeDrawer(); renderAll(); },
   "settings": () => { settingsDlg(); if (!S.link) setLinkRefresh(); },
-  "set-link-make": async a => { a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } setLinkRefresh(); },
-  "set-link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } setLinkRefresh(); },
+  "set-link-make": async a => { if (a.dataset.confirm && !armConfirm(a)) return; a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } setLinkRefresh(); },
+  "set-link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).pause(); toast("Link turned off. Turn it back on any time: it stays the same link."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } setLinkRefresh(); },
   "client-link": () => linkDlg(),
-  "link-create": async a => { a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } linkDlg(); loadLink(); },
+  "set-link-on": async a => { a.disabled = true; try { await (await window.claude.use("links")).resume(); toast("Link back on. The same link opens again."); } catch (_) { toast("The link couldn’t be turned back on. Try again."); } setLinkRefresh(); },
+  "link-on": async a => { a.disabled = true; try { await (await window.claude.use("links")).resume(); toast("Link back on. The same link opens again."); } catch (_) { toast("The link couldn’t be turned back on. Try again."); } linkDlg(); loadLink(); },
+  "link-create": async a => { if (a.dataset.confirm && !armConfirm(a)) return; a.disabled = true; try { await (await window.claude.use("links")).create(); toast("Link made. Copy it and send it to the client."); } catch (e) { toast(e && e.code === "no_endpoint" ? "Client links aren\u2019t set up yet." : "The link couldn\u2019t be made. Try again."); } linkDlg(); loadLink(); },
   "link-setup": async a => { const i = $("#linkFn"); if (!i) return; a.disabled = true;
     try { await (await window.claude.use("links")).setEndpoint(i.value); toast("Saved. Client links are set up."); linkDlg(); loadLink(); }
     catch (e) { a.disabled = false; toast(e && e.code === "bad_address" ? "That isn’t the function address. It ends in .azurewebsites.net/api/clientView." : e && e.code === "permission_denied" ? "You don’t have permission to change CORE_Config." : "The address couldn’t be saved. Try again."); } },
   "link-copy": async () => { const i = $("#linkUrl"); if (!i) return; try { await navigator.clipboard.writeText(i.value); toast("Link copied."); } catch (_) { i.select(); toast("Press Ctrl+C or \u2318C to copy."); } },
-  "link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } linkDlg(); loadLink(); },
+  "link-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).pause(); toast("Link turned off. Turn it back on any time: it stays the same link."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } linkDlg(); loadLink(); },
   "pb-nodv": () => { toast("Make a client link first: Client link, then Make a link. See on devices shows that link."); },
   "ll-copy": async () => { const u = S.link && S.link.url; if (!u) return; try { await navigator.clipboard.writeText(u); toast("Link copied."); } catch (_) { toast("Couldn\u2019t copy. Open Client link and copy it there."); } },
-  "ll-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).revoke(); toast("Link turned off. The old link no longer opens."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } loadLink(); },
+  "ll-off": async a => { if (!armConfirm(a)) return; try { await (await window.claude.use("links")).pause(); toast("Link turned off. Turn it back on any time: it stays the same link."); } catch (_) { toast("The link couldn\u2019t be turned off. Try again."); } loadLink(); },
   "save-settings": () => saveSettings(),
   "trk-scope": () => { S.trkHideOut = !S.trkHideOut; try { localStorage.setItem("sel.trkHideOut", S.trkHideOut ? "1" : ""); } catch (_) {} renderContent(); },
   "cf-std": () => { document.querySelectorAll("[data-cfrow]").forEach(r => { const st = cfStd(+r.dataset.cfrow); r.querySelectorAll("[data-cf]").forEach(b => { b.checked = st.includes(b.dataset.cf); }); }); },
@@ -5544,9 +5561,8 @@ document.addEventListener("toggle", e => { if (e.target && e.target.classList &&
    a sticky room bar, one section per room (mood board, decided items as cards, what's still open), Meeting recaps, contacts.
    Full prices (Byron, 2026-11-28): each price and how it compares with its allowance, in words. */
 const CV = { rows: PIC.rows, last: null, obs: null, t: null, coverU: {}, coverP: {} };
-/* The version on the client's page too, while the client screen is in development (Byron, 2026-11-30): clients see it on links as well.
-   Set to false to take it off. */
-const CV_SHOW_VERSION = true;
+/* v98 (Byron, 2026-12-10): the version is in the team's preview bar, not on the client's page. Set to true to show it to clients again. */
+const CV_SHOW_VERSION = false;
 window.addEventListener("resize", () => { if (CV.fade) CV.fade(); });
 const cvRe = s => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const cvMono = s => (String(s || "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase()) || "·";
