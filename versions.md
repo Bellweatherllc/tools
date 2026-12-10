@@ -26,13 +26,13 @@ Last updated: 2026-12-09
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v93 |
+| Selections · Design | `selections/design.html` | v94 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v41 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v8 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v9 |
 | Selections (home) | `selections/index.html` | v27 |
 | Selections · Sales | `selections/sales.html` | v26 |
 | Selections · Trades | `selections/trades.html` | v4 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-10** — **Selections · Design v93 → v94, Device Viewer v8 → v9** (Byron): **11 × 17 print boards for clients.** On the Device Viewer's Client screen, the device list has a Print group with an 11 × 17 in landscape sheet. The client link opens with `&print=1117`: one board per room (up to 8 selections a sheet, larger pictures when a room has fewer; a room with more continues on the next sheet), with the project, address and date at the top and a sheet count at the foot. **Save as PDF** in the viewer's bar prints it on 17 × 11 in paper (choose Save as PDF as the printer). Shows what the client link shows: hidden selections, rooms and options stay out; prices follow the client view's price setting.
 - **2026-12-10** — **Selections · Design v92 → v93** (Byron): a new option shows the client by default (Show client starts ticked; untick it to hide the option). Options that already exist keep their setting.
 - **2026-12-09** — **Selections · Sales v25 → v26** (Byron): tiers in Roman numerals everywhere (Tier I, T-I): the tier cards, ring keys, groups, alerts and next-tier line.
 - **2026-12-09** — **Selections · Design v91 → v92** (Byron): Gather's Add an option panel is gone: one slim line says drop or paste a link, pictures or a PDF anywhere (Auto Fill), with a small ? for the tips (and the Send to Gather bookmark) and + Add option to fill one in by hand. Send to Gather now opens a small window that asks for the project and the selection (the last one used is ready; search); Add hands it to a tab open on that project, which switches to that selection, or the window becomes Gather itself. The Library tab opens the sliding panel (Edit the library opens the full page). Dependencies fold under each selection, Check job sits on the Show row, and an item a product needs that the job doesn't have offers Add selection (same room, linked). Tier rings 15% larger (87px) with each % inside its ring; the tier legend is a small table of fractions (gathered / approved out of the tier's selections) and due dates. Gather has no Show menu and no selection search; Check job sits at the right of the Group by row; the tier dot sits beside each tier's name, not on every selection. The bookmark is named +Selection; a +Selection bookmark button on the add line shows how to add it (drag it to the bookmarks bar, or copy it into a new bookmark); its window is named +Selection with a tier-rings icon. Grouped by room, each selection chip says its tier (T-I, T-II, T-III). Tiers are Roman numerals everywhere on the page (Tier I, T-I): the status legend, the projects overview, the tier menus and Project settings.
