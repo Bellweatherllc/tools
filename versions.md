@@ -26,7 +26,7 @@ Last updated: 2026-12-09
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v96 |
+| Selections · Design | `selections/design.html` | v97 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-10** — **Selections · Design v96 → v97** (Byron): the first 11×17 print board carries a QR code of the client link ("Scan to see your selections online"; drawn with qrcode-generator 1.4.4 from cdnjs). Schedules: a ? beside Issue Rev explains what it does and doesn't do. Gather Edit: an option with a Product page but no pictures read from it offers "Pictures on the page" (reads the page, then shows its pictures to pick from). The tab bar never shows a vertical scroll bar.
 - **2026-12-10** — **Selections · Design v95 → v96, Field Mechanic v41 → v42** (Byron): product pictures let their box show through in every view (meeting one at a time and all at a glance, Gather, client view, print boards, Field). A transparent background shows the box color; a white one drops out (multiply, as on mood boards). In Design's dark mode pictures keep a white backing.
 - **2026-12-10** — **Selections · Design v94 → v95** (Byron): tab order Budget tracker, Gather, Selection sheet, Mood boards, Meetings, Client view, Schedules, Verify, Library (Client view moved after Meetings).
 - **2026-12-10** — **Selections · Design v93 → v94, Device Viewer v8 → v9** (Byron): **11 × 17 print boards for clients.** On the Device Viewer's Client screen, the device list has a Print group with an 11 × 17 in landscape sheet. The client link opens with `&print=1117`: one board per room (up to 8 selections a sheet, larger pictures when a room has fewer; a room with more continues on the next sheet), with the project, address and date at the top and a sheet count at the foot. **Save as PDF** in the viewer's bar prints it on 17 × 11 in paper (choose Save as PDF as the printer). Shows what the client link shows: hidden selections, rooms and options stay out; prices follow the client view's price setting.
