@@ -92,9 +92,9 @@
   .guide-text strong{color:var(--navy);}
   .guide-edit{width:100%;border:1.5px solid var(--pink-admin-border);border-radius:6px;padding:10px 12px;font-family:'DM Sans',sans-serif;font-size:12px;color:var(--navy);background:white;resize:vertical;min-height:80px;margin-bottom:18px;line-height:1.7;}
   [contenteditable]:empty:before{content:attr(data-placeholder);color:var(--silver);}
-  #pmeta-scope-view p,#pmeta-scope-edit p{margin:0 0 10px;}
-  #pmeta-scope-view p:last-child,#pmeta-scope-edit p:last-child{margin-bottom:0;}
-  #pmeta-scope-view ul,#pmeta-scope-view ol,#pmeta-scope-edit ul,#pmeta-scope-edit ol{margin:0 0 10px;padding-left:20px;}
+  #pmeta-scope-view p{margin:0 0 10px;}
+  #pmeta-scope-view p:last-child{margin-bottom:0;}
+  #pmeta-scope-view ul,#pmeta-scope-view ol{margin:0 0 10px;padding-left:20px;}
   .rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--cloud);background:var(--white);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;}
   .rt-btn:hover{background:var(--snow);}
   /* v78: Assess split layout — Scope (left, pinned) vs. ratings/notes/submit
@@ -379,7 +379,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v86</span>
+      <span class="header-version">v87</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -464,16 +464,9 @@
     <div id="assess-split-row">
       <div id="assess-pane-left" class="assess-pane">
         <div class="card" id="assess-scope-card" style="display:none">
-          <div class="card-title" style="font-size:14px;margin-bottom:2px">Scope of Work</div>
-          <div style="font-size:12px;color:var(--silver);line-height:1.5;margin-bottom:8px">What's actually being built — the language below either comes straight from the signed Design Agreement, or from the working notes that will become it.</div>
+          <div class="card-title" style="font-size:14px;margin-bottom:2px">Scope Summary</div>
+          <div style="font-size:12px;color:var(--silver);line-height:1.5;margin-bottom:8px">What's actually being built — pulled automatically from the Scope Summary field in Projects Manager.</div>
           <div id="pmeta-scope-view" style="font-size:13px;color:var(--navy);line-height:1.7"></div>
-          <div id="pmeta-scope-toolbar" style="display:none;gap:4px;margin-bottom:6px">
-            <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('bold')" title="Bold"><b>B</b></button>
-            <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
-            <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
-            <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
-          </div>
-          <div id="pmeta-scope-edit" contenteditable="true" onpaste="onScopePaste(event)" oninput="scheduleScopeAutosave()" data-placeholder="Paste directly from the DA, or type scope items — bold, italic, and bullet lists carry over from a paste." style="display:none;width:100%;min-height:100px;font-size:13px;color:var(--navy);line-height:1.7;padding:10px;border:1.5px solid var(--cloud);border-radius:6px;font-family:inherit"></div>
         </div>
       </div>
       <div id="assess-divider" data-tip="Drag to resize"></div>
@@ -1161,13 +1154,9 @@ async function fetchProjects() {
         lng: typeof f.Longitude === 'number' ? f.Longitude : null,
         estimateUrl: f.EstimateUrl || '',
         createdDate: (f.Created || '').slice(0, 10),
-        // "Design Scope" is the real CORE_Projects field for this (confirmed against
-        // core-projects-manager.html's FIELDS schema) — the "ScopeSummary" field this
-        // read/wrote before didn't exist, which is why saves were failing with a
-        // Graph 400. CAScope/ProjectDescription are the other candidates; flag if
-        // DesignScope isn't the right one. Needs to be an Enhanced-rich-text column
-        // for the bold/italic/bullets saved here to render correctly elsewhere.
-        scopeHTML: f.DesignScope || '',
+        // Pulled from core-projects-manager.html's dedicated Scope Summary field
+        // (ScopeSummary, Enhanced rich text) — LOD only displays it, never writes it.
+        scopeHTML: f.ScopeSummary || '',
         // Who's been asked to assess this project — see renderRequestedAssessors().
         requestedAssessors: (() => { try { return f.LODRequestedAssessors ? JSON.parse(f.LODRequestedAssessors) : []; } catch(e) { return []; } })()
       };
@@ -1596,75 +1585,11 @@ async function ensureColumn(name, displayName, def, columnsUrl = SP_CONFIG.colum
   _columnsEnsured[name] = true;
 }
 
-// Scope of Work is set up by a tool admin (Byron/Joey) and read-only for everyone
-// else — same split as block/dimension config, gated on the same Admin toggle.
-//
-// Edited as rich text (bold/italic/underline/bullets) so pasting straight from a DA
-// keeps its formatting, not just its words. Stored as HTML. Pasted content is run
-// through sanitizeScopeHtml so Word/PDF clipboard junk (mso- inline styles, spans,
-// font tags) doesn't come along for the ride — only a small safe tag set survives,
-// with all attributes stripped, so display always matches this tool's own look.
-const SCOPE_ALLOWED_TAGS = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI']);
-function sanitizeScopeHtml(html){
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html || '';
-
-  // Word almost never emits semantic <b>/<i>/<u> — it expresses bold/italic/underline
-  // as an inline style on a <span> (e.g. style="font-weight:bold" or "mso-bidi-font-
-  // weight:bold"). The unwrap pass below would otherwise discard that span — and the
-  // formatting signal along with it, not just the styling. Convert style to real tags
-  // first, so what's left to unwrap is just the (now-empty-of-meaning) wrapper.
-  Array.from(tmp.querySelectorAll('[style]')).forEach(el => {
-    const st = el.style;
-    const weight = (st.fontWeight || '').toLowerCase();
-    const isBold = weight === 'bold' || weight === 'bolder' || (parseInt(weight, 10) || 0) >= 600;
-    const isItalic = (st.fontStyle || '').toLowerCase() === 'italic';
-    const isUnderline = (st.textDecorationLine || st.textDecoration || '').toLowerCase().includes('underline');
-    let wrap = el;
-    const wrapIn = (tag, skipIf) => {
-      if(skipIf) return;
-      const w = document.createElement(tag);
-      while(wrap.firstChild) w.appendChild(wrap.firstChild);
-      wrap.appendChild(w);
-      wrap = w;
-    };
-    wrapIn('u', !isUnderline || wrap.tagName === 'U');
-    wrapIn('i', !isItalic || wrap.tagName === 'I' || wrap.tagName === 'EM');
-    wrapIn('b', !isBold || wrap.tagName === 'B' || wrap.tagName === 'STRONG');
-  });
-
-  Array.from(tmp.querySelectorAll('*')).forEach(el => {
-    if(el.tagName === 'DIV'){
-      // Word/Docs often use one <div> per paragraph instead of <p> — keep the break.
-      const p = document.createElement('p');
-      while(el.firstChild) p.appendChild(el.firstChild);
-      el.parentNode.replaceChild(p, el);
-      return;
-    }
-    if(SCOPE_ALLOWED_TAGS.has(el.tagName)){
-      while(el.attributes.length) el.removeAttribute(el.attributes[0].name);
-      return;
-    }
-    // Disallowed wrapper (span, font, table, style, ...) — unwrap, keep its content.
-    const parent = el.parentNode;
-    if(!parent) return;
-    while(el.firstChild) parent.insertBefore(el.firstChild, el);
-    parent.removeChild(el);
-  });
-  // Word's empty-line-between-paragraphs artifact: a <p> holding only a non-breaking
-  // space. Harmless but reads as a stray blank line — drop it.
-  tmp.querySelectorAll('p').forEach(p => {
-    if(!p.textContent.replace(/ /g,'').trim()) p.remove();
-  });
-  return tmp.innerHTML.trim();
-}
-function onScopePaste(e){
-  e.preventDefault();
-  const html = e.clipboardData.getData('text/html');
-  const text = e.clipboardData.getData('text/plain');
-  const toInsert = html ? sanitizeScopeHtml(html) : esc(text).replace(/\n/g,'<br>');
-  document.execCommand('insertHTML', false, toInsert);
-}
+// Scope Summary (the card above Target Investment) is read-only here — it's authored
+// as rich text in core-projects-manager.html's Scope section (ScopeSummary column,
+// Enhanced rich text) and LOD only displays it. This used to be its own paste-and-edit
+// field writing to DesignScope (a stopgap from before the real ScopeSummary column
+// existed), per Byron; now that Projects Manager owns authoring it, LOD just mirrors it.
 
 // Target Investment: one free-text field, single amount or a range, admin's choice
 // of wording — not split into Idea Low/High (Idea-phase terminology is retired).
@@ -1689,19 +1614,12 @@ function renderTargetInvestment(proj){
     displayEl.textContent = formatTargetInvestment(proj) || '—';
   }
 }
-// Scope of Work and Target Investment autosave on a pause in typing — no
-// manual Save button, matching the rest of the tool (ratings/notes autosave
-// the same way). Separate debounce timers since the two fields save
-// independently and shouldn't cancel each other's pending save.
+// Target Investment autosaves on a pause in typing — no manual Save button,
+// matching the rest of the tool (ratings/notes autosave the same way).
 let _tiAutosaveTimer = null;
 function scheduleTiAutosave(){
   clearTimeout(_tiAutosaveTimer);
   _tiAutosaveTimer = setTimeout(saveTargetInvestment, 2000);
-}
-let _scopeAutosaveTimer = null;
-function scheduleScopeAutosave(){
-  clearTimeout(_scopeAutosaveTimer);
-  _scopeAutosaveTimer = setTimeout(saveScopeOfWork, 2000);
 }
 async function saveTargetInvestment(){
   const editRow = document.getElementById('pmeta-ti-edit');
@@ -1730,49 +1648,9 @@ async function saveTargetInvestment(){
 
 function renderScopeOfWork(proj){
   const viewEl = document.getElementById('pmeta-scope-view');
-  const editEl = document.getElementById('pmeta-scope-edit');
-  const toolbar = document.getElementById('pmeta-scope-toolbar');
-  if(adminMode){
-    viewEl.style.display='none';
-    editEl.style.display='';
-    toolbar.style.display='flex';
-    editEl.innerHTML = proj.scopeHTML || '';
-    editEl.dataset.projectId = proj.id;
-  } else {
-    viewEl.style.display='';
-    editEl.style.display='none';
-    toolbar.style.display='none';
-    viewEl.innerHTML = (proj.scopeHTML && proj.scopeHTML.trim())
-      ? proj.scopeHTML
-      : '<p style="color:var(--silver)">No scope summary on file yet.</p>';
-  }
-}
-
-async function saveScopeOfWork(){
-  const editEl = document.getElementById('pmeta-scope-edit');
-  const projectId = editEl.dataset.projectId;
-  const proj = spProjects.find(p=>p.id===projectId);
-  if(!proj) return;
-  const html = sanitizeScopeHtml(editEl.innerHTML);
-  proj.scopeHTML = html;
-  if(projectId === MOCK_PROJECT_ID){
-    showToast('Sample project — nothing is saved.');
-    renderScopeOfWork(proj);
-    return;
-  }
-  try {
-    // Saves to DesignScope were landing as plain text (no formatting surviving),
-    // consistent with the column being plain multiline text rather than Enhanced
-    // rich text. Upgrade it in place — this is additive (existing plain content is
-    // preserved) and matches the exact column-fixing pattern core-projects-manager.html
-    // already uses elsewhere (fixUrlColumns()).
-    await ensureColumn('DesignScope', 'Design Scope', { text: { allowMultipleLines: true, richText: true } });
-    await graphPatch(`${SP_CONFIG.projectsItemUrl}/${projectId}`, { fields: { DesignScope: html } });
-    showToast('Scope of work saved.');
-  } catch(e) {
-    showToast('Scope save failed — ' + e.message);
-  }
-  renderScopeOfWork(proj);
+  viewEl.innerHTML = (proj.scopeHTML && proj.scopeHTML.trim())
+    ? proj.scopeHTML
+    : '<p style="color:var(--silver)">Waiting on Scope Summary to be completed.</p>';
 }
 
 // Formats a <input type=date> value ("YYYY-MM-DD") for the message text —
