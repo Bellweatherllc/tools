@@ -240,6 +240,17 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 .edit-textarea:focus{outline:none;border-color:var(--navy);}
 .long-text-read{font-size:13px;color:var(--limestone);line-height:1.6;white-space:pre-wrap;max-height:110px;overflow-y:auto;padding-right:4px;}
 .long-text-read.empty{color:var(--teak);font-style:italic;}
+/* v73: Scope fields' rich-text editor — same contenteditable + execCommand pattern as
+   Levels of Development's Scope of Work, so formatting round-trips between the two tools. */
+.rt-toolbar{display:flex;gap:4px;margin-bottom:5px;}
+.rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;font-family:inherit;}
+.rt-btn:hover{background:var(--cotton);}
+.scope-rt-edit{width:100%;min-height:90px;max-height:260px;overflow-y:auto;font-size:13px;color:var(--limestone);line-height:1.6;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-family:'TT Norms Pro',sans-serif;transition:border-color 0.15s;}
+.scope-rt-edit:focus{outline:none;border-color:var(--navy);}
+.scope-rt-edit p,.long-text-read p{margin:0 0 10px;}
+.scope-rt-edit p:last-child,.long-text-read p:last-child{margin-bottom:0;}
+.scope-rt-edit ul,.scope-rt-edit ol,.long-text-read ul,.long-text-read ol{margin:0 0 10px;padding-left:20px;}
+[contenteditable]:empty:before{content:attr(data-placeholder);color:var(--teak);}
 .save-btn{background:var(--navy);color:white;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:'TT Norms Pro',sans-serif;}
 .save-btn:hover{background:#1a2a50;}
 .save-btn:disabled{opacity:0.5;cursor:default;}
@@ -567,6 +578,7 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
         <button class="btn btn-secondary btn-sm refresh-btn" onclick="fetchProjects()">↺ Refresh</button>
         <button class="btn btn-primary btn-sm" id="new-project-btn" onclick="openNewProjectModal()" style="display: none;">+ New Project</button>
         <button class="btn btn-secondary btn-sm" id="fix-url-cols-btn" onclick="fixUrlColumns()" style="display: none;" title="Convert URL columns from single-line to multiple-lines of text so long SharePoint URLs fit">Fix URL Columns</button>
+        <button class="btn btn-secondary btn-sm" id="upgrade-scope-rt-btn" onclick="upgradeScopeColumnsToRichText()" style="display: none;" title="Upgrade Scope Summary, Scope Outline and CA Scope to Enhanced rich text, matching DA Scope">Upgrade Scope Columns to Rich Text</button>
       </div>
       <div class="filter-pills" id="filter-pills"><div class="pill active-pill" data-s="Lead" onclick="toggleFilter(&#39;Lead&#39;)">Lead <span style="opacity:0.6">31</span></div><div class="pill" data-s="DA Signed" onclick="toggleFilter(&#39;DA Signed&#39;)">DA Signed <span style="opacity:0.6">11</span></div><div class="pill" data-s="CA Signed" onclick="toggleFilter(&#39;CA Signed&#39;)">CA Signed <span style="opacity:0.6">13</span></div><div class="pill" data-s="Paused" onclick="toggleFilter(&#39;Paused&#39;)">Paused <span style="opacity:0.6">1</span></div><div class="pill" data-s="Cancelled" onclick="toggleFilter(&#39;Cancelled&#39;)">Cancelled <span style="opacity:0.6">2</span></div><div class="pill" data-s="Lost" onclick="toggleFilter(&#39;Lost&#39;)">Lost <span style="opacity:0.6">5</span></div><div class="pill" data-s="Archive" onclick="toggleFilter(&#39;Archive&#39;)">Archive <span style="opacity:0.6">25</span></div><div class="pill" data-s="All" onclick="toggleFilter(&#39;All&#39;)">All <span style="opacity:0.6">88</span></div></div>
     </div>
@@ -1022,7 +1034,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v72';
+const MGR_VERSION='v73';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1104,6 +1116,8 @@ function toggleAdmin() {
   if(npBtn)npBtn.style.display=adminMode?'':'none';
   const fuBtn=document.getElementById('fix-url-cols-btn');
   if(fuBtn)fuBtn.style.display=adminMode?'':'none';
+  const usrBtn=document.getElementById('upgrade-scope-rt-btn');
+  if(usrBtn)usrBtn.style.display=adminMode?'':'none';
   if (expandedId) renderTable();
 }
 
@@ -1588,16 +1602,27 @@ function buildDetailPanel(p){
   </div>`;
 
   // ── Scope section ──
+  // v73: rich text (bold/italic/underline/bullets), same contenteditable + execCommand
+  // pattern as Levels of Development's Scope of Work, so the two tools' formatting
+  // matches and DesignScope keeps round-tripping between them (it was already upgraded
+  // to an Enhanced-rich-text SharePoint column by LOD; the other three Scope columns
+  // need the same upgrade in SharePoint before they'll hold real formatting).
   const scopeFields=[{k:'ScopeSummary',l:'Scope Summary'},{k:'DesignScope',l:'DA Scope'},{k:'ScopeOutlineText',l:'Scope Outline'},{k:'CAScope',l:'CA Scope'}]; // v72: Scope Summary added ahead of DA Scope
   const scopeBlocks=scopeFields.map(f=>{
     const v=p[f.k]||'';
     if(adminMode) return `<div class="detail-notes-section" style="margin-top:10px">
       <label>${f.l}</label>
-      <textarea class="edit-textarea" id="ef-${f.k}-${id}" oninput="autoSaveDebounced('${id}','${f.k}',this.value)">${esc(v)}</textarea>
+      <div class="rt-toolbar">
+        <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('bold')" title="Bold"><b>B</b></button>
+        <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
+        <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
+        <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
+      </div>
+      <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
     </div>`;
     return `<div class="detail-notes-section" style="margin-top:10px">
       <label>${f.l}</label>
-      <div class="long-text-read${v?'':' empty'}">${v?esc(v):'—'}</div>
+      <div class="long-text-read${v?'':' empty'}">${v?v:'—'}</div>
     </div>`;
   }).join('');
   const scopeSection=`<div class="pm-sec pm-sec-scope">
@@ -1639,10 +1664,10 @@ function buildDetailPanel(p){
 // ══════════════════════════════════ COLUMN SETUP
 const NEW_COLUMNS=[
   {name:'InitialDesignSigningDate', displayName:'Design Signing Date',  dateTime:{displayAs:'default',format:'dateOnly'}},
-  {name:'ScopeSummary',             displayName:'Scope Summary',         text:{allowMultipleLines:true,linesForEditing:6}}, // v72
-  {name:'DesignScope',              displayName:'DA Scope',              text:{allowMultipleLines:true,linesForEditing:6}},
-  {name:'ScopeOutlineText',         displayName:'Scope Outline',         text:{allowMultipleLines:true,linesForEditing:6}}, // v69 — free text, distinct from the ScopeOutline URL/doc-link column below
-  {name:'CAScope',                  displayName:'CA Scope',              text:{allowMultipleLines:true,linesForEditing:6}},
+  {name:'ScopeSummary',             displayName:'Scope Summary',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v72 field, v73 rich text
+  {name:'DesignScope',              displayName:'DA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73: matches the Enhanced-rich-text upgrade LOD already applied
+  {name:'ScopeOutlineText',         displayName:'Scope Outline',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v69 — free text, distinct from the ScopeOutline URL/doc-link column below; v73 rich text
+  {name:'CAScope',                  displayName:'CA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73 rich text
   {name:'FieldMechanic',            displayName:'Field Mechanic',        text:{}}, // v69
   {name:'CAPrice',                  displayName:'CA Price',              number:{decimalPlaces:'two',displayAs:'number'}},
   {name:'WarrantyStartDate',        displayName:'Warranty Start Date',   dateTime:{displayAs:'default',format:'dateOnly'}},
@@ -1706,6 +1731,40 @@ async function fixUrlColumns(){
   alert('URL column fix results:\n\n'+results.join('\n'));
 }
 
+// v73: upgrade the three plain-text Scope columns to Enhanced rich text (richText:true)
+// so they hold real HTML, matching DesignScope — which Levels of Development already
+// upgraded in place for the same reason. One-time, run-once-per-column admin fixer;
+// re-running is harmless (already-upgraded columns are skipped).
+async function upgradeScopeColumnsToRichText(){
+  if(!graphToken){showToast('Sign in first.');return;}
+  const btn=document.getElementById('upgrade-scope-rt-btn');
+  if(btn){btn.disabled=true;btn.textContent='Upgrading…';}
+  const SCOPE_COLS=['ScopeSummary','ScopeOutlineText','CAScope'];
+  const results=[];
+  try{
+    const data=await graphFetch(SP_CONFIG.columnsUrl+'?$select=id,name,text');
+    const cols=data.value||[];
+    for(const name of SCOPE_COLS){
+      const col=cols.find(c=>c.name===name);
+      if(!col){results.push(`— not found: ${name}`);continue;}
+      if(col.text?.richText){results.push(`✓ already rich text: ${name}`);continue;}
+      try{
+        await graphFetch(`${SP_CONFIG.columnsUrl}/${col.id}`,{
+          method:'PATCH',
+          body:JSON.stringify({text:{allowMultipleLines:true,richText:true}})
+        });
+        results.push(`✓ upgraded: ${name}`);
+      }catch(e){
+        results.push(`✗ failed: ${name} — ${e.message}`);
+      }
+    }
+  }catch(e){
+    results.push(`✗ could not fetch columns: ${e.message}`);
+  }
+  if(btn){btn.disabled=false;btn.textContent='Upgrade Scope Columns to Rich Text';}
+  alert('Scope column rich-text upgrade results:\n\n'+results.join('\n'));
+}
+
 // ══════════════════════════════════ AUTO-SAVE
 const _autoTimers={};
 // v67 — Map field helpers (same rules as the Pipeline: a location set by hand is never replaced by its lookup)
@@ -1767,6 +1826,62 @@ function autoSaveDebounced(itemId,fieldKey,value){
   if(msg){msg.textContent='Unsaved…';msg.className='save-status';msg.style.display='';}
   clearTimeout(_autoTimers[key]);
   _autoTimers[key]=setTimeout(()=>autoSaveField(itemId,fieldKey,value),1200);
+}
+
+// v73: Scope fields are rich text (bold/italic/underline/bullets), stored as HTML.
+// Ported verbatim from Levels of Development's sanitizeScopeHtml/onScopePaste so pasted
+// content (especially from Word, which encodes bold/italic/underline as inline styles
+// on a <span> rather than semantic tags) is normalized to the same small safe tag set
+// before it lands in SharePoint — keeps both tools' rendering consistent.
+const SCOPE_ALLOWED_TAGS = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI']);
+function sanitizeScopeHtml(html){
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html || '';
+  Array.from(tmp.querySelectorAll('[style]')).forEach(el => {
+    const st = el.style;
+    const weight = (st.fontWeight || '').toLowerCase();
+    const isBold = weight === 'bold' || weight === 'bolder' || (parseInt(weight, 10) || 0) >= 600;
+    const isItalic = (st.fontStyle || '').toLowerCase() === 'italic';
+    const isUnderline = (st.textDecorationLine || st.textDecoration || '').toLowerCase().includes('underline');
+    let wrap = el;
+    const wrapIn = (tag, skipIf) => {
+      if(skipIf) return;
+      const w = document.createElement(tag);
+      while(wrap.firstChild) w.appendChild(wrap.firstChild);
+      wrap.appendChild(w);
+      wrap = w;
+    };
+    wrapIn('u', !isUnderline || wrap.tagName === 'U');
+    wrapIn('i', !isItalic || wrap.tagName === 'I' || wrap.tagName === 'EM');
+    wrapIn('b', !isBold || wrap.tagName === 'B' || wrap.tagName === 'STRONG');
+  });
+  Array.from(tmp.querySelectorAll('*')).forEach(el => {
+    if(el.tagName === 'DIV'){
+      const p = document.createElement('p');
+      while(el.firstChild) p.appendChild(el.firstChild);
+      el.parentNode.replaceChild(p, el);
+      return;
+    }
+    if(SCOPE_ALLOWED_TAGS.has(el.tagName)){
+      while(el.attributes.length) el.removeAttribute(el.attributes[0].name);
+      return;
+    }
+    const parent = el.parentNode;
+    if(!parent) return;
+    while(el.firstChild) parent.insertBefore(el.firstChild, el);
+    parent.removeChild(el);
+  });
+  tmp.querySelectorAll('p').forEach(p => {
+    if(!p.textContent.replace(/ /g,'').trim()) p.remove();
+  });
+  return tmp.innerHTML.trim();
+}
+function onScopeRichPaste(e){
+  e.preventDefault();
+  const html = e.clipboardData.getData('text/html');
+  const text = e.clipboardData.getData('text/plain');
+  const toInsert = html ? sanitizeScopeHtml(html) : esc(text).replace(/\n/g,'<br>');
+  document.execCommand('insertHTML', false, toInsert);
 }
 
 // ══════════════════════════════════ TRELLO IMPORT

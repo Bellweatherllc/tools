@@ -12,7 +12,7 @@ Last updated: 2026-12-12
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v72 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v73 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v86 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-12** — Projects Manager v72 → v73: all four Scope fields (Scope Summary, DA Scope, Scope Outline, CA Scope) are now rich text — bold, italic, underline, bullet lists — per Byron, who's building pages that will edit these with formatting. Each field is a `contenteditable` toolbar + div instead of a plain `<textarea>`, stored as HTML; the sanitizer and paste handling (`sanitizeScopeHtml`/`onScopeRichPaste`) are ported verbatim from Levels of Development's existing Scope of Work editor, so Word-paste cleanup and rendering match between the two tools. `DesignScope` was already an Enhanced-rich-text SharePoint column (LOD upgraded it previously) — `ScopeSummary`, `ScopeOutlineText`, and `CAScope` are still plain text in SharePoint and need the same upgrade before formatting will actually persist. New admin button **Upgrade Scope Columns to Rich Text** (next to Fix URL Columns) PATCHes those three columns to `richText:true` in one click — run it once, signed in, in Admin mode. `NEW_COLUMNS` also updated so a fresh `setupColumns()` run creates all four as rich text from the start.
 
 - **2026-12-12** — Projects Manager v71 → v72: added a new **Scope Summary** field to the Scope section, per Byron, appearing ahead of DA Scope (order is now Scope Summary, DA Scope, Scope Outline, CA Scope). New multiline SharePoint column `ScopeSummary`, added to `NEW_COLUMNS` for `setupColumns()` to create.
 - **2026-12-10** — **Selections · Design v97 → v98, Home (Process Map) v27 → v28** (Byron): turning a client link off now pauses it (the same code is kept, marked off) and Turn back on reopens the same link, so links already sent and printed QR codes work again; Make a new link still replaces it for good (two clicks when the link is off). The version number moves off the client's page into the team's preview band. Process Map: the Client link card shows Design's version (the client's page is Design's client mode; `client.html` only forwards the link).
