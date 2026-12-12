@@ -13,7 +13,7 @@ Last updated: 2026-12-12
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v73 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v86 |
+| Levels of Development | `levels-of-development.html` | v87 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-12** — Levels of Development v86 → v87: the Assess tab's scope card (was "Scope of Work," a paste-and-edit field writing to `DesignScope`) is now **Scope Summary** — a read-only mirror of `core-projects-manager.html`'s new Scope Summary field (`ScopeSummary`, Enhanced rich text). It was only ever wired to `DesignScope` as a stopgap from before the real `ScopeSummary` column existed; now that Projects Manager owns authoring it (rich text, per Byron), LOD just displays it. Blank shows "Waiting on Scope Summary to be completed." instead of "No scope summary on file yet." Removed the now-dead editable toolbar/contenteditable markup, paste sanitizer, and autosave for this field — all editing happens in Projects Manager.
 
 - **2026-12-12** — Projects Manager v72 → v73: all four Scope fields (Scope Summary, DA Scope, Scope Outline, CA Scope) are now rich text — bold, italic, underline, bullet lists — per Byron, who's building pages that will edit these with formatting. Each field is a `contenteditable` toolbar + div instead of a plain `<textarea>`, stored as HTML; the sanitizer and paste handling (`sanitizeScopeHtml`/`onScopeRichPaste`) are ported verbatim from Levels of Development's existing Scope of Work editor, so Word-paste cleanup and rendering match between the two tools. `DesignScope` was already an Enhanced-rich-text SharePoint column (LOD upgraded it previously) — `ScopeSummary`, `ScopeOutlineText`, and `CAScope` are still plain text in SharePoint and need the same upgrade before formatting will actually persist. New admin button **Upgrade Scope Columns to Rich Text** (next to Fix URL Columns) PATCHes those three columns to `richText:true` in one click — run it once, signed in, in Admin mode. `NEW_COLUMNS` also updated so a fresh `setupColumns()` run creates all four as rich text from the start.
 
