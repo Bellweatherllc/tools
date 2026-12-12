@@ -98,6 +98,7 @@ table.sheet{width:100%;border-collapse:collapse;min-width:820px}
 .ring-key{display:grid;grid-template-columns:auto auto;gap:0 6px;font-size:12px;line-height:1.35;color:var(--muted)}
 .ring-key b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
 .k1{color:var(--t1)} .k2{color:var(--t2)} .k3{color:var(--t3)}
+.fee-talk{border-left:3px solid #ef4444;padding:6px 0 6px 12px}
 .hero-rings{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}
 .rset{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rset figcaption{font-size:13px;color:var(--muted);font-weight:500}
@@ -159,11 +160,13 @@ footer.f{padding:40px 0 60px}
 <div id="tt"></div>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="../lib/sherpa-auth.js"></script>
-<script src="../lib/selections-nav.js"></script>
-<script src="../lib/selections-projects.js"></script>
+<script src="../lib/selections-nav.js?v=4"></script>
+<script src="../lib/selections-budget.js?v=1"></script>
+<script src="../lib/selections-projects.js?v=3"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v16';
+const CORE_VERSION = 'v26';
+function TROM(n){ return ['','I','II','III'][Number(n)]||String(n==null?'':n); }   // v26 (Byron, 2026-12-09): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
 (()=>{const TT=document.getElementById('tt'); if(!TT||!matchMedia('(hover: hover)').matches) return;
@@ -184,7 +187,7 @@ const GRAPH='https://graph.microsoft.com/v1.0';
 const LISTS=GRAPH+'/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
 const SEL={
   J:'Title,Job,Archived',
-  P:'Title,JobCode,ProjectName',
+  P:'Title,JobCode,ProjectName,ClientName,ShortDescription',
   PG:'Title,JobCode,GanttData',
   S:'Title,Job,Category,Location,AllowanceLookupId,DesignStatus,DesignData',
   C:'Title,Job,SelectionLookupId,PriceCents,ChoiceStatus,DesignKey,SelectedDate,SelectedBy',
@@ -277,7 +280,7 @@ let writeQ=Promise.resolve();
 const queue=fn=>(writeQ=writeQ.then(fn,fn));
 
 /* One selection, with the Design screen's rules:
-   tier = the selection's own tier (DesignData.tier) or the category default in Project settings;
+   tier = the selection's own tier (DesignData.tier), the project's category override in Project settings, the standard tier by category, else Tier 3;
    approved = status selected/decided with a chosen option that has a price (a $0 choice on a dollar allowance is not approved);
    gathered = at least one option, or approved. Range for an open selection: its cheapest and dearest priced options. */
 function buildSel(job,s,chs,alw,settings){
@@ -299,7 +302,9 @@ function buildSel(job,s,chs,alw,settings){
   const approved=isChosen&&(!dollar||(price!=null&&price>0));
   const explicit=[1,2,3].includes(Number(dd.tier))?Number(dd.tier):null;
   const byCat=Number(((settings&&settings.tierByCategory)||{})[catNum(f.Category)]);
-  const tier=explicit||([1,2,3].includes(byCat)?byCat:null);
+  /* v22 (Byron, 2026-12-08: Sales' rings didn't match Design on DEMO): the standard tier by category, then Tier 3, exactly as Design does */
+  const STD={1:1,2:1,3:1,4:1,5:1,6:1,7:2,8:2,9:2,10:3,11:3,12:3,13:3,14:3,15:3};
+  const tier=explicit||([1,2,3].includes(byCat)?byCat:(STD[catNum(f.Category)]||3));
   const o={id,job,t:f.Title||'',loc:f.Location||'',cat:f.Category||'',tier,dollar,a,price:approved?(price||0):null,
     approved,gathered:approved||live.length>0,ch:btSum?selected.map(c=>c.fields.Title||''):chosen?[chosen.fields.Title||'']:[],
     d:(dd.approval&&dd.approval.at)||(chosen&&chosen.fields.SelectedDate)||null,
@@ -312,11 +317,16 @@ function buildSel(job,s,chs,alw,settings){
   else { o.lo=o.hi=o.ouNow; }
   return o;
 }
+/* DEMO only (Byron, 2026-12-09): the sample project has no Pipeline tiers, so it gets sample dates counted from today (Tier I in 3 weeks,
+   II in 7, III in 12, each on a Friday). A tier date set in the Pipeline for DEMO always wins. */
+const demoTiers=()=>{ const f=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+n); d.setDate(d.getDate()+((5-d.getDay()+7)%7)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }; return {1:f(21),2:f(49),3:f(84)}; };
+const isDemo=j=>String(j||'').trim().toUpperCase()==='DEMO';
 function buildJob(job,name,gd,sels,settings){
   const sum=(arr,f)=>arr.reduce((t,s)=>t+f(s),0);
   const gdj=parseJ(gd), tierDates={};
   for(const t of (Array.isArray(gdj.tiers)?gdj.tiers:[])){ const n=Number(String(t&&t.name||'').replace(/\D/g,'')); if(n>=1&&n<=3&&Number.isFinite(t.week)) tierDates[n]=weekFriday(t.week); }
   for(const [k,v] of Object.entries((settings&&settings.tierDates)||{})) if(!tierDates[k]&&v) tierDates[k]=v;
+  if(isDemo(job)){ const d=demoTiers(); for(const k of [1,2,3]) if(!tierDates[k]) tierDates[k]=d[k]; }   // DEMO: sample tier dates
   const caMs=(Array.isArray(gdj.milestones)?gdj.milestones:[]).find(m=>m&&m.name==='CA'&&Number.isFinite(m.week));
   const money=sels.filter(s=>s.dollar);
   const tiers=[1,2,3].map(t=>{const ss=sels.filter(s=>s.tier===t), mm=ss.filter(s=>s.dollar), ap=ss.filter(s=>s.approved);
@@ -338,7 +348,7 @@ async function load(){
   conn('','Loading…');
   const [J,P,S,C,A,PS,TD,AL]=await Promise.all([all('CORE_SelectionJobs',SEL.J),all('CORE_Projects',SEL.P).catch(()=>[]),
     all('CORE_Selections',SEL.S),all('CORE_SelectionChoices',SEL.C),all('CORE_SelectionAllowances',SEL.A),
-    docsIn('portal'),docsIn('salesTold'),docsIn('salesAlerts').catch(()=>[])]);
+    docsIn('portal'),docsIn('salesTold'),docsIn('salesAlerts').catch(()=>[]),window.SelBudget?SelBudget.load():null]);   // v23: the overage fee rule (Admin panel)
   const jobs=[...new Set(J.filter(r=>!r.fields.Archived).map(r=>String(r.fields.Job||r.fields.Title||'').trim()).filter(Boolean))];
   const proj=new Map(P.map(r=>[String(r.fields.JobCode||'').trim().toUpperCase(),r]));
   const settings=new Map(PS.filter(d=>d.fields.DocId==='settings').map(d=>[d.fields.Job,parseJ(d.fields.Data)]));
@@ -351,7 +361,7 @@ async function load(){
   const gd=new Map(await Promise.all(jobs.map(async j=>{ const p=proj.get(j.toUpperCase()); if(!p) return [j,null];
     try{ const it=await g(`${LISTS}/CORE_Projects/items/${p.id}?$expand=fields($select=${SEL.PG})`); return [j,it.fields&&it.fields.GanttData]; }catch(e){ return [j,null]; } })));
   JOBS=jobs.map(j=>{ const p=proj.get(j.toUpperCase()); const st=settings.get(j)||{};
-    const name=String(p&&p.fields.ProjectName||'').trim()||String(st.projectName||'').trim()||j;
+    const name=p?SelProjects.labelOf(p.fields,j):(String(st.projectName||'').trim()||j);
     return buildJob(j,name,gd.get(j),selBy.get(j),st); });
   byJob=Object.fromEntries(JOBS.map(j=>[j.job,j]));
   for(const d of TD){ const data=parseJ(d.fields.Data); TOLD.set(String(d.fields.DocId),{row:String(d.id),data}); }
@@ -376,7 +386,7 @@ function alertsFor(j){
     out.push({key:'total',title:`Project ${ou(j.ouNow)} over its allowances`,detail:`${j.allow?`Decisions so far are ${pct(j.ouNow/j.allow)} over ${usd(j.allow)} of allowances.`:'No dollar allowances are set on this project, so every chosen price counts as over.'}${c.acks.total?` Followed up at ${ou(c.acks.total.ou)} on ${fmtD(c.acks.total.on)}; it has grown since.`:''}`,ou:j.ouNow});
   if(c.tier.on) for(const t of j.tiers){ if(!t.n||j.sels.some(s=>s.tier===t.t&&s.open)) continue; const a=c.acks.tier&&c.acks.tier[t.t];
     if(t.ouNow>0&&t.ouNow>=(c.tier.cents||0)&&!cleared(a,t.ouNow,c.tier.cents))
-      out.push({key:'tier:'+t.t,title:`Tier ${t.t} finished ${ou(t.ouNow)} over`,detail:`Every Tier ${t.t} selection is approved; together they are ${ou(t.ouNow)} over ${usd(t.allow)} of allowances.`,ou:t.ouNow}); }
+      out.push({key:'tier:'+t.t,title:`Tier ${TROM(t.t)} finished ${ou(t.ouNow)} over`,detail:`Every Tier ${TROM(t.t)} selection is approved; together they are ${ou(t.ouNow)} over ${usd(t.allow)} of allowances.`,ou:t.ouNow}); }
   if(c.single.on) for(const s of j.sels){ if(!(s.approved&&s.dollar&&!told(s))) continue;
     if(overBy(s.ouNow,s.a==null?0:s.a,c.single)) out.push({key:'single:'+s.id,title:`${s.t}: ${ou(s.ouNow)} over`,detail:`${s.a==null?'No allowance':`${usd(s.a)} allowance`}, chosen ${usd(s.price)}${s.ch.length?` (${s.ch.join(' · ')})`:''}${s.d?`, ${fmtD(s.d)}`:''}${s.by?` by ${s.by}`:''}.`,ou:s.ouNow}); }
   return out;
@@ -387,6 +397,23 @@ function saveAlerts(job,data){ const cur=ALERTS.get(job); ALERTS.set(job,{row:cu
     else { const r=await g(`${LISTS}/CORE_SelectionDesignDocs/items`,{method:'POST',body:JSON.stringify({fields:{Title:('salesAlerts/'+job).slice(0,255),Job:job,Collection:'salesAlerts',DocId:'settings',Data}})}); t.row=String(r.id); }
     conn('ok','SharePoint'); }catch(e){ console.error(e); if(cur) ALERTS.set(job,cur); else ALERTS.delete(job); conn('bad','Not saved'); flash('The alert settings were not saved to SharePoint. Reload and try again.'); route(); } }); }
 let alertCfgOpen=false;
+/* v23 (Byron with the GM, 2026-12-08): the same three budget numbers and overage fee the client sees (lib/selections-budget.js).
+   Left to spend = allowances less what's approved. The fee is on the whole overage, by the rule in the Admin panel. */
+function feeHtml(j){
+  if(!window.SelBudget) return '';
+  if(!(j.allow>0)) return `<div><dt>Overage fee</dt><dd class="muted">—<small>no allowances entered, so there's nothing to measure the fee against</small></dd></div>`;
+  const R=SelBudget.rule(), now=SelBudget.fee(j.ouNow,j.allow), lo=SelBudget.fee(j.lo,j.allow), hi=SelBudget.fee(j.hi,j.allow), left=j.allow-j.chosen, p=v=>(Math.round(v*10)/10)+'%';
+  const imp=f=>f.over?ou(f.impact):'$0';
+  return `<div><dt>Left to spend</dt><dd class="${left<0?'pos':''}">${left<0?'−'+usd(-left):usd(left)}<small>on the ${j.openN} open, to finish at allowance</small></dd></div>
+      <div><dt>Overage fee now</dt><dd class="${now.fee?'pos':''}">${now.over?usd(now.fee):'$0'}<small>${now.over?`${p(now.pct)} over · ${now.ratePct?now.ratePct+'% fee':'within the '+R.graceBelowPct+'% grace'} · budget ${ou(now.impact)}`:'not over on approved'}</small></dd></div>
+      ${j.openN?`<div><dt>Budget impact, possible</dt><dd>${lo.over===hi.over?imp(hi):`${imp(lo)} to ${imp(hi)}`}<small>overage plus fee, from the options gathered${hi.ratePct?` (up to ${hi.ratePct}%)`:''}</small></dd></div>`:''}`;
+}
+function feeNoteHtml(j){
+  if(!window.SelBudget||!(j.allow>0)) return '';
+  const R=SelBudget.rule(), now=SelBudget.fee(j.ouNow,j.allow), hi=SelBudget.fee(j.hi,j.allow);
+  if(!now.talk&&!(j.openN&&hi.talk)) return '';
+  return `<p class="note fee-talk"><b>Talk to the client.</b> ${now.talk?`Approved choices are ${(Math.round(now.pct*10)/10)}% over the selections allowance`:`The most expensive options gathered would finish ${(Math.round(hi.pct*10)/10)}% over`}: past ${R.talkFromPct}%, Sales goes over it with the client. Fee rule: up to ${R.graceBelowPct}% dollar for dollar, then ${SelBudget.bandsText()}.</p>`;
+}
 function alertsHtml(j){
   const c=alertCfg(j.job), list=alertsFor(j), p=window.SelProjects&&SelProjects.project?SelProjects.project(j.job):null, des=p&&p.team&&p.team.des;
   const rule=[c.total.on?`project over ${[c.total.cents?usd(c.total.cents):'',c.total.pct?c.total.pct+'%':''].filter(Boolean).join(' or ')}`:'',
@@ -411,7 +438,7 @@ function flash(m){ flashMsg=m; route(); }
 function ringsSvg(tiers,size,key){
   key=key||'pct'; const word=key==='gpct'?'gathered':'approved';
   const sw=size>=100?11:5.5, gap=size>=100?3:1.5, c=size/2;
-  let out=`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${tiers.map(t=>'Tier '+t.t+' '+Math.round(t[key]*100)+'% '+word).join(', ')}">`;
+  let out=`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${tiers.map(t=>'Tier '+TROM(t.t)+' '+Math.round(t[key]*100)+'% '+word).join(', ')}">`;
   tiers.forEach((t,i)=>{const r=c-sw/2-i*(sw+gap), L=2*Math.PI*r, v=Math.max(0,Math.min(1,t[key]))*L;
     out+=`<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${sw}"/>`;
     if(t.n&&v>0) out+=`<circle class="v" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--t${t.t})" stroke-opacity="${key==='gpct'?0.55:1}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${v} ${L}" transform="rotate(-90 ${c} ${c})"/>`;});
@@ -435,11 +462,11 @@ function viewProjects(){
     const last=j.log.filter(s=>s.d).sort((a,b)=>String(b.d).localeCompare(String(a.d)))[0]; if(last) w.push(`Last choice ${fmtD(last.d)}`);
     if(j.unpricedN) w.push(`<span class="warn">${j.unpricedN} open with no priced option</span>`);
     if(j.noAllowN) w.push(`${j.noAllowN} with no allowance`);
-    const late=j.tiers.filter(t=>t.date&&t.n&&daysTo(t.date)<0&&t.pct<1).map(t=>'T'+t.t); if(late.length) w.push(`<span class="warn">${late.join(', ')} open past due</span>`);
+    const late=j.tiers.filter(t=>t.date&&t.n&&daysTo(t.date)<0&&t.pct<1).map(t=>'T-'+TROM(t.t)); if(late.length) w.push(`<span class="warn">${late.join(', ')} open past due</span>`);
     return `<tr class="row" data-open="${esc(j.job)}">
       <td><div class="t-title">${esc(j.name)}</div></td>
-      <td><div class="rings">${ringsSvg(j.tiers,44,'gpct')}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T${t.t}</span><b>${t.n?pct(t.gpct):'—'}</b>`).join('')}</div></div></td>
-      <td><div class="rings">${ringsSvg(j.tiers,44)}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T${t.t}</span><b>${t.n?pct(t.pct):'—'}</b>`).join('')}</div></div></td>
+      <td><div class="rings">${ringsSvg(j.tiers,44,'gpct')}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T-${TROM(t.t)}</span><b>${t.n?pct(t.gpct):'—'}</b>`).join('')}</div></div></td>
+      <td><div class="rings">${ringsSvg(j.tiers,44)}<div class="ring-key">${j.tiers.map(t=>`<span class="k${t.t}">T-${TROM(t.t)}</span><b>${t.n?pct(t.pct):'—'}</b>`).join('')}</div></div></td>
       <td class="r num">${usd(j.allow)}</td>
       <td class="r">${ouHtml(j.ouNow)}</td>
       <td class="r num">${j.openN?range(j.lo,j.hi):'<span class="muted">all approved</span>'}</td>
@@ -451,7 +478,7 @@ function viewProjects(){
     <div class="bar"><span class="lbl">Sort</span><div class="seg" role="group" aria-label="Sort projects">${[['ca','Soonest CA'],['name','Name']].map(([k,l])=>`<button data-sort="${k}" aria-pressed="${pSort===k}">${l}</button>`).join('')}</div></div>
     <div class="scroll"><table class="sheet"><thead><tr><th>Project</th><th>Gathered</th><th>Approved</th><th class="r">Allowances</th><th class="r">Over/Under now</th><th class="r">Possible when approved</th><th>CA signing</th><th>Watch</th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="empty">No project in this list has selections yet.</td></tr>'}</tbody></table></div>
     ${noSel.length?`<p class="note">${noSel.length} project${noSel.length===1?'':'s'} in this list ${noSel.length===1?'has':'have'} no selections yet: ${noSel.map(p=>esc(p.name)).join(', ')}.</p>`:''}
-    <p class="note"><b>Rings:</b> outer Tier 1, middle Tier 2, inner Tier 3. <b>Gathered</b> closes when every selection in the tier has at least one option; <b>Approved</b> when every selection has a chosen, priced option. <b>Possible when approved</b> adds the cheapest and dearest options of the open selections to today's Over/Under. CA signing and tier dates come from the Pipeline.</p>`;
+    <p class="note"><b>Rings:</b> outer Tier I, middle Tier II, inner Tier III. <b>Gathered</b> closes when every selection in the tier has at least one option; <b>Approved</b> when every selection has a chosen, priced option. <b>Possible when approved</b> adds the cheapest and dearest options of the open selections to today's Over/Under. CA signing and tier dates come from the Pipeline.</p>`;
 }
 
 function clientCell(s){
@@ -466,7 +493,7 @@ function viewJob(code){
   const j=jobFor(code); if(!j){ location.hash='projects'; return; }
   if(!LINKS.has(j.job)) linkRead(j.job);
   const trows=j.tiers.map(t=>{ const past=t.date&&daysTo(t.date)<0;
-    return `<tr><td><span class="grp-title k${t.t}">Tier ${t.t}</span></td>
+    return `<tr><td><span class="grp-title k${t.t}">Tier ${TROM(t.t)}</span></td>
       <td class="num">${t.date?fmtD(t.date):'<span class="muted">not set</span>'}${past&&t.n&&t.pct<1?'<div class="t-sub warn">past due, not closed</div>':''}</td>
       <td class="num">${t.gat} of ${t.n} <span class="muted">(${t.n?pct(t.gpct):'—'})</span></td>
       <td class="num">${t.dec} of ${t.n} <span class="muted">(${t.n?pct(t.pct):'—'})</span></td>
@@ -484,7 +511,7 @@ function viewJob(code){
   const F={all:()=>true,untold:s=>s.approved&&s.dollar&&s.ouNow>0&&!told(s),pos:s=>s.approved&&s.ouNow>0,neg:s=>s.approved&&s.ouNow<0,open:s=>s.open,noal:s=>s.noAllow};
   const cnt=k=>j.sels.filter(F[k]).length;
   const list=j.sels.filter(F[jFilter]);
-  const gk=s=>jGroup==='tier'?(s.tier?'Tier '+s.tier:'No tier'):jGroup==='loc'?(s.loc||'Unassigned'):(s.cat||'No category');
+  const gk=s=>jGroup==='tier'?(s.tier?'Tier '+TROM(s.tier):'No tier'):jGroup==='loc'?(s.loc||'Unassigned'):(s.cat||'No category');
   const groups=new Map(); list.slice().sort((a,b)=>gk(a).localeCompare(gk(b))||(b.ouNow-a.ouNow)||a.t.localeCompare(b.t)).forEach(s=>{const k=gk(s);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);});
   const state=s=>!s.dollar?'<span class="muted">Not a dollar allowance</span>':s.open?(s.unpriced?`<span class="warn">${s.gathered?'No priced option yet':'No options yet'}</span>`:`<span class="warn">Not approved</span><div class="t-sub">${s.opts.length} priced option${s.opts.length===1?'':'s'}: ${usd(s.opts[0])} to ${usd(s.opts[s.opts.length-1])}</div>`):s.noAllow?'No allowance':'Approved';
   let body='';
@@ -507,19 +534,21 @@ function viewJob(code){
   $('#view').innerHTML=`${msgHtml()}
     ${SelProjects.projectHeadHtml(j.job,j.name,{back:{href:'#projects'}})}
     <p class="link-line" id="linkLine" data-job="${esc(j.job)}">${linkHtml(j.job)}</p>
-    <p class="lede">CA signing ${j.ca?fmtD(j.ca):'not set in the Pipeline'}${nextT?` · next: Tier ${nextT.t} due ${fmtD(nextT.date)}`:''}</p>
+    <p class="lede">CA signing ${j.ca?fmtD(j.ca):'not set in the Pipeline'}${nextT?` · next: Tier ${TROM(nextT.t)} due ${fmtD(nextT.date)}`:''}</p>
     <dl class="summary">
       <div><dt>Allowances</dt><dd>${usd(j.allow)}</dd></div>
       <div><dt>Chosen so far</dt><dd>${usd(j.chosen)}<small>${j.sels.filter(s=>s.approved).length} of ${j.sels.length} approved</small></dd></div>
       <div><dt>Over/Under now</dt><dd class="${ouCls(j.ouNow)}">${ou(j.ouNow)}<small>${j.noAllowN?`includes ${j.noAllowN} with no allowance`:'&nbsp;'}</small></dd></div>
       <div><dt>Overages to follow up</dt><dd class="${ouCls(utSum)}">${ou(utSum)}<small>${ut.length} choices above allowance</small></dd></div>
       <div><dt>Possible when approved</dt><dd>${j.openN?range(j.lo,j.hi):ou(j.ouNow)}<small>${j.openN} open, ${usd(j.openAllow)} of allowance${j.unpricedN?`, ${j.unpricedN} with no priced option`:''}</small></dd></div>
+      ${feeHtml(j)}
     </dl>
+    ${feeNoteHtml(j)}
     ${alertsHtml(j)}
     <div class="hero-rings">
       <figure class="rset">${ringsSvg(j.tiers,120,'gpct')}<figcaption>Gathered</figcaption></figure>
       <figure class="rset">${ringsSvg(j.tiers,120)}<figcaption>Approved</figcaption></figure>
-      <div class="tiergrid">${j.tiers.map(t=>`<div class="tierstat"><span class="sw" style="background:var(--t${t.t})"></span><span class="nm">Tier ${t.t}</span>${t.n?`<span class="ds">Gathered ${t.gat} of ${t.n} (${pct(t.gpct)})</span><span class="ds">Approved ${t.dec} of ${t.n} (${pct(t.pct)}) · due ${fmtD(t.date)}</span><span class="ds">Over/Under ${ou(t.ouNow)}${t.openAllow?' · '+usd(t.openAllow)+' still open':''}</span>`:'<span class="ds">No selections in this tier</span>'}</div>`).join('')}</div>
+      <div class="tiergrid">${j.tiers.map(t=>`<div class="tierstat"><span class="sw" style="background:var(--t${t.t})"></span><span class="nm">Tier ${TROM(t.t)}</span>${t.n?`<span class="ds">Gathered ${t.gat} of ${t.n} (${pct(t.gpct)})</span><span class="ds">Approved ${t.dec} of ${t.n} (${pct(t.pct)}) · due ${fmtD(t.date)}</span><span class="ds">Over/Under ${ou(t.ouNow)}${t.openAllow?' · '+usd(t.openAllow)+' still open':''}</span>`:'<span class="ds">No selections in this tier</span>'}</div>`).join('')}</div>
     </div>
     ${j.noTier?`<p class="note">${j.noTier} selection${j.noTier===1?' has':'s have'} no tier yet. Tiers are set on the Design screen (each selection, or category defaults in Project settings).</p>`:''}
     <h2 class="sec">By tier</h2>
