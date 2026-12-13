@@ -589,7 +589,6 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
         <button class="btn btn-secondary btn-sm refresh-btn" onclick="fetchProjects()">↺ Refresh</button>
         <button class="btn btn-primary btn-sm" id="new-project-btn" onclick="openNewProjectModal()" style="display: none;">+ New Project</button>
         <button class="btn btn-secondary btn-sm" id="fix-url-cols-btn" onclick="fixUrlColumns()" style="display: none;" title="Convert URL columns from single-line to multiple-lines of text so long SharePoint URLs fit">Fix URL Columns</button>
-        <button class="btn btn-secondary btn-sm" id="upgrade-scope-rt-btn" onclick="upgradeScopeColumnsToRichText()" style="display: none;" title="Upgrade Scope Summary, Scope Outline, CA Scope and Client Profile to Enhanced rich text, matching DA Scope">Upgrade Rich Text Columns</button>
       </div>
       <div class="filter-pills" id="filter-pills"><div class="pill active-pill" data-s="Lead" onclick="toggleFilter(&#39;Lead&#39;)">Lead <span style="opacity:0.6">31</span></div><div class="pill" data-s="DA Signed" onclick="toggleFilter(&#39;DA Signed&#39;)">DA Signed <span style="opacity:0.6">11</span></div><div class="pill" data-s="CA Signed" onclick="toggleFilter(&#39;CA Signed&#39;)">CA Signed <span style="opacity:0.6">13</span></div><div class="pill" data-s="Paused" onclick="toggleFilter(&#39;Paused&#39;)">Paused <span style="opacity:0.6">1</span></div><div class="pill" data-s="Cancelled" onclick="toggleFilter(&#39;Cancelled&#39;)">Cancelled <span style="opacity:0.6">2</span></div><div class="pill" data-s="Lost" onclick="toggleFilter(&#39;Lost&#39;)">Lost <span style="opacity:0.6">5</span></div><div class="pill" data-s="Archive" onclick="toggleFilter(&#39;Archive&#39;)">Archive <span style="opacity:0.6">25</span></div><div class="pill" data-s="All" onclick="toggleFilter(&#39;All&#39;)">All <span style="opacity:0.6">88</span></div></div>
     </div>
@@ -1051,7 +1050,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v74';
+const MGR_VERSION='v75';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1133,8 +1132,6 @@ function toggleAdmin() {
   if(npBtn)npBtn.style.display=adminMode?'':'none';
   const fuBtn=document.getElementById('fix-url-cols-btn');
   if(fuBtn)fuBtn.style.display=adminMode?'':'none';
-  const usrBtn=document.getElementById('upgrade-scope-rt-btn');
-  if(usrBtn)usrBtn.style.display=adminMode?'':'none';
   if (expandedId) renderTable();
 }
 
@@ -1778,40 +1775,15 @@ async function fixUrlColumns(){
   alert('URL column fix results:\n\n'+results.join('\n'));
 }
 
-// v73: upgrade the three plain-text Scope columns to Enhanced rich text (richText:true)
-// so they hold real HTML, matching DesignScope — which Levels of Development already
-// upgraded in place for the same reason. One-time, run-once-per-column admin fixer;
-// re-running is harmless (already-upgraded columns are skipped). v74: ClientProfile
-// joined the list (rich text in Projects Manager, read-only mirror in LOD).
-async function upgradeScopeColumnsToRichText(){
-  if(!graphToken){showToast('Sign in first.');return;}
-  const btn=document.getElementById('upgrade-scope-rt-btn');
-  if(btn){btn.disabled=true;btn.textContent='Upgrading…';}
-  const SCOPE_COLS=['ScopeSummary','ScopeOutlineText','CAScope','ClientProfile'];
-  const results=[];
-  try{
-    const data=await graphFetch(SP_CONFIG.columnsUrl+'?$select=id,name,text');
-    const cols=data.value||[];
-    for(const name of SCOPE_COLS){
-      const col=cols.find(c=>c.name===name);
-      if(!col){results.push(`— not found: ${name}`);continue;}
-      if(col.text?.richText){results.push(`✓ already rich text: ${name}`);continue;}
-      try{
-        await graphFetch(`${SP_CONFIG.columnsUrl}/${col.id}`,{
-          method:'PATCH',
-          body:JSON.stringify({text:{allowMultipleLines:true,richText:true}})
-        });
-        results.push(`✓ upgraded: ${name}`);
-      }catch(e){
-        results.push(`✗ failed: ${name} — ${e.message}`);
-      }
-    }
-  }catch(e){
-    results.push(`✗ could not fetch columns: ${e.message}`);
-  }
-  if(btn){btn.disabled=false;btn.textContent='Upgrade Rich Text Columns';}
-  alert('Rich text column upgrade results:\n\n'+results.join('\n'));
-}
+// v75: the "Upgrade Rich Text Columns" admin button (added v73, extended v74) is gone —
+// Microsoft Graph's columns PATCH endpoint refuses to flip richText on a column that
+// already exists as plain text (reproducible Graph 400 "Invalid request" on every one
+// of ScopeSummary/ScopeOutlineText/CAScope/ClientProfile, confirmed by Byron). Graph
+// only accepts richText:true at column-creation time (POST), which is why NEW_COLUMNS
+// below still declares it for a fresh setupColumns() run. For an EXISTING plain-text
+// column, the only reliable path is the manual SharePoint UI: Edit column → More
+// options → Use enhanced rich text → Yes → Save. DA Scope got there this way, and
+// Scope Summary/Scope Outline/CA Scope/Client Profile need the same manual step.
 
 // v74: Sales Pictures — upload, list, and delete against the CORE_SalesPictures
 // document library. Upload/tag mirror selections/design.html's proven
