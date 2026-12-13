@@ -47,6 +47,21 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .picker-item .pi-name{font-weight:600;}
 .picker-item .pi-sub{color:var(--slate);font-size:11.5px;margin-top:1px;}
 
+/* Stage filter pills — same labels, colors and radio-button behavior as
+   Projects Manager's own filter-pills/.pill/.active-pill, per Byron. */
+.filter-pills{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
+.pill{padding:4px 11px;border-radius:20px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid var(--linen);background:var(--marble);color:var(--slate);transition:all 0.15s;text-transform:uppercase;letter-spacing:0.5px;}
+.pill.active-pill{color:#fff;border-color:var(--navy);background:var(--navy);}
+.pill[data-s="Lead"].active-pill{background:#EDF5F9;color:var(--navy);border-color:var(--concrete);}
+.pill[data-s="DA Signed"].active-pill{background:#e8f4fd;color:#4a90c4;border-color:#4a90c4;}
+.pill[data-s="CA Signed"].active-pill{background:#e8f5ee;color:var(--green);border-color:var(--green);}
+.pill[data-s="Paused"].active-pill{background:#fdf3e4;color:#c17a2a;border-color:#c17a2a;}
+.pill[data-s="Cancelled"].active-pill{background:#fce8e8;color:var(--red);border-color:var(--red);}
+.pill[data-s="Lost"].active-pill{background:#f3f0ec;color:#6b5c4a;border-color:#c9bfb5;}
+.pill[data-s="Slot"].active-pill{background:#eceff8;color:#3d5a9e;border-color:#a0b0d8;}
+.pill[data-s="Archive"].active-pill{background:var(--concrete);color:var(--slate);border-color:var(--slate);}
+.pill[data-s="All"].active-pill{background:var(--navy);color:#fff;border-color:var(--navy);}
+
 .proj-hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px;gap:14px;}
 .proj-hd-name{font-family:'Swear Text',serif;font-size:24px;font-weight:500;}
 .proj-hd-addr{font-size:13px;color:var(--slate);margin-top:2px;}
@@ -143,6 +158,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
     <p class="muted">Client Profile, Sales Pictures and Scope Summary are still live in Projects Manager today; they move here later.</p>
   </div>
 
+  <div class="filter-pills" id="stageFilterPills"></div>
   <div class="picker-row picker-list">
     <input class="picker-input" id="projSearch" placeholder="Search client, address, or job description…" autocomplete="off">
     <div class="picker-results" id="projResults"></div>
@@ -226,7 +242,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v3';
+const CORE_VERSION='v4';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -311,7 +327,7 @@ async function loadProjects(){
       componentEstimates: ce || {soldLow:null,soldHigh:null,refundTrigger:null,items:[]},
       requestedRangeAssessors,
     };
-  }).filter(p=>!['Archive','Cancelled','Lost'].includes(p.stage));
+  });
 }
 
 // ── Team / current user (mirrors Levels of Development's own pattern) ──
@@ -372,7 +388,31 @@ async function fetchCurrentUser(){
   }catch(e){ /* fall back to MSAL display name, non-admin */ }
 }
 
-// ── Project picker (same pattern as DA Writer) ──
+// ── Stage filter — same categories, labels and colors as Projects Manager's
+// own filter-pills, and the same radio-button behavior (one active at a time),
+// per Byron. ──
+const STATUS_ORDER=['Slot','Lead','DA Signed','CA Signed','Paused','Cancelled','Lost','Archive'];
+let activeStageFilter='Lead';
+function buildStagePills(){
+  const counts={};
+  STATUS_ORDER.forEach(s=>counts[s]=0);
+  PROJECTS.forEach(p=>{ const s=p.stage||'Lead'; counts[s]=(counts[s]||0)+1; });
+  const allStatuses=[...STATUS_ORDER,'All'];
+  document.getElementById('stageFilterPills').innerHTML=allStatuses.map(s=>{
+    const n=s==='All'?PROJECTS.length:(counts[s]||0);
+    return `<div class="pill${activeStageFilter===s?' active-pill':''}" data-s="${esc(s)}">${esc(s)} <span style="opacity:0.6">${n}</span></div>`;
+  }).join('');
+  document.querySelectorAll('#stageFilterPills .pill').forEach(el=>el.addEventListener('click',()=>{
+    activeStageFilter=el.dataset.s;
+    buildStagePills();
+    refreshPickerResults();
+  }));
+}
+function stageFilteredProjects(){
+  return activeStageFilter==='All' ? PROJECTS : PROJECTS.filter(p=>(p.stage||'Lead')===activeStageFilter);
+}
+
+// ── Project picker (same pattern as DA Writer, now combined with the stage filter) ──
 function renderResults(list){
   const box=document.getElementById('projResults');
   if(!list.length){ box.innerHTML='<div class="picker-item" style="color:var(--slate)">No matches.</div>'; box.classList.add('open'); return; }
@@ -380,12 +420,13 @@ function renderResults(list){
   box.classList.add('open');
   box.querySelectorAll('.picker-item[data-id]').forEach(el=>el.addEventListener('click',()=>selectProject(el.dataset.id)));
 }
-document.getElementById('projSearch').addEventListener('input',e=>{
-  const q=e.target.value.trim().toLowerCase();
-  if(!q){ document.getElementById('projResults').classList.remove('open'); return; }
-  renderResults(PROJECTS.filter(p=>(p.clientName+' '+p.name+' '+p.address).toLowerCase().includes(q)));
-});
-document.getElementById('projSearch').addEventListener('focus',e=>{ if(e.target.value.trim()) renderResults(PROJECTS.filter(p=>(p.clientName+' '+p.name+' '+p.address).toLowerCase().includes(e.target.value.trim().toLowerCase()))); });
+function refreshPickerResults(){
+  const q=document.getElementById('projSearch').value.trim().toLowerCase();
+  const pool=stageFilteredProjects();
+  renderResults(q?pool.filter(p=>(p.clientName+' '+p.name+' '+p.address).toLowerCase().includes(q)):pool);
+}
+document.getElementById('projSearch').addEventListener('input',refreshPickerResults);
+document.getElementById('projSearch').addEventListener('focus',refreshPickerResults);
 document.addEventListener('click',e=>{ if(!e.target.closest('.picker-list')) document.getElementById('projResults').classList.remove('open'); });
 document.getElementById('switchBtn').addEventListener('click',()=>{
   currentProj=null;
@@ -714,6 +755,7 @@ async function main(){
   try{
     await fetchCurrentUser();
     await Promise.all([loadProjects(), fetchTeamMembersList()]);
+    buildStagePills();
     if(_deepLinkProjectId && PROJECTS.some(p=>p.id===_deepLinkProjectId)){ selectProject(_deepLinkProjectId); }
     else document.getElementById('projSearch').focus();
   }catch(e){
