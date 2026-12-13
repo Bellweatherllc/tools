@@ -12,7 +12,7 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v74 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v75 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v88 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-13** — Projects Manager v74 → v75: removed the "Upgrade Rich Text Columns" admin button (added in v73/v74) — Microsoft Graph's `columns` PATCH endpoint refuses to flip `richText` on a column that already exists as plain text, reproducible Graph 400 "Invalid request" on all four of ScopeSummary/ScopeOutlineText/CAScope/ClientProfile, confirmed by Byron running it. Graph only accepts `richText:true` at column-creation time, not after. `NEW_COLUMNS` still declares all four as rich text for a fresh `setupColumns()` run; for an already-existing plain-text column there's no API path, only the manual SharePoint UI (Edit column → More options → Use enhanced rich text → Yes), the same step that made DA Scope rich text.
 
 - **2026-12-13** — Projects Manager v73 → v74, Levels of Development v87 → v88: three LOD additions, per Byron. **GPS/Street View** — already existed in LOD (map pin beside Address, opens Google Maps), confirmed working, no change needed. **Client Profile** is now rich text — upgraded the existing `ClientProfile` field (Trello-imported, plain text) to the same contenteditable/toolbar treatment as the Scope fields; added to the **Upgrade Rich Text Columns** admin button (renamed from "Upgrade Scope Columns to Rich Text") alongside Scope Summary/Scope Outline/CA Scope. LOD shows it read-only in a new Client Profile card ("Waiting on Client Profile to be completed." when blank) — it'll eventually be authored in the not-yet-built Estimating Tool, but for now Projects Manager is still the editing surface. **Sales Pictures** — new section in Projects Manager (admin mode) to upload photos into a new `CORE_SalesPictures` document library (Byron created it: `ProjectId` text + `SortOrder` number columns), with delete; LOD gets a read-only gallery reading the same library, filtered by project. Upload/tagging follows the same proven pattern `selections/design.html` uses for its files library (PUT bytes to the drive, then PATCH the resulting drive item's `listItem/fields`).
 
