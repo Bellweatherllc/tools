@@ -144,14 +144,6 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .hs-linked{font-size:11px;color:var(--green);font-weight:600;}
 
 /* v5: steps */
-.stepper{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap;}
-.step{flex:1;min-width:130px;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--marble);border:1.5px solid var(--linen);border-radius:8px;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--slate);text-align:left;}
-.step:hover{border-color:var(--navy);color:var(--navy);}
-.step.active{border-color:var(--navy);background:var(--navy);color:var(--marble);}
-.step-num{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:11px;}
-.step.done .step-num{background:var(--green);border-color:var(--green);color:#fff;}
-.step.active.done .step-num{border-color:var(--marble);}
-.step-out{border-style:dashed;}
 .step-panel{display:none;}
 .step-panel.active{display:block;}
 .step-foot{display:flex;justify-content:space-between;gap:10px;margin-top:4px;}
@@ -270,13 +262,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
       <button class="proj-hd-switch" id="switchBtn">Switch project</button>
     </div>
 
-    <nav class="stepper" id="stepper">
-      <button class="step" data-step="intake"><span class="step-num">1</span><span class="step-label">Client &amp; Project</span></button>
-      <button class="step" data-step="scope"><span class="step-num">2</span><span class="step-label">Scope Summary</span></button>
-      <button class="step" data-step="estimate"><span class="step-num">3</span><span class="step-label">Component Range Estimate</span></button>
-      <button class="step" data-step="assessors" data-admin="1"><span class="step-num">4</span><span class="step-label">Request Assessors</span></button>
-      <button class="step step-out" id="toDaStep"><span class="step-num">5</span><span class="step-label">DA Writer ↗</span></button>
-    </nav>
+    <nav id="salesNav"></nav>
 
     <!-- ── STEP 1: INTAKE ── -->
     <section class="step-panel" data-panel="intake">
@@ -433,6 +419,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="lib/sherpa-auth.js"></script>
+<script src="lib/sales-nav.js"></script>
 <script>
 'use strict';
 // INTAKE & ESTIMATING — v2 adds Component Estimate Range: a blind peer survey
@@ -449,7 +436,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v9';
+const CORE_VERSION='v10';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -822,6 +809,7 @@ function selectProject(id){
   document.getElementById('projView').style.display='';
   if(currentMode!=='working') setMode('working');
   renderProjHeader(p);
+  SalesNav.update({projectId:p.id,isAdmin:currentUser.isAdmin});
   document.getElementById('tiCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('ceAuthorCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('resultsCard').style.display=currentUser.isAdmin?'':'none';
@@ -859,7 +847,7 @@ function goStep(step){
   if(!STEPS.includes(step)) step='intake';
   if(step==='assessors'&&!currentUser.isAdmin) step='estimate';
   currentStep=step;
-  document.querySelectorAll('.step[data-step]').forEach(b=>b.classList.toggle('active',b.dataset.step===step));
+  SalesNav.update({current:step});
   document.querySelectorAll('.step-panel').forEach(pn=>pn.classList.toggle('active',pn.dataset.panel===step));
   if(currentProj){
     const u=new URL(location.href);
@@ -876,15 +864,21 @@ function refreshStepDone(){
     assessors:(p.lodRequestedAssessors||[]).length+(p.requestedRangeAssessors||[]).length>0,
     scope:!!stripHtml(p.scopeSummary),
   };
-  document.querySelectorAll('.step[data-step]').forEach(b=>b.classList.toggle('done',!!done[b.dataset.step]));
+  done.da=p.stage==='DA Signed'||p.stage==='CA Signed';
+  done.ca=p.stage==='CA Signed';
+  SalesNav.update({done});
 }
-document.querySelectorAll('.step[data-step]').forEach(b=>b.addEventListener('click',()=>goStep(b.dataset.step)));
+// Shared Sales process bar (lib/sales-nav.js): steps 1–4 switch in place here;
+// DA Writer and CA Writer are real links carrying ?project=.
+SalesNav.mount(document.getElementById('salesNav'),{current:'intake',onStep:key=>{
+  if(!STEPS.includes(key)) return false;
+  goStep(key); window.scrollTo({top:0,behavior:'smooth'}); return true;
+}});
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ goStep(b.dataset.goto); window.scrollTo({top:0,behavior:'smooth'}); }));
 function openDaWriter(){
   if(!currentProj) return;
   location.href=`da-writer.html?project=${encodeURIComponent(currentProj.id)}`;
 }
-document.getElementById('toDaStep').addEventListener('click',openDaWriter);
 document.getElementById('toDaBtn').addEventListener('click',openDaWriter);
 document.getElementById('toDaBtn2').addEventListener('click',openDaWriter);
 
