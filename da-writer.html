@@ -61,6 +61,18 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .rt-view p:last-child{margin-bottom:0;}
 .rt-view ul,.rt-view ol{margin:0 0 10px;padding-left:20px;}
 .rt-view.empty{color:var(--slate);font-style:italic;}
+.rt-toolbar{display:flex;gap:4px;margin-bottom:5px;}
+.rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;font-family:inherit;}
+.rt-btn:hover{background:var(--cotton);}
+.rt-color{width:30px;height:28px;padding:2px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;cursor:pointer;}
+.rt-sw{width:24px;height:28px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;}
+.rt-sw:hover{border-color:var(--navy);}
+.rt-sw i{display:block;width:12px;height:12px;border-radius:50%;}
+.rt-edit{width:100%;min-height:240px;max-height:70vh;overflow-y:auto;font-size:13.5px;color:var(--limestone);line-height:1.65;padding:10px 12px;border:1.5px solid var(--linen);border-radius:6px;font-family:inherit;background:var(--marble);}
+.rt-edit:focus{outline:none;border-color:var(--navy);}
+.rt-edit p{margin:0 0 10px;}
+.rt-edit ul,.rt-edit ol{margin:0 0 10px;padding-left:20px;}
+[contenteditable]:empty:before{content:attr(data-placeholder);color:var(--slate);}
 .ti-value{font-family:'Swear Text',serif;font-size:22px;font-weight:500;color:var(--navy);}
 .ti-value.empty{color:var(--slate);font-style:italic;font-family:inherit;font-size:14px;font-weight:400;}
 
@@ -116,6 +128,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 </div>
 
 <div id="app">
+  <nav id="salesNav"></nav>
   <div class="picker-row picker-list">
     <input class="picker-input" id="projSearch" placeholder="Search client, address, or job description…" autocomplete="off">
     <div class="picker-results" id="projResults"></div>
@@ -134,12 +147,23 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
       <div class="card-title" id="scopeCardTitle">Scope Summary</div>
       <div class="card-note" id="scopeCardNote">Authored in Projects Manager — edit it there, not here.</div>
       <div class="rt-view" id="pvScope"></div>
+      <div id="daEditWrap" style="display:none">
+        <div class="rt-toolbar">
+          <button type="button" class="rt-btn" data-cmd="bold" aria-label="Bold"><b>B</b></button>
+          <button type="button" class="rt-btn" data-cmd="italic" aria-label="Italic"><i>I</i></button>
+          <button type="button" class="rt-btn" data-cmd="underline" aria-label="Underline"><u>U</u></button>
+          <button type="button" class="rt-btn" data-cmd="insertUnorderedList" aria-label="Bullet list">&bull; List</button>
+          <button type="button" class="rt-sw" data-color="#282828" aria-label="Black text"><i style="background:#282828"></i></button><button type="button" class="rt-sw" data-color="#dc2626" aria-label="Red text"><i style="background:#dc2626"></i></button><button type="button" class="rt-sw" data-color="#1d4ed8" aria-label="Blue text"><i style="background:#1d4ed8"></i></button>
+        </div>
+        <div class="rt-edit" id="daEdit" contenteditable="true" data-placeholder="Type or paste — bold, italic, underline, color and bullet lists carry over from a paste."></div>
+        <div style="margin-top:8px"><span class="save-status" id="daStatus"></span></div>
+      </div>
       <div style="margin-top:10px"><button class="btn" id="startDaScopeBtn" style="display:none">Start DA Scope from Scope Summary</button></div>
     </div>
 
     <div class="card">
       <div class="card-title">Target Investment</div>
-      <div class="card-note">Agreed upon with the client — set in Levels of Development.</div>
+      <div class="card-note">Agreed upon with the client — set in Intake &amp; Estimating (step 3).</div>
       <div class="ti-value" id="pvTarget"></div>
     </div>
 
@@ -187,6 +211,9 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="lib/sherpa-auth.js"></script>
+<script src="lib/sales-nav.js"></script>
+<script src="lib/scope-ai.js"></script>
+<script src="lib/project-thread.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 'use strict';
@@ -208,7 +235,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // equal 30% of the Construction Agreement amount." Confirm/adjust the defaults
 // below (installment count, cadence, %) if your actual practice differs
 // project to project — every control is editable per project regardless.
-const CORE_VERSION='v3';
+const CORE_VERSION='v11';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -228,6 +255,100 @@ function todayIso(){ return new Date().toISOString().slice(0,10); }
 // from DesignInvoiceSeed/DesignInvoices. Best-effort, same pattern as LOD's
 // ensureColumn — if it fails, the save attempt right after surfaces the real error.
 let _columnsEnsured=false;
+// ── Rich text — same sanitizer as Intake & Estimating / Projects Manager ──
+const RT_ALLOWED_TAGS=new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI','SPAN']);
+function normalizeColor(c){
+  if(!c) return null;
+  c=String(c).trim();
+  const m=c.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if(m) return '#'+[1,2,3].map(i=>Number(m[i]).toString(16).padStart(2,'0')).join('');
+  if(/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if(/^#[0-9a-f]{3}$/i.test(c)) return ('#'+c.slice(1).split('').map(ch=>ch+ch).join('')).toLowerCase();
+  return null;
+}
+function sanitizeRichHtml(html){
+  const tmp=document.createElement('div');
+  tmp.innerHTML=html||'';
+  Array.from(tmp.querySelectorAll('[style]')).forEach(el=>{
+    const st=el.style;
+    const weight=(st.fontWeight||'').toLowerCase();
+    const isBold=weight==='bold'||weight==='bolder'||(parseInt(weight,10)||0)>=600;
+    const isItalic=(st.fontStyle||'').toLowerCase()==='italic';
+    const isUnderline=(st.textDecorationLine||st.textDecoration||'').toLowerCase().includes('underline');
+    const color=normalizeColor(st.color);
+    let wrap=el;
+    const wrapIn=(tag,skipIf)=>{
+      if(skipIf) return;
+      const w=document.createElement(tag);
+      while(wrap.firstChild) w.appendChild(wrap.firstChild);
+      wrap.appendChild(w);
+      wrap=w;
+    };
+    wrapIn('u',!isUnderline||wrap.tagName==='U');
+    wrapIn('i',!isItalic||wrap.tagName==='I'||wrap.tagName==='EM');
+    wrapIn('b',!isBold||wrap.tagName==='B'||wrap.tagName==='STRONG');
+    if(color&&el.tagName!=='SPAN'){ // a SPAN keeps its own color below
+      const span=document.createElement('span');
+      span.style.color=color;
+      while(wrap.firstChild) span.appendChild(wrap.firstChild);
+      wrap.appendChild(span);
+    }
+  });
+  Array.from(tmp.querySelectorAll('*')).forEach(el=>{
+    if(el.tagName==='DIV'){
+      const p=document.createElement('p');
+      while(el.firstChild) p.appendChild(el.firstChild);
+      el.parentNode.replaceChild(p,el);
+      return;
+    }
+    if(el.tagName==='SPAN'){
+      const color=normalizeColor(el.style.color);
+      while(el.attributes.length) el.removeAttribute(el.attributes[0].name);
+      if(color){ el.setAttribute('style','color:'+color); return; }
+      const parent=el.parentNode; if(!parent) return;
+      while(el.firstChild) parent.insertBefore(el.firstChild,el);
+      parent.removeChild(el);
+      return;
+    }
+    if(RT_ALLOWED_TAGS.has(el.tagName)){
+      while(el.attributes.length) el.removeAttribute(el.attributes[0].name);
+      return;
+    }
+    const parent=el.parentNode; if(!parent) return;
+    while(el.firstChild) parent.insertBefore(el.firstChild,el);
+    parent.removeChild(el);
+  });
+  tmp.querySelectorAll('p').forEach(p=>{ if(!p.textContent.replace(/ /g,'').trim()) p.remove(); });
+  return tmp.innerHTML.trim();
+}
+let _rtSavedRange=null;
+function rtSaveSelection(){ const sel=window.getSelection(); if(sel&&sel.rangeCount>0) _rtSavedRange=sel.getRangeAt(0).cloneRange(); }
+function rtRestoreSelection(){ if(!_rtSavedRange) return; const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(_rtSavedRange); }
+// Wires one toolbar + contenteditable pair. onChange gets the editor's current HTML.
+function wireRichEditor(editorId,onChange){
+  const ed=document.getElementById(editorId);
+  const bar=ed.previousElementSibling;
+  bar.querySelectorAll('.rt-btn').forEach(b=>{
+    b.addEventListener('mousedown',e=>e.preventDefault());
+    b.addEventListener('click',()=>{ ed.focus(); document.execCommand(b.dataset.cmd); onChange(ed.innerHTML); });
+  });
+  // styleWithCSS makes the browser write <span style="color:…">, which the sanitizer keeps;
+  // without it Chrome writes <font color>, which the sanitizer strips (colors never saved before).
+  const rtColor=c=>{ document.execCommand('styleWithCSS',false,true); document.execCommand('foreColor',false,c); document.execCommand('styleWithCSS',false,false); };
+  // Three text colors only — black, red, blue (Byron). mousedown keeps the editor's selection.
+  bar.querySelectorAll('.rt-sw').forEach(b=>{
+    b.addEventListener('mousedown',e=>e.preventDefault());
+    b.addEventListener('click',()=>{ ed.focus(); rtColor(b.dataset.color); onChange(ed.innerHTML); });
+  });
+  ed.addEventListener('paste',e=>{
+    e.preventDefault();
+    const html=e.clipboardData.getData('text/html');
+    const text=e.clipboardData.getData('text/plain');
+    document.execCommand('insertHTML',false,html?sanitizeRichHtml(html):esc(text).replace(/\n/g,'<br>'));
+  });
+  ed.addEventListener('input',()=>onChange(ed.innerHTML));
+}
+
 async function ensureDaColumns(){
   if(_columnsEnsured) return;
   const need=[
@@ -268,6 +389,7 @@ async function loadProjects(){
       targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       stage:f.PipelineStage||'',
       invSchedule, projSchedule,
+      _fields:f, // for the Sales process bar's green checks
     };
   }).filter(p=>!['Archive','Cancelled','Lost'].includes(p.stage));
 }
@@ -293,7 +415,11 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.picker-list')) document.getElementById('projResults').classList.remove('open');
 });
 document.getElementById('switchBtn').addEventListener('click',()=>{
+  flushDaSave();
   currentProj=null;
+  ProjectThread.setProject('');
+  SalesNav.update({projectId:'',done:{}});
+  history.replaceState(null,'',location.pathname);
   document.getElementById('projView').style.display='none';
   document.getElementById('projSearch').value='';
   document.getElementById('projSearch').focus();
@@ -301,7 +427,11 @@ document.getElementById('switchBtn').addEventListener('click',()=>{
 
 function selectProject(id){
   const p=PROJECTS.find(x=>x.id===id); if(!p) return;
+  if(currentProj&&currentProj.id!==p.id) flushDaSave();
   currentProj=p;
+  SalesNav.update({projectId:p.id,done:SalesNav.doneFromFields(p._fields)});
+  ProjectThread.setProject(p.id,p.clientName||p.name);
+  history.replaceState(null,'',location.pathname+'?project='+encodeURIComponent(p.id));
   document.getElementById('projResults').classList.remove('open');
   document.getElementById('projSearch').value='';
   document.getElementById('projView').style.display='';
@@ -329,14 +459,57 @@ function renderScopeCard(p){
   titleEl.textContent=usingDaScope?'DA Scope':'Scope Summary';
   noteEl.textContent=usingDaScope
     ? 'Carried forward from Scope Summary, which is now locked. Edit DA Scope in Projects Manager.'
-    : 'Authored in Projects Manager — edit it there, not here.';
+    : 'Written in Intake & Estimating (step 2, Scope Summary) — edit it there, not here.';
   if(html&&html.trim()){ scopeEl.classList.remove('empty'); scopeEl.innerHTML=html; }
   else { scopeEl.classList.add('empty'); scopeEl.innerHTML='Waiting on Scope Summary to be completed.'; }
   startBtn.style.display=(!usingDaScope&&p.scopeHTML&&p.scopeHTML.trim())?'':'none';
+  // v7: DA Scope is edited here (and still in Projects Manager — same DesignScope column)
+  // until the DA is signed; after that it's the signed scope, shown read-only.
+  const editable=usingDaScope&&!daSigned(p);
+  scopeEl.style.display=editable?'none':'';
+  document.getElementById('daEditWrap').style.display=editable?'':'none';
+  if(editable){
+    noteEl.textContent='Carried forward from Scope Summary, which is now locked. Edit DA Scope here — it saves as you type and locks when the DA is signed.';
+    document.getElementById('daEdit').innerHTML=sanitizeRichHtml(p.designScopeHTML);
+    document.getElementById('daStatus').textContent='';
+  }else if(usingDaScope){
+    noteEl.textContent='Locked — this is the scope the client signed with the Design Agreement. Scope Outline Writer carries it forward.';
+  }
+  daAI.reset();
 }
+function daSigned(p){ return ['DA Signed','CA Signed'].includes(p.stage); }
+
+// ── DA Scope autosave (v7) ──
+let _daTimer=null, _daPending=null;
+function scheduleDaSave(html){
+  if(!currentProj||daSigned(currentProj)) return;
+  _daPending={proj:currentProj,html};
+  currentProj.designScopeHTML=sanitizeRichHtml(html); // the PDF uses what's on screen even before the save lands
+  const st=document.getElementById('daStatus'); st.textContent='Unsaved…'; st.className='save-status';
+  clearTimeout(_daTimer); _daTimer=setTimeout(flushDaSave,1200);
+}
+async function flushDaSave(){
+  clearTimeout(_daTimer); _daTimer=null;
+  const job=_daPending; _daPending=null; if(!job) return;
+  const value=sanitizeRichHtml(job.html);
+  const st=document.getElementById('daStatus'), mine=()=>currentProj===job.proj;
+  if(mine()) st.textContent='Saving…';
+  try{
+    await SherpaAuth.graph(`${ITEM_BASE}/${job.proj.id}/fields`,{method:'PATCH',body:JSON.stringify({DesignScope:value})});
+    job.proj.designScopeHTML=value; job.proj._fields.DesignScope=value;
+    if(mine()){ st.textContent='Saved.'; setTimeout(()=>{ if(st.textContent==='Saved.') st.textContent=''; },2000); }
+  }catch(e){ if(mine()){ st.textContent='Save failed — '+(e.message||e); st.className='save-status err'; } }
+}
+window.addEventListener('beforeunload',e=>{ if(_daPending){ flushDaSave(); e.preventDefault(); e.returnValue=''; } });
+wireRichEditor('daEdit',scheduleDaSave);
+const daAI=ScopeAI.attach(document.getElementById('daEdit'),{
+  field:'DesignScope',label:'DA Scope',sanitize:sanitizeRichHtml,
+  getKey:()=>currentProj&&currentProj.id,
+  getContext:()=>currentProj?{client:currentProj.clientName,project:currentProj._fields.Title||currentProj.shortDesc,address:currentProj.address,reference:{label:'Scope Summary',html:currentProj.scopeHTML}}:{},
+});
 async function startDaScope(){
   const p=currentProj; if(!p) return;
-  if(!confirm('Start DA Scope from the current Scope Summary?\n\nScope Summary will lock afterward — further scope edits happen in DA Scope (Projects Manager) from here on.')) return;
+  if(!confirm('Start DA Scope from the current Scope Summary?\n\nScope Summary will lock afterward — further scope edits happen in DA Scope, right here, from here on.')) return;
   const btn=document.getElementById('startDaScopeBtn');
   btn.disabled=true; btn.textContent='Starting…';
   try{
@@ -793,6 +966,11 @@ async function generatePdf(){
 }
 document.getElementById('genPdfBtn').addEventListener('click',generatePdf);
 
+// Shared Sales process bar (lib/sales-nav.js) — back to Intake & Estimating's
+// steps, or on to CA Writer, on the same project.
+SalesNav.mount(document.getElementById('salesNav'),{current:'da'});
+ProjectThread.mount({stage:'da'});
+
 // ── Boot ──
 async function main(){
   await SherpaAuth.init();
@@ -813,7 +991,10 @@ async function main(){
   document.getElementById('signOutBtn').addEventListener('click',()=>SherpaAuth.signOut());
   try{
     await loadProjects();
-    document.getElementById('projSearch').focus();
+    // v4: Intake & Estimating's "Continue to DA Writer" hands off with ?project=<id>.
+    const qp=new URLSearchParams(location.search).get('project');
+    if(qp&&PROJECTS.some(p=>p.id===qp)) selectProject(qp);
+    else document.getElementById('projSearch').focus();
   }catch(e){
     toast('Could not load projects — '+(e.message||e));
   }

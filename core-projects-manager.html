@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg?v=6">
 <link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/scope-ai.js"></script>
 <style>
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap;}
@@ -264,6 +265,9 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 .rt-toolbar{display:flex;gap:4px;margin-bottom:5px;}
 .rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;font-family:inherit;}
 .rt-color{width:30px;height:28px;padding:2px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;cursor:pointer;}
+.rt-sw{width:24px;height:28px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;}
+.rt-sw:hover{border-color:var(--navy);}
+.rt-sw i{display:block;width:12px;height:12px;border-radius:50%;}
 .rt-btn:hover{background:var(--cotton);}
 .scope-rt-edit{width:100%;min-height:90px;max-height:260px;overflow-y:auto;font-size:13px;color:var(--limestone);line-height:1.6;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-family:'TT Norms Pro',sans-serif;transition:border-color 0.15s;}
 .scope-rt-edit:focus{outline:none;border-color:var(--navy);}
@@ -1060,7 +1064,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v86';
+const MGR_VERSION='v89';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1535,7 +1539,8 @@ function buildDetailPanel(p){
 
   const jobCodeField=textField('JobCode','Job Code',p.JobCode||'');
   const shortDescField=textField('ShortDescription','Short Description',p.ShortDescription||'');
-  const identityGrid=`<div class="detail-grid" style="margin-bottom:0">${clientNameField}${statusField}</div>
+  const clientEmailField=textField('ClientEmail','Client Email',p.ClientEmail||''); // v88 — also collected in Intake & Estimating (from HubSpot on take-in)
+  const identityGrid=`<div class="detail-grid" style="margin-bottom:0">${clientNameField}${clientEmailField}${statusField}</div>
     <div class="detail-grid" style="margin-top:6px;margin-bottom:0">${nameField}${jobCodeField}<div style="grid-column:3/-1">${shortDescField}</div></div>`;
 
   // ── Team section — Sales Person, Designer, PM, Secondary Designer ──
@@ -1596,9 +1601,9 @@ function buildDetailPanel(p){
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
-          <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
+          <button type="button" class="rt-sw" aria-label="Black text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#282828')"><i style="background:#282828"></i></button><button type="button" class="rt-sw" aria-label="Red text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#dc2626')"><i style="background:#dc2626"></i></button><button type="button" class="rt-sw" aria-label="Blue text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#1d4ed8')"><i style="background:#1d4ed8"></i></button>
         </div>
-        <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
+        <div class="scope-rt-edit" id="ef-${f.k}-${id}" data-ai-field="${f.k}" data-ai-label="${f.l}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
       </div>`;
       return `<div class="detail-notes-section">
         <label>${f.l}</label>
@@ -1650,7 +1655,7 @@ function buildDetailPanel(p){
   // matches and DesignScope keeps round-tripping between them (it was already upgraded
   // to an Enhanced-rich-text SharePoint column by LOD; the other three Scope columns
   // need the same upgrade in SharePoint before they'll hold real formatting).
-  const scopeFields=[{k:'ScopeSummary',l:'Scope Summary',lockKey:'ScopeSummaryLocked'},{k:'DesignScope',l:'DA Scope'},{k:'ScopeOutlineText',l:'Scope Outline'},{k:'CAScope',l:'CA Scope'}]; // v72: Scope Summary added ahead of DA Scope
+  const scopeFields=[{k:'ScopeSummary',l:'Scope Summary',lockKey:'ScopeSummaryLocked',lockMsg:'carried forward to DA Scope in DA Writer'},{k:'DesignScope',l:'DA Scope'},{k:'ScopeOutlineText',l:'Scope Outline',lockKey:'ScopeOutlineLocked',lockMsg:'carried forward to CA Scope in CA Writer'},{k:'CAScope',l:'CA Scope'}]; // v86: Scope Outline locks once CA Writer starts CA Scope from it // v72: Scope Summary added ahead of DA Scope
   const scopeBlocks=scopeFields.map(f=>{
     const v=p[f.k]||'';
     const locked=!!(f.lockKey&&p[f.lockKey]);
@@ -1661,15 +1666,15 @@ function buildDetailPanel(p){
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
-        <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
+        <button type="button" class="rt-sw" aria-label="Black text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#282828')"><i style="background:#282828"></i></button><button type="button" class="rt-sw" aria-label="Red text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#dc2626')"><i style="background:#dc2626"></i></button><button type="button" class="rt-sw" aria-label="Blue text" onmousedown="event.preventDefault()" onclick="rtApplyColor('#1d4ed8')"><i style="background:#1d4ed8"></i></button>
       </div>
-      <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
+      <div class="scope-rt-edit" id="ef-${f.k}-${id}" data-ai-field="${f.k}" data-ai-label="${f.l}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
     </div>`;
     // v85: once DA Writer carries a field's content forward into the next stage
     // (Scope Summary → DA Scope so far), that field locks — the next stage's field
     // is the one still being revised, so the old one shouldn't drift out of sync.
     return `<div class="detail-notes-section" style="margin-top:10px">
-      <label>${f.l}${locked?' <span style="font-weight:400;font-style:italic;color:var(--teak)">(locked — carried forward to DA Scope in DA Writer)</span>':''}</label>
+      <label>${f.l}${locked?' <span style="font-weight:400;font-style:italic;color:var(--teak)">(locked — ${f.lockMsg})</span>':''}</label>
       <div class="long-text-read${v?'':' empty'}">${v?v:'—'}</div>
     </div>`;
   }).join('');
@@ -1726,7 +1731,8 @@ function buildDetailPanel(p){
 const NEW_COLUMNS=[
   {name:'InitialDesignSigningDate', displayName:'Design Signing Date',  dateTime:{displayAs:'default',format:'dateOnly'}},
   {name:'ScopeSummary',             displayName:'Scope Summary',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v72 field, v73 rich text
-  {name:'ScopeSummaryLocked',       displayName:'Scope Summary Locked',  boolean:{}}, // v85 — set true by DA Writer once DA Scope is started from it; also self-provisioned there
+  {name:'ScopeSummaryLocked',       displayName:'Scope Summary Locked',  boolean:{}},
+  {name:'ScopeOutlineLocked',       displayName:'Scope Outline Locked',  boolean:{}}, // v86 — set true by CA Writer once CA Scope is started from it; also self-provisioned there // v85 — set true by DA Writer once DA Scope is started from it; also self-provisioned there
   {name:'DesignScope',              displayName:'DA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73: matches the Enhanced-rich-text upgrade LOD already applied
   {name:'ScopeOutlineText',         displayName:'Scope Outline',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v69 — free text, distinct from the ScopeOutline URL/doc-link column below; v73 rich text
   {name:'CAScope',                  displayName:'CA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73 rich text
@@ -1742,6 +1748,7 @@ const NEW_COLUMNS=[
   {name:'ScopeOutline',             displayName:'Scope Outline',         text:{}},
   {name:'CAUrl',                    displayName:'CA',                    text:{}},
   {name:'SelectionsSheetUrl',       displayName:'Selections Sheet',      text:{}},
+  {name:'ClientEmail',              displayName:'Client Email',          text:{}}, // v88 — also self-provisioned by Intake & Estimating and before the first save here
 ];
 
 async function setupColumns(){
@@ -2074,9 +2081,19 @@ async function saveMapLocation(itemId,text){
     if(note){ note.textContent='\u26a0 '+(/Latitude|Longitude|GeocodedAddress/.test(e.message)?'CORE_Projects needs Latitude, Longitude and GeocodedAddress columns.':e.message); note.style.color='#b94444'; }
   }
 }
+let _clientEmailColOk=false;
+async function ensureClientEmailColumn(){ // v88: the column may not exist yet if no one has run Setup Columns or saved it in Intake & Estimating
+  if(_clientEmailColOk) return;
+  try{
+    const d=await graphFetch(SP_CONFIG.columnsUrl+'?$select=id,name');
+    if(!(d.value||[]).some(c=>c.name==='ClientEmail')) await graphFetch(SP_CONFIG.columnsUrl,{method:'POST',body:JSON.stringify({name:'ClientEmail',displayName:'Client Email',text:{}})});
+  }catch(e){ /* best effort — the PATCH below surfaces any real error */ }
+  _clientEmailColOk=true;
+}
 async function autoSaveField(itemId,fieldKey,value){
   const proj=allProjects.find(p=>p._id===itemId);
   if(!proj)return;
+  if(fieldKey==='ClientEmail') await ensureClientEmailColumn();
   const msg=document.getElementById('save-all-msg-'+itemId);
   const fieldMsg=document.getElementById('ef-msg-'+fieldKey+'-'+itemId);
   if(msg){msg.textContent='Saving…';msg.className='save-status';msg.style.display='';}
@@ -2142,7 +2159,7 @@ function sanitizeScopeHtml(html){
     wrapIn('u', !isUnderline || wrap.tagName === 'U');
     wrapIn('i', !isItalic || wrap.tagName === 'I' || wrap.tagName === 'EM');
     wrapIn('b', !isBold || wrap.tagName === 'B' || wrap.tagName === 'STRONG');
-    if(color){
+    if(color&&el.tagName!=='SPAN'){ // a SPAN keeps its own color below
       const span = document.createElement('span');
       span.style.color = color;
       while(wrap.firstChild) span.appendChild(wrap.firstChild);
@@ -2180,6 +2197,12 @@ function sanitizeScopeHtml(html){
   });
   return tmp.innerHTML.trim();
 }
+// v86: "Ask Claude" under every rich-text editor (lib/scope-ai.js → scopeAssist Azure Function).
+// The detail panel is re-rendered often, so autoAttach watches for new editors. Claude's
+// version goes in only on Use this, through the editor's own oninput (autoSaveDebounced).
+ScopeAI.configure({getToken});
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',startScopeAI); else startScopeAI();
+function startScopeAI(){ ScopeAI.autoAttach('.scope-rt-edit',el=>({field:el.dataset.aiField,label:el.dataset.aiLabel,sanitize:sanitizeScopeHtml})); }
 function onScopeRichPaste(e){
   e.preventDefault();
   const html = e.clipboardData.getData('text/html');
@@ -2201,9 +2224,13 @@ function rtRestoreSelection(){
   sel.removeAllRanges();
   sel.addRange(_rtSavedRange);
 }
+// v87: three swatches (black, red, blue) call this; their mousedown keeps the selection, so no
+// restore is needed. styleWithCSS makes Chrome write <span style="color:…">, which
+// sanitizeScopeHtml keeps — it used to write <font color>, which was stripped on save.
 function rtApplyColor(color){
-  rtRestoreSelection();
+  document.execCommand('styleWithCSS', false, true);
   document.execCommand('foreColor', false, color);
+  document.execCommand('styleWithCSS', false, false);
 }
 
 // ══════════════════════════════════ TRELLO IMPORT
