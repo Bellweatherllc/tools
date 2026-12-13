@@ -45,6 +45,10 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .picker-item:last-child{border-bottom:none;}
 .picker-item:hover{background:var(--glass);}
 .picker-item .pi-name{font-weight:600;}
+.picker-section{padding:7px 14px 4px;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--slate);background:var(--cotton);}
+.picker-none{color:var(--slate);cursor:default;}
+.picker-none:hover{background:none;}
+.pi-tag{font-size:10px;font-weight:600;color:var(--navy);border:1px solid var(--linen);border-radius:4px;padding:1px 6px;margin-left:6px;}
 .picker-item .pi-sub{color:var(--slate);font-size:11.5px;margin-top:1px;}
 
 .proj-hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px;gap:14px;}
@@ -204,6 +208,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
   <div class="card" id="newProjCard" style="display:none">
     <div class="card-title">New Intake</div>
     <div class="card-note">Creates the project in CORE_Projects as a Lead. Everything else is filled in on the steps below.</div>
+    <div class="card-note" id="npFromHs" style="display:none;color:var(--navy)">Prefilled from HubSpot — the project will stay linked to that contact.</div>
     <div class="intake-grid">
       <div class="ce-field"><label>Client Name *</label><input type="text" id="npClient" placeholder="e.g. Jane and John Smith"></div>
       <div class="ce-field"><label>Short Description</label><input type="text" id="npDesc" placeholder="e.g. Kitchen + Bath"></div>
@@ -404,7 +409,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v5';
+const CORE_VERSION='v6';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -433,6 +438,7 @@ async function ensureEstimatingColumns(){
     {name:'ComponentEstimates', displayName:'Component Estimates', text:{allowMultipleLines:true,linesForEditing:10}},
     {name:'RequestedRangeAssessors', displayName:'Requested Range Assessors', text:{}},
     {name:'LODRequestedAssessors', displayName:'LOD Requested Assessors', text:{}}, // same column LOD self-provisions
+    {name:'HubSpotContactId', displayName:'HubSpot Contact Id', text:{}}, // v6: links a project to its HubSpot contact
   ];
   try{
     const data=await SherpaAuth.graph(`${COLUMNS_URL}?$select=id,name`);
@@ -493,6 +499,7 @@ async function loadProjects(){
       componentEstimates: ce || {soldLow:null,soldHigh:null,refundTrigger:null,items:[]},
       requestedRangeAssessors,
       title:f.Title||'',
+      hubspotContactId:f.HubSpotContactId?String(f.HubSpotContactId):'',
       shortDescription:f.ShortDescription||'',
       salesPerson:f.SalesPerson||'',
       decisionMaker:f.DecisionMaker||'',
@@ -568,19 +575,73 @@ async function fetchCurrentUser(){
 }
 
 // ── Project picker (same pattern as DA Writer) ──
-function renderResults(list){
+// v6: the search box also searches HubSpot (where client info lives), through the
+// hubspotSearch Azure Function — the HubSpot token never reaches the browser, and
+// the function only answers a caller holding a real Bellweather sign-in token.
+// Its URL comes from CORE_Config (HubSpotProxyUrl); until that row exists the
+// HubSpot section simply doesn't appear. Picking a HubSpot contact opens the
+// project already linked to it (CORE_Projects.HubSpotContactId), or starts a
+// New Intake prefilled from it.
+let _hsUrl=null, _hsTimer=null, _hsSeq=0, _hsState={q:'',results:null,error:''};
+async function hubspotUrl(){
+  if(_hsUrl!==null) return _hsUrl;
+  try{ _hsUrl=await loadConfigValue('HubSpotProxyUrl')||''; }catch(e){ _hsUrl=''; }
+  return _hsUrl;
+}
+function localMatches(q){ return PROJECTS.filter(p=>(p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q)); }
+function renderResults(){
   const box=document.getElementById('projResults');
-  if(!list.length){ box.innerHTML='<div class="picker-item" style="color:var(--slate)">No matches.</div>'; box.classList.add('open'); return; }
-  box.innerHTML=list.slice(0,40).map(p=>`<div class="picker-item" data-id="${esc(p.id)}"><div class="pi-name">${esc(p.clientName||p.name)}</div><div class="pi-sub">${esc(p.address||p.name)}</div></div>`).join('');
+  const q=document.getElementById('projSearch').value.trim().toLowerCase();
+  if(!q){ box.classList.remove('open'); return; }
+  const list=localMatches(q);
+  let html='<div class="picker-section">CORE projects</div>';
+  html+=list.length
+    ? list.slice(0,30).map(p=>`<div class="picker-item" data-id="${esc(p.id)}"><div class="pi-name">${esc(p.clientName||p.name)}</div><div class="pi-sub">${esc([p.title,p.address].filter(Boolean).join(' · ')||p.name)}</div></div>`).join('')
+    : '<div class="picker-item picker-none">No CORE project matches.</div>';
+  if(_hsUrl){
+    html+='<div class="picker-section">HubSpot contacts</div>';
+    if(_hsState.q!==q||_hsState.results===null) html+=_hsState.error&&_hsState.q===q?`<div class="picker-item picker-none">${esc(_hsState.error)}</div>`:'<div class="picker-item picker-none">Searching HubSpot…</div>';
+    else if(!_hsState.results.length) html+='<div class="picker-item picker-none">No HubSpot contact matches.</div>';
+    else html+=_hsState.results.map((c,i)=>{
+      const linked=PROJECTS.find(p=>p.hubspotContactId===c.id);
+      return `<div class="picker-item" data-hs="${i}"><div class="pi-name">${esc(c.name)} <span class="pi-tag">${linked?'Open project':'+ New Intake'}</span></div><div class="pi-sub">${esc([c.address,c.email,c.phone].filter(Boolean).join(' · '))}</div></div>`;
+    }).join('');
+  }
+  box.innerHTML=html;
   box.classList.add('open');
   box.querySelectorAll('.picker-item[data-id]').forEach(el=>el.addEventListener('click',()=>selectProject(el.dataset.id)));
+  box.querySelectorAll('.picker-item[data-hs]').forEach(el=>el.addEventListener('click',()=>pickHubspot(_hsState.results[Number(el.dataset.hs)])));
 }
-document.getElementById('projSearch').addEventListener('input',e=>{
-  const q=e.target.value.trim().toLowerCase();
-  if(!q){ document.getElementById('projResults').classList.remove('open'); return; }
-  renderResults(PROJECTS.filter(p=>(p.clientName+' '+p.name+' '+p.address).toLowerCase().includes(q)));
-});
-document.getElementById('projSearch').addEventListener('focus',e=>{ if(e.target.value.trim()) renderResults(PROJECTS.filter(p=>(p.clientName+' '+p.name+' '+p.address).toLowerCase().includes(e.target.value.trim().toLowerCase()))); });
+function scheduleHubspotSearch(){
+  const q=document.getElementById('projSearch').value.trim().toLowerCase();
+  clearTimeout(_hsTimer);
+  if(!_hsUrl||q.length<2) return;
+  _hsState={q,results:null,error:''};
+  const seq=++_hsSeq;
+  _hsTimer=setTimeout(async()=>{
+    try{
+      const token=await SherpaAuth.getToken();
+      const res=await fetch(_hsUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({q})});
+      const data=await res.json().catch(()=>({}));
+      if(seq!==_hsSeq) return;
+      if(!res.ok) throw new Error(data.error||('HubSpot search error '+res.status));
+      _hsState={q,results:data.results||[],error:''};
+    }catch(e){
+      if(seq!==_hsSeq) return;
+      _hsState={q,results:null,error:'HubSpot search failed — '+(e.message||e)};
+    }
+    renderResults();
+  },350);
+}
+function pickHubspot(c){
+  if(!c) return;
+  document.getElementById('projResults').classList.remove('open');
+  const linked=PROJECTS.find(p=>p.hubspotContactId===c.id);
+  if(linked){ selectProject(linked.id); return; }
+  openNewIntake({clientName:c.name,lastName:c.lastName,address:c.address,hubspotContactId:c.id});
+}
+document.getElementById('projSearch').addEventListener('input',()=>{ renderResults(); scheduleHubspotSearch(); });
+document.getElementById('projSearch').addEventListener('focus',()=>renderResults());
 document.addEventListener('click',e=>{ if(!e.target.closest('.picker-list')) document.getElementById('projResults').classList.remove('open'); });
 document.getElementById('switchBtn').addEventListener('click',()=>{
   currentProj=null;
@@ -710,10 +771,14 @@ function suggestTitle(){
   if(t.dataset.touched==='1') return;
   const name=document.getElementById('npClient').value.trim();
   const desc=document.getElementById('npDesc').value.trim();
-  t.value=name?(name.split(/\s+/).pop().toUpperCase()+(desc?' - '+desc:'')):'';
+  const surname=(_npLastName&&name.includes(_npLastName))?_npLastName:name.split(/\s+/).pop();
+  t.value=name?(surname.toUpperCase()+(desc?' - '+desc:'')):'';
 }
+let _npHubspotId='', _npLastName='';
 function openNewIntake(prefill){
   prefill=prefill||{};
+  _npHubspotId=prefill.hubspotContactId||''; _npLastName=prefill.lastName||'';
+  document.getElementById('npFromHs').style.display=_npHubspotId?'':'none';
   currentProj=null; _spLoadSeq++;
   document.getElementById('projView').style.display='none';
   document.getElementById('newProjCard').style.display='';
@@ -737,6 +802,7 @@ document.getElementById('npCreateBtn').addEventListener('click',async()=>{
   const fields={ClientName:clientName,Title:title,PipelineStage:'Lead'};
   const addr=document.getElementById('npAddr').value.trim(); if(addr) fields.Address=addr;
   const desc=document.getElementById('npDesc').value.trim(); if(desc) fields.ShortDescription=desc;
+  if(_npHubspotId){ await ensureEstimatingColumns(); fields.HubSpotContactId=_npHubspotId; }
   const btn=document.getElementById('npCreateBtn');
   btn.disabled=true; statusEl.textContent='Creating…'; statusEl.className='save-status';
   try{
@@ -1452,7 +1518,8 @@ async function main(){
   document.getElementById('signOutBtn').addEventListener('click',()=>SherpaAuth.signOut());
   try{
     await fetchCurrentUser();
-    await Promise.all([loadProjects(), fetchTeamMembersList()]);
+    await Promise.all([loadProjects(), fetchTeamMembersList(), hubspotUrl()]);
+    if(_hsUrl) document.getElementById('projSearch').placeholder='Search CORE projects and HubSpot contacts…';
     if(_deepLinkProjectId && PROJECTS.some(p=>p.id===_deepLinkProjectId)){ selectProject(_deepLinkProjectId); }
     else document.getElementById('projSearch').focus();
   }catch(e){
