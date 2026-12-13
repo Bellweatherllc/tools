@@ -116,6 +116,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 </div>
 
 <div id="app">
+  <nav id="salesNav"></nav>
   <div class="picker-row picker-list">
     <input class="picker-input" id="projSearch" placeholder="Search client, address, or job description…" autocomplete="off">
     <div class="picker-results" id="projResults"></div>
@@ -139,7 +140,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
     <div class="card">
       <div class="card-title">Target Investment</div>
-      <div class="card-note">Agreed upon with the client — set in Levels of Development.</div>
+      <div class="card-note">Agreed upon with the client — set in Intake &amp; Estimating (step 3).</div>
       <div class="ti-value" id="pvTarget"></div>
     </div>
 
@@ -187,6 +188,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="lib/sherpa-auth.js"></script>
+<script src="lib/sales-nav.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 'use strict';
@@ -208,7 +210,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // equal 30% of the Construction Agreement amount." Confirm/adjust the defaults
 // below (installment count, cadence, %) if your actual practice differs
 // project to project — every control is editable per project regardless.
-const CORE_VERSION='v4';
+const CORE_VERSION='v5';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -268,6 +270,7 @@ async function loadProjects(){
       targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       stage:f.PipelineStage||'',
       invSchedule, projSchedule,
+      _fields:f, // for the Sales process bar's green checks
     };
   }).filter(p=>!['Archive','Cancelled','Lost'].includes(p.stage));
 }
@@ -294,6 +297,8 @@ document.addEventListener('click',e=>{
 });
 document.getElementById('switchBtn').addEventListener('click',()=>{
   currentProj=null;
+  SalesNav.update({projectId:'',done:{}});
+  history.replaceState(null,'',location.pathname);
   document.getElementById('projView').style.display='none';
   document.getElementById('projSearch').value='';
   document.getElementById('projSearch').focus();
@@ -302,6 +307,8 @@ document.getElementById('switchBtn').addEventListener('click',()=>{
 function selectProject(id){
   const p=PROJECTS.find(x=>x.id===id); if(!p) return;
   currentProj=p;
+  SalesNav.update({projectId:p.id,done:SalesNav.doneFromFields(p._fields)});
+  history.replaceState(null,'',location.pathname+'?project='+encodeURIComponent(p.id));
   document.getElementById('projResults').classList.remove('open');
   document.getElementById('projSearch').value='';
   document.getElementById('projView').style.display='';
@@ -329,7 +336,7 @@ function renderScopeCard(p){
   titleEl.textContent=usingDaScope?'DA Scope':'Scope Summary';
   noteEl.textContent=usingDaScope
     ? 'Carried forward from Scope Summary, which is now locked. Edit DA Scope in Projects Manager.'
-    : 'Authored in Projects Manager — edit it there, not here.';
+    : 'Written in Intake & Estimating (step 2, Scope Summary) — edit it there, not here.';
   if(html&&html.trim()){ scopeEl.classList.remove('empty'); scopeEl.innerHTML=html; }
   else { scopeEl.classList.add('empty'); scopeEl.innerHTML='Waiting on Scope Summary to be completed.'; }
   startBtn.style.display=(!usingDaScope&&p.scopeHTML&&p.scopeHTML.trim())?'':'none';
@@ -792,6 +799,10 @@ async function generatePdf(){
   }
 }
 document.getElementById('genPdfBtn').addEventListener('click',generatePdf);
+
+// Shared Sales process bar (lib/sales-nav.js) — back to Intake & Estimating's
+// steps, or on to CA Writer, on the same project.
+SalesNav.mount(document.getElementById('salesNav'),{current:'da'});
 
 // ── Boot ──
 async function main(){

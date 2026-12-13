@@ -14,9 +14,9 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v85 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v9 |
-| DA Writer | `da-writer.html` | v4 |
-| CA Writer | `ca-writer.html` | v1 (placeholder) |
+| Intake & Estimating | `intake-estimating.html` | v10 |
+| DA Writer | `da-writer.html` | v5 |
+| CA Writer | `ca-writer.html` | v2 (placeholder) |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -88,6 +88,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — New shared **`lib/sales-nav.js`**, per Byron: one Sales process bar across **Intake & Estimating v9 → v10**, **DA Writer v4 → v5** and **CA Writer v1 → v2**, so a project can be walked from intake to CA writing and back: **1 Client & Project · 2 Scope Summary · 3 Component Range Estimate · 4 Request Assessors** (grouped as Intake & Estimating) **· 5 DA Writer · 6 CA Writer**. Every step carries the open project (`?project=<id>`; Intake & Estimating's steps also get `mode=working&step=`). On Intake & Estimating, steps 1–4 switch in place, and the bar replaces that page's own stepper. Green checks come from one shared rule (`SalesNav.doneFromFields`) on every page; DA Writer and CA Writer count as done at `DA Signed` / `CA Signed`. Request Assessors is hidden for non-admins on Intake & Estimating. DA Writer now keeps `?project=` in its URL as you switch projects. CA Writer (still a placeholder) shows the project's name when opened from the bar. Also fixed two stale DA Writer notes: Scope Summary is written in Intake & Estimating step 2 (not Projects Manager), and Target Investment is set in step 3 (not LOD).
 - **2026-12-13** — Intake & Estimating v8 → v9, per Byron: the Working tab's phase selector is now **push buttons**, one joined bar of Lead / In Design / In Construction. Choosing one deselects the others, so exactly one phase is shown at a time, with Lead selected by default. Counts stay on each button.
 - **2026-12-13** — Intake & Estimating v7 → v8, per Byron: the Working tab now shows projects in **three flavors**, by `PipelineStage`: **Lead** (`Lead`, or blank, which Projects Manager also treats as Lead), **In Design** (`DA Signed`) and **In Construction** (`CA Signed`). Color chips (same orange/blue/green as the assessor department colors) toggle each group on or off and show its count. The search list is grouped under those headings, and the open project's header carries its flavor pill. Slot, Paused, Cancelled, Lost and Archive don't appear.
 - **2026-12-13** — Intake & Estimating v6 → v7, per Byron: **two modes**. **Intake** searches HubSpot. **Take in** on a contact creates the `CORE_Projects` row as a **Lead** right away (name, `SURNAME` title, address, `HubSpotContactId`), with no form and no Create button, and opens it in Working mode. A contact that's already taken in shows **Open** instead, so it can't be duplicated. For clients not in HubSpot, typing a name creates the Lead when you leave the field. **Working** picks from Leads only (a `?project=` link still opens any project, so assessor links keep working). Steps are reordered so **Scope Summary comes before the estimate**: 1 Client & Project → 2 Scope Summary → 3 Component Range Estimate → 4 Request Assessors → 5 DA Writer. The DA Writer hand-off sits at the end of step 4 (and step 3 for non-admins). **Autosave throughout**: the old New Intake form and its Create button are gone. Switching projects or modes immediately sends any Target Investment, estimate or range save that's still waiting, and closing the tab with an unsaved change asks first. Give Your Ranges keeps autosave-as-draft plus Submit, same as LOD's assessments.
