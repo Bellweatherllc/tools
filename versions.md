@@ -12,12 +12,12 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v86 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v87 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v12 |
-| DA Writer | `da-writer.html` | v7 |
-| Scope Outline Writer | `scope-outline-writer.html` | v2 |
-| CA Writer | `ca-writer.html` | v4 (CA Scope; Agreement PDF still to build) |
+| Intake & Estimating | `intake-estimating.html` | v13 |
+| DA Writer | `da-writer.html` | v8 |
+| Scope Outline Writer | `scope-outline-writer.html` | v3 |
+| CA Writer | `ca-writer.html` | v5 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v1 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
@@ -90,6 +90,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — **Text color: three swatches, black / red / blue**, per Byron. They replace the free color picker in every rich-text editor: Intake & Estimating v12 → v13, DA Writer v7 → v8, Scope Outline Writer v2 → v3, CA Writer v4 → v5, Projects Manager v86 → v87. The colors are `#282828`, `#dc2626` and `#1d4ed8`. **Bug fixed along the way:** text color was never saved. Chrome wrote `<font color>`, which every sanitizer strips. The swatches now apply color with `styleWithCSS`, so it's written as `<span style="color:…">`, which is kept. The sanitizers also stop double-wrapping an already-colored span. Colors set before today were lost on save, so there's nothing to migrate.
 - **2026-12-13** — **Ask Claude on every scope field, and a project message board**, per Byron. **Intake & Estimating v11 → v12, DA Writer v6 → v7, Scope Outline Writer v1 → v2, CA Writer v3 → v4, Projects Manager v85 → v86, Tool Index v39 → v40; new Project Messages v1 and Azure Function `scopeAssist`.**
   - **Ask Claude** (new shared `lib/scope-ai.js`). There's a prompt box under every scope editor: Scope Summary and Client Profile (I&E), DA Scope (DA Writer), Scope Outline, CA Scope, and all five rich editors in Projects Manager. Type or paste an instruction or notes. Claude returns the whole field revised, shown as a preview with **Use this / Try again / Discard**. Use this puts it in the editor through the editor's own input event, so the normal autosave writes it. **Undo** puts the old text back the same way, and the editor stays hand-editable throughout. Each stage sends the previous stage's text as reference: DA Scope ← Scope Summary, Scope Outline ← DA Scope, CA Scope ← Scope Outline. An answer that arrives after a project switch is set aside. Claude's HTML is parsed inert and stripped of scripts and on* attributes before the page's sanitizer runs.
   - **Azure Function `scopeAssist`** (`claude-opus-5-5`, effort medium, structured output, server-side refusal fallback). Same caller check as `coPricing`: the person's Microsoft token must open BWCore. Key in the App Setting **`ANTHROPIC_API_SALES_KEY`**, falling back to `ANTHROPIC_API_KEY`; optional `ANTHROPIC_SALES_WORKSPACE_ID`. Open `…/api/scopeAssist` in a browser for a health check.
