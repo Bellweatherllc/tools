@@ -14,6 +14,7 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v77 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v90 |
+| DA Writer | `da-writer.html` | v1 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -51,7 +52,7 @@ Last updated: 2026-12-13
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v34 |
+| BW Tool Index | `bw-tool-index.html` | v35 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -84,6 +85,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-13** — New: **DA Writer** (`da-writer.html`, v1), BW Tool Index v34 → v35. Framework for generating a Design & Development Agreement PDF, per Byron. Pulls the project's locked Scope Summary and agreed Target Investment (both read-only, authored elsewhere — Projects Manager and LOD respectively), proposes a Payment Schedule and a Project Schedule (both fully editable, manual controls throughout), then assembles a PDF. Two new, independent SharePoint columns on `CORE_Projects` (self-provisioned on first use, same `ensureColumn` pattern as LOD): `ProposedInvoiceSchedule` and `ProposedProjectSchedule` — deliberately separate from the existing `DesignInvoiceSeed`/`DesignInvoices` mechanism in `project-pipeline.html`, which stays untouched. The payment-schedule default formula and the PDF's boilerplate text (Design Deliverables, Additional Terms, the Target Investment and Payment Schedule explanatory paragraphs) are both transcribed from a real signed DA Byron provided, not invented — that document's own language states the real policy: installments released "approximately every 6 weeks," with the payment due at Construction Agreement signing set as "the balance required for the total payments to equal 30% of the Construction Agreement amount." Default: 3 even installments at that cadence from an expected DA-signing date, totaling the chosen % of Target Investment, plus a final TBD "Construction Agreement Signing" balancing row — every control (count, cadence, %, anchor date, and every row) is directly editable per project. PDF generation uses jsPDF 2.5.1 (same CDN version `selections/design.html` already uses) with the real Bellweather letterhead (`HorizontalLogo-B.svg`, `CircleSeal-B.svg`, converted to PNG via canvas for embedding). Scope Summary's rich HTML is rendered into the PDF as plain paragraphs/bullets (formatting like bold is not preserved in v1 — a reasonable framework-stage simplification, not a final-polish renderer). No e-signature integration — generates a draft PDF for download; sending it out is still a manual step, same division of labor as every other CORE/Buildertrend boundary in this system.
 
 - **2026-12-13** — Projects Manager v76 → v77, Levels of Development v89 → v90: Sales Pictures still 400'd after the v76 fix — the real cause was the `ProjectId` column's actual internal name not matching what was typed (same bug class as `FieldMechanic` earlier: a typed space becomes `_x0020_`), and Graph's write endpoint apparently tolerated the mismatch on upload while `$select`/`$filter` correctly rejected it on read. Both tools now **discover the real field names at runtime** (`salesPicturesFields()`, fetched once from the library's columns and cached) instead of hardcoding `ProjectId`/`SortOrder` — a fuzzy match against `/project.?id/i` and `/sort.?order/i`. Also added, per Byron: **delete** (already built, just unreachable while loading crashed — confirmed working now), **reorder** (‹ › buttons per picture, admin mode, renumbers `SortOrder` by position — only appears if a SortOrder-like column is actually found), and **preview** (click a thumbnail for a full-screen lightbox with the large thumbnail and an "Open original" link, instead of jumping straight to the SharePoint file page).
 
