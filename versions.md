@@ -13,7 +13,7 @@ Last updated: 2026-12-13
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v85 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v95 |
+| Levels of Development | `levels-of-development.html` | v96 |
 | Intake & Estimating | `intake-estimating.html` | v3 |
 | DA Writer | `da-writer.html` | v3 |
 | CA Writer | `ca-writer.html` | v1 (placeholder) |
@@ -88,6 +88,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — Levels of Development v95 → v96: browser tab title shortened from "Bellweather – Levels of Development" to "LOD", per Byron.
 - **2026-12-13** — Levels of Development v94 → v95: confirmed working — admin mode now correctly recognizes Byron. Two more per Byron: removed the dead "📋 View Estimate" button (and its `EstimateUrl`/`estimateUrl` plumbing) from the Assess panel; added a **Component Estimate Range** card (admin-only, same sensitivity reasoning as the real thing) as an explicit placeholder — components are defined by Sales in Intake & Estimating, so this just links there (`intake-estimating.html?project=<id>`) rather than mirroring data from a feature still settling.
 - **2026-12-13** — Levels of Development v93 → v94, Intake & Estimating v2 → v3: the v93 admin check (`CORE_TeamMembers.PipelineRole` via a `$filter` on `WorkEmail`) silently failed to match Byron's own account — Analysis stayed hidden even in admin mode, and Intake & Estimating's admin-only Component Estimate Range cards never showed either. Both tools now match the same robust way Selections' admin switch does (`lib/selections-nav.js` `admRole()`): several possible MSAL identity claims, both email-column spellings this codebase has used (`WorkEmail` and `email`), and an exact-name fallback, fetched and matched client-side against the (small) team roster instead of one single-column server `$filter`. Also, per Byron, on LOD: **CA Value removed** (Assess panel and the Analysis header — redundant, not used); **Sales Pictures merged into the Address block** instead of its own card; **Client Profile now comes before Scope Summary**; **Target Investment is read-only** here now (its editable input and autosave were removed entirely) — authored in **Intake & Estimating** instead, which gets a new admin-only Target Investment card writing to the same `TargetInvestmentDisplay` field DA Writer and LOD already read. A **Client Bullseye** graphic is noted as planned on both screens (built in Intake & Estimating, shown in LOD's Client Profile card) — not built yet.
 - **2026-12-13** — Levels of Development v92 → v93: the Analysis tab is now genuinely admin-only, per Byron, not just hideable by the `adminMode` checkbox anyone can tick. `fetchCurrentUser()` now also checks `CORE_TeamMembers.PipelineRole`, the same real access-control check Selections' admin archive switch uses (`currentUser.isAdmin`); the Analysis nav tab stays hidden and `switchTab('summary')` itself refuses unless that's true, so it can't be reached by calling it directly either. What Analysis actually shows is unchanged — Byron's revising that separately, later.
