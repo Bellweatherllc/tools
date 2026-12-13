@@ -73,6 +73,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .ce-field label{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--slate);margin-bottom:5px;}
 .ce-field input{width:100%;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-size:13px;font-family:inherit;background:var(--marble);}
 .ce-field input:focus{outline:none;border-color:var(--navy);}
+#tiAmount:focus{outline:none;border-color:var(--navy);}
 
 .ce-item{border:1.5px solid var(--linen);border-radius:8px;padding:12px 14px;margin-bottom:10px;}
 .ce-item-row1{display:grid;grid-template-columns:140px 1fr 140px 26px;gap:8px;align-items:center;margin-bottom:8px;}
@@ -132,13 +133,14 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 <div id="app">
   <div class="card">
     <div class="card-title">Still planned</div>
-    <p>Component Estimate Range is built below. The rest of Intake &amp; Estimating isn't yet:</p>
+    <p>Target Investment and Component Estimate Range are built below. The rest of Intake &amp; Estimating isn't yet:</p>
     <ul>
       <li>Client Profile, and the client analysis built from it</li>
+      <li>Client Bullseye — a graphic built here, shown in LOD's Client Profile card</li>
       <li>Sales Pictures</li>
       <li>Scope Summary — the first draft of scope, later carried forward and locked once DA Writer starts DA Scope from it</li>
     </ul>
-    <p class="muted">These three are still live in Projects Manager today; they move here later.</p>
+    <p class="muted">Client Profile, Sales Pictures and Scope Summary are still live in Projects Manager today; they move here later.</p>
   </div>
 
   <div class="picker-row picker-list">
@@ -153,6 +155,13 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
         <div class="proj-hd-addr" id="pvAddr"></div>
       </div>
       <button class="proj-hd-switch" id="switchBtn">Switch project</button>
+    </div>
+
+    <div class="card" id="tiCard" style="display:none">
+      <div class="card-title">Target Investment <span class="admin-pill">Admin</span></div>
+      <div class="card-note">Authored here now, not in Levels of Development — LOD just mirrors it.</div>
+      <input type="text" id="tiAmount" placeholder="$950,000 or $900,000 – $950,000" style="width:280px;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-size:13px;font-family:inherit;background:var(--marble)">
+      <div style="margin-top:8px"><span class="save-status" id="tiStatus"></span></div>
     </div>
 
     <div class="card" id="ceAuthorCard" style="display:none">
@@ -217,7 +226,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v2';
+const CORE_VERSION='v3';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -297,6 +306,8 @@ async function loadProjects(){
       name:f.ProjectName||f.ClientName||f.Title||('Project #'+item.id),
       address:f.Address||'',
       stage:f.PipelineStage||'',
+      // Same field Levels of Development reads — authored here now, LOD just mirrors it.
+      targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       componentEstimates: ce || {soldLow:null,soldHigh:null,refundTrigger:null,items:[]},
       requestedRangeAssessors,
     };
@@ -334,19 +345,29 @@ function groupedAssessorRoster(){
 async function fetchCurrentUser(){
   try{
     const acct=SherpaAuth.getAccount()||{};
+    const cl=acct.idTokenClaims||{};
     const email=acct.username||'';
     currentUser.email=email;
     currentUser.name=acct.name||email;
-    const url=`${TEAM_MEMBERS_BASE}?$expand=fields&$select=id,fields&$filter=fields/WorkEmail eq '${encodeURIComponent(email)}'&$top=1`;
-    const data=await SherpaAuth.graph(url,{headers:{'Prefer':'HonorNonIndexedQueriesWarningMayFailRandomly'}});
-    const item=(data.value||[])[0];
-    if(item){
-      const f=item.fields;
-      currentUser.name=f.Title||currentUser.name;
-      currentUser.dept=f.Department||f.Role||'';
+    // Matched the same robust way Selections' admin switch does (lib/selections-nav.js
+    // admRole()): several possible identity claims, both email-column spellings this
+    // codebase has used, and a name fallback — a single $filter on one guessed column
+    // name silently failed to find Byron's own record elsewhere (LOD), so this does
+    // the same client-side match against the whole (small) roster instead.
+    const ids=[acct.username,cl.preferred_username,cl.email,cl.upn].map(v=>String(v||'').trim().toLowerCase()).filter(Boolean);
+    const me=String(acct.name||'').trim().toLowerCase();
+    const data=await SherpaAuth.graph(TEAM_MEMBERS_URL);
+    const rows=(data.value||[]).map(r=>r.fields||{});
+    const hit=rows.find(f=>{
+      const cands=[f.WorkEmail,f.email].filter(Boolean).join(';').toLowerCase().split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+      return cands.some(x=>ids.includes(x));
+    })||rows.find(f=>{ const n=String(f.EmployeeName||f.Title||'').trim().toLowerCase(); return n&&n===me; });
+    if(hit){
+      currentUser.name=hit.Title||hit.EmployeeName||currentUser.name;
+      currentUser.dept=hit.Department||hit.Role||'';
       // Real access control (CORE_TeamMembers.PipelineRole), not a self-toggle —
       // same check Selections' admin switch and LOD's Analysis gate use.
-      currentUser.isAdmin=String(f.PipelineRole||'').trim().toLowerCase()==='admin';
+      currentUser.isAdmin=String(hit.PipelineRole||'').trim().toLowerCase()==='admin';
     }
   }catch(e){ /* fall back to MSAL display name, non-admin */ }
 }
@@ -381,12 +402,37 @@ function selectProject(id){
   document.getElementById('projView').style.display='';
   document.getElementById('pvName').textContent=p.clientName||p.name;
   document.getElementById('pvAddr').textContent=p.address||'—';
+  document.getElementById('tiCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('ceAuthorCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('assessorsCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('resultsCard').style.display=currentUser.isAdmin?'':'none';
-  if(currentUser.isAdmin){ renderCeAuthor(p); renderAssessorRoster(p); loadResults(p); }
+  if(currentUser.isAdmin){
+    document.getElementById('tiAmount').value=p.targetInvestment||'';
+    renderCeAuthor(p); renderAssessorRoster(p); loadResults(p);
+  }
   renderGiveRanges(p);
   checkForExistingRangeSubmission(p);
+}
+let _tiSaveTimer=null;
+document.getElementById('tiAmount').addEventListener('input',()=>{
+  const statusEl=document.getElementById('tiStatus');
+  statusEl.textContent='Unsaved…'; statusEl.className='save-status';
+  clearTimeout(_tiSaveTimer);
+  _tiSaveTimer=setTimeout(saveTargetInvestment,1000);
+});
+async function saveTargetInvestment(){
+  if(!currentProj) return;
+  const statusEl=document.getElementById('tiStatus');
+  const value=document.getElementById('tiAmount').value.trim();
+  statusEl.textContent='Saving…';
+  try{
+    await SherpaAuth.graph(`${ITEM_BASE}/${currentProj.id}/fields`,{method:'PATCH',body:JSON.stringify({TargetInvestmentDisplay:value})});
+    currentProj.targetInvestment=value;
+    statusEl.textContent='Saved.'; statusEl.className='save-status';
+    setTimeout(()=>{ if(statusEl.textContent==='Saved.') statusEl.textContent=''; },2000);
+  }catch(e){
+    statusEl.textContent='Save failed — '+(e.message||e); statusEl.className='save-status err';
+  }
 }
 
 // ── Component Estimate authoring (admin) ──
