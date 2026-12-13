@@ -12,13 +12,13 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v87 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v88 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v16 |
-| DA Writer | `da-writer.html` | v10 |
-| Scope Outline Writer | `scope-outline-writer.html` | v5 |
-| CA Writer | `ca-writer.html` | v7 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v3 |
+| Intake & Estimating | `intake-estimating.html` | v17 |
+| DA Writer | `da-writer.html` | v11 |
+| Scope Outline Writer | `scope-outline-writer.html` | v6 |
+| CA Writer | `ca-writer.html` | v8 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v4 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -90,6 +90,17 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — **Set the Number, Price Gap, solar system (alignment doc step 11), and Client Email**, per Byron. Admin is the sales manager. **Intake & Estimating v16 → v17; Projects Manager v87 → v88; DA Writer v10 → v11, Scope Outline Writer v5 → v6, CA Writer v7 → v8 and Project Messages v3 → v4 for the shared nav and thread libraries.**
+  - **New step 8, Set the Number** (admin), opens once Triage is marked reviewed. It holds:
+    - The Recommended Target Investment, still `TargetInvestmentDisplay`, which LOD and DA Writer read.
+    - Lowest defensible and Ceiling.
+    - What the gap closes by: budget, price buffer, scope/VE, allowances, TBDs.
+    - The gap strategy.
+    - The Sold range and the DA Writer hand-off, moved here from Triage.
+  - **Price Gap** is drawn live on one dollar axis: the team composite (from Triage), the First Range, the set number (lowest–ceiling with the recommendation marked), and the Stated Budget as a dashed line. It states the gap to the budget and where the recommendation sits against the team range. It warns when the recommendation is below the team range, especially when the budget is too (the budget may be dragging it down), when lowest or ceiling contradict it, and when there's no Stated Budget.
+  - **Solar System:** exactly one sun and up to six planets (seven bodies at most). Each has a name (picked from the doc's candidate list or typed), an orbit (close, middle, far), an owner, a weekly yes/no orbit check (pre-filled from the doc for listed candidates) and moons. Stars and Pluto are kept as text. A 2D orbit drawing sits alongside.
+  - **Storage:** all of the above except the recommendation is `NumberDecision` JSON on `CORE_Projects`, money in integer cents. The nav check needs both a recommendation and a named sun.
+  - **Client Email** is a new required field on Client & Project. It's filled from HubSpot on take-in, stored in `ClientEmail` (self-provisioned), and editable in Projects Manager v88 next to Client Name. Projects Manager creates the column before its first save if it's missing.
 - **2026-12-13** — **Triage (alignment doc step 9), without Claude yet**, per Byron. Admin = the sales manager. **Intake & Estimating v15 → v16; DA Writer v9 → v10, Scope Outline Writer v4 → v5, CA Writer v6 → v7 and Project Messages v2 → v3 for the shared nav and thread libraries.** Step 7 Results became **Triage** (old `?step=results` links open it).
   - **Computed live** from `CORE_ComponentRanges`, with the salesperson's First Range counted as their entry:
     - Per-line median low/high and spread (midpoint range ÷ median midpoint; under 5% tight, 5–15% moderate, over 15% wide).
