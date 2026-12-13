@@ -92,9 +92,11 @@
   .guide-text strong{color:var(--navy);}
   .guide-edit{width:100%;border:1.5px solid var(--pink-admin-border);border-radius:6px;padding:10px 12px;font-family:'DM Sans',sans-serif;font-size:12px;color:var(--navy);background:white;resize:vertical;min-height:80px;margin-bottom:18px;line-height:1.7;}
   [contenteditable]:empty:before{content:attr(data-placeholder);color:var(--silver);}
-  #pmeta-scope-view p{margin:0 0 10px;}
-  #pmeta-scope-view p:last-child{margin-bottom:0;}
-  #pmeta-scope-view ul,#pmeta-scope-view ol{margin:0 0 10px;padding-left:20px;}
+  .rt-view p{margin:0 0 10px;}
+  .rt-view p:last-child{margin-bottom:0;}
+  .rt-view ul,.rt-view ol{margin:0 0 10px;padding-left:20px;}
+  .sales-pics-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:6px;}
+  .sales-pic-thumb{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid var(--cloud);background:var(--snow);cursor:pointer;}
   .rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--cloud);background:var(--white);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;}
   .rt-btn:hover{background:var(--snow);}
   /* v78: Assess split layout — Scope (left, pinned) vs. ratings/notes/submit
@@ -379,7 +381,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v87</span>
+      <span class="header-version">v88</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -466,7 +468,18 @@
         <div class="card" id="assess-scope-card" style="display:none">
           <div class="card-title" style="font-size:14px;margin-bottom:2px">Scope Summary</div>
           <div style="font-size:12px;color:var(--silver);line-height:1.5;margin-bottom:8px">What's actually being built — pulled automatically from the Scope Summary field in Projects Manager.</div>
-          <div id="pmeta-scope-view" style="font-size:13px;color:var(--navy);line-height:1.7"></div>
+          <div id="pmeta-scope-view" class="rt-view" style="font-size:13px;color:var(--navy);line-height:1.7"></div>
+        </div>
+        <div class="card" id="assess-client-profile-card" style="display:none">
+          <div class="card-title" style="font-size:14px;margin-bottom:2px">Client Profile</div>
+          <div style="font-size:12px;color:var(--silver);line-height:1.5;margin-bottom:8px">Who they are and how they work — authored in the Estimating Tool.</div>
+          <div id="pmeta-client-profile-view" class="rt-view" style="font-size:13px;color:var(--navy);line-height:1.7"></div>
+        </div>
+        <div class="card" id="assess-sales-pics-card" style="display:none">
+          <div class="card-title" style="font-size:14px;margin-bottom:2px">Sales Pictures</div>
+          <div style="font-size:12px;color:var(--silver);line-height:1.5;margin-bottom:8px">Uploaded from Projects Manager — click a picture to view it full size.</div>
+          <div id="pmeta-sales-pics" class="sales-pics-grid"></div>
+          <div id="pmeta-sales-pics-empty" style="font-size:13px;color:var(--silver);font-style:italic">No sales pictures uploaded yet.</div>
         </div>
       </div>
       <div id="assess-divider" data-tip="Drag to resize"></div>
@@ -682,7 +695,7 @@ function toggleAdminMode(){
   renderAssessBlocks();
   const selectedId = document.getElementById('assess-project')?.value;
   const proj = selectedId && spProjects.find(p=>p.id===selectedId);
-  if(proj){ renderScopeOfWork(proj); renderTargetInvestment(proj); renderRequestedAssessors(proj); }
+  if(proj){ renderScopeOfWork(proj); renderClientProfile(proj); renderTargetInvestment(proj); renderRequestedAssessors(proj); }
 }
 
 // ══════════════════════════════════════════════════ TABS ═══════
@@ -708,7 +721,9 @@ const SP_CONFIG = {
   configUrl:      'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/PB_Config/items',
   assessmentsUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/PB_Assessments/items',
   teamMembersUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_TeamMembers/items',
-  coreConfigUrl:  'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Config/items'
+  coreConfigUrl:  'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Config/items',
+  // Sales Pictures — read-only here, uploaded from core-projects-manager.html.
+  salesPicturesUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/items'
 };
 
 // ══════════════════════════════════════════════════ SAMPLE PROJECT ══
@@ -734,7 +749,8 @@ const MOCK_PROJECT = {
     'Outdoor living area: covered porch and rear patio hardscape',
     'Selective structural work to open the existing kitchen/dining wall',
     'New HVAC zone for the addition; existing systems otherwise remain',
-  ].map(b=>`<li>${b}</li>`).join('')+'</ul>'
+  ].map(b=>`<li>${b}</li>`).join('')+'</ul>',
+  clientProfileHTML: '<p>Detail-oriented and <b>highly engaged</b> throughout design — wants to review every major decision, but trusts the team on execution once a direction is set.</p>'
 };
 const MOCK_ASSESSMENTS = [
   { id:'mock-1', projectId: MOCK_PROJECT_ID, assessorName:'Alex Rivera', assessorDept:'Design', submittedDate:'9/10/2026',
@@ -1157,6 +1173,11 @@ async function fetchProjects() {
         // Pulled from core-projects-manager.html's dedicated Scope Summary field
         // (ScopeSummary, Enhanced rich text) — LOD only displays it, never writes it.
         scopeHTML: f.ScopeSummary || '',
+        // Client Profile — same read-only-mirror pattern as scopeHTML above.
+        // ClientProfile is an older field (Trello-imported), upgraded to rich text in
+        // core-projects-manager.html v74; will eventually be authored in the
+        // not-yet-built Estimating Tool, per Byron.
+        clientProfileHTML: f.ClientProfile || '',
         // Who's been asked to assess this project — see renderRequestedAssessors().
         requestedAssessors: (() => { try { return f.LODRequestedAssessors ? JSON.parse(f.LODRequestedAssessors) : []; } catch(e) { return []; } })()
       };
@@ -1445,9 +1466,11 @@ function onProjectSelected(){
   const panel = document.getElementById('project-meta-panel');
   const alreadyEl = document.getElementById('already-assessed');
   const scopeCard = document.getElementById('assess-scope-card');
-  if(!id){ panel.style.display='none'; alreadyEl.style.display='none'; scopeCard.style.display='none'; setAutosaveStatus('off'); return; }
+  const clientProfileCard = document.getElementById('assess-client-profile-card');
+  const salesPicsCard = document.getElementById('assess-sales-pics-card');
+  if(!id){ panel.style.display='none'; alreadyEl.style.display='none'; scopeCard.style.display='none'; clientProfileCard.style.display='none'; salesPicsCard.style.display='none'; setAutosaveStatus('off'); return; }
   const proj = spProjects.find(p => p.id === id);
-  if(!proj){ panel.style.display='none'; alreadyEl.style.display='none'; scopeCard.style.display='none'; setAutosaveStatus('off'); return; }
+  if(!proj){ panel.style.display='none'; alreadyEl.style.display='none'; scopeCard.style.display='none'; clientProfileCard.style.display='none'; salesPicsCard.style.display='none'; setAutosaveStatus('off'); return; }
   document.getElementById('pmeta-address').textContent  = proj.address  || '—';
   document.getElementById('pmeta-cavalue').textContent  = proj.caValue  || '—';
   const mapPin = document.getElementById('pmeta-map-pin');
@@ -1459,6 +1482,8 @@ function onProjectSelected(){
   }
   renderTargetInvestment(proj);
   renderScopeOfWork(proj);
+  renderClientProfile(proj);
+  renderSalesPictures(proj);
   renderRequestedAssessors(proj);
   renderAlreadyAssessed(id);
   // Estimate link — live when URL exists, placeholder otherwise
@@ -1482,6 +1507,8 @@ function onProjectSelected(){
   panel.style.display = 'flex';
   panel.style.display = '';
   scopeCard.style.display = '';
+  clientProfileCard.style.display = '';
+  salesPicsCard.style.display = '';
   clearRatingsAndNotes();
   if(id === MOCK_PROJECT_ID){
     applySampleAssessment();
@@ -1651,6 +1678,60 @@ function renderScopeOfWork(proj){
   viewEl.innerHTML = (proj.scopeHTML && proj.scopeHTML.trim())
     ? proj.scopeHTML
     : '<p style="color:var(--silver)">Waiting on Scope Summary to be completed.</p>';
+}
+
+function renderClientProfile(proj){
+  const viewEl = document.getElementById('pmeta-client-profile-view');
+  viewEl.innerHTML = (proj.clientProfileHTML && proj.clientProfileHTML.trim())
+    ? proj.clientProfileHTML
+    : '<p style="color:var(--silver)">Waiting on Client Profile to be completed.</p>';
+}
+
+// Sales Pictures — read-only gallery, uploaded from core-projects-manager.html into
+// the CORE_SalesPictures document library (ProjectId text column ties each picture to
+// its CORE_Projects item id). LOD never uploads or deletes, only displays.
+async function renderSalesPictures(proj){
+  const grid = document.getElementById('pmeta-sales-pics');
+  const empty = document.getElementById('pmeta-sales-pics-empty');
+  if(!grid || !empty) return;
+  grid.innerHTML = '';
+  if(proj.id === MOCK_PROJECT_ID){
+    empty.textContent = 'Sample project — no sales pictures.';
+    empty.style.display = '';
+    return;
+  }
+  try{
+    const data = await graphFetch(`${SP_CONFIG.salesPicturesUrl}?$filter=fields/ProjectId eq '${proj.id}'&$expand=fields($select=ProjectId,SortOrder),driveItem($select=id,name,webUrl)&$top=200`);
+    const items = (data.value || []).slice().sort((a,b)=>(a.fields?.SortOrder||0)-(b.fields?.SortOrder||0));
+    empty.style.display = items.length ? 'none' : '';
+    if(!items.length) empty.textContent = 'No sales pictures uploaded yet.';
+    for(const it of items){
+      const d = it.driveItem || {};
+      const a = document.createElement('a');
+      a.href = d.webUrl || '#';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const img = document.createElement('img');
+      img.className = 'sales-pic-thumb';
+      img.alt = d.name || '';
+      a.appendChild(img);
+      grid.appendChild(a);
+      salesPicThumbUrl(it.id).then(url => { if(url) img.src = url; }).catch(()=>{});
+    }
+  } catch(e){
+    empty.textContent = 'Couldn’t load sales pictures — ' + (e.message || e);
+    empty.style.display = '';
+  }
+}
+async function salesPicThumbUrl(listItemId){
+  for(const sz of ['large','medium']){
+    try{
+      const t = await graphFetch(`${SP_CONFIG.salesPicturesUrl}/${listItemId}/driveItem/thumbnails?$select=${sz}`);
+      const x = t?.value?.[0]?.[sz];
+      if(x?.url) return x.url;
+    } catch(e){}
+  }
+  return null;
 }
 
 // Formats a <input type=date> value ("YYYY-MM-DD") for the message text —
