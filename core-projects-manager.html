@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg?v=6">
 <link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/scope-ai.js"></script>
 <style>
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap;}
@@ -1060,7 +1061,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v85';
+const MGR_VERSION='v86';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1597,7 +1598,7 @@ function buildDetailPanel(p){
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
           <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
         </div>
-        <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
+        <div class="scope-rt-edit" id="ef-${f.k}-${id}" data-ai-field="${f.k}" data-ai-label="${f.l}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
       </div>`;
       return `<div class="detail-notes-section">
         <label>${f.l}</label>
@@ -1649,7 +1650,7 @@ function buildDetailPanel(p){
   // matches and DesignScope keeps round-tripping between them (it was already upgraded
   // to an Enhanced-rich-text SharePoint column by LOD; the other three Scope columns
   // need the same upgrade in SharePoint before they'll hold real formatting).
-  const scopeFields=[{k:'ScopeSummary',l:'Scope Summary',lockKey:'ScopeSummaryLocked'},{k:'DesignScope',l:'DA Scope'},{k:'ScopeOutlineText',l:'Scope Outline'},{k:'CAScope',l:'CA Scope'}]; // v72: Scope Summary added ahead of DA Scope
+  const scopeFields=[{k:'ScopeSummary',l:'Scope Summary',lockKey:'ScopeSummaryLocked',lockMsg:'carried forward to DA Scope in DA Writer'},{k:'DesignScope',l:'DA Scope'},{k:'ScopeOutlineText',l:'Scope Outline',lockKey:'ScopeOutlineLocked',lockMsg:'carried forward to CA Scope in CA Writer'},{k:'CAScope',l:'CA Scope'}]; // v86: Scope Outline locks once CA Writer starts CA Scope from it // v72: Scope Summary added ahead of DA Scope
   const scopeBlocks=scopeFields.map(f=>{
     const v=p[f.k]||'';
     const locked=!!(f.lockKey&&p[f.lockKey]);
@@ -1662,13 +1663,13 @@ function buildDetailPanel(p){
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
         <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
       </div>
-      <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
+      <div class="scope-rt-edit" id="ef-${f.k}-${id}" data-ai-field="${f.k}" data-ai-label="${f.l}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
     </div>`;
     // v85: once DA Writer carries a field's content forward into the next stage
     // (Scope Summary → DA Scope so far), that field locks — the next stage's field
     // is the one still being revised, so the old one shouldn't drift out of sync.
     return `<div class="detail-notes-section" style="margin-top:10px">
-      <label>${f.l}${locked?' <span style="font-weight:400;font-style:italic;color:var(--teak)">(locked — carried forward to DA Scope in DA Writer)</span>':''}</label>
+      <label>${f.l}${locked?' <span style="font-weight:400;font-style:italic;color:var(--teak)">(locked — ${f.lockMsg})</span>':''}</label>
       <div class="long-text-read${v?'':' empty'}">${v?v:'—'}</div>
     </div>`;
   }).join('');
@@ -1725,7 +1726,8 @@ function buildDetailPanel(p){
 const NEW_COLUMNS=[
   {name:'InitialDesignSigningDate', displayName:'Design Signing Date',  dateTime:{displayAs:'default',format:'dateOnly'}},
   {name:'ScopeSummary',             displayName:'Scope Summary',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v72 field, v73 rich text
-  {name:'ScopeSummaryLocked',       displayName:'Scope Summary Locked',  boolean:{}}, // v85 — set true by DA Writer once DA Scope is started from it; also self-provisioned there
+  {name:'ScopeSummaryLocked',       displayName:'Scope Summary Locked',  boolean:{}},
+  {name:'ScopeOutlineLocked',       displayName:'Scope Outline Locked',  boolean:{}}, // v86 — set true by CA Writer once CA Scope is started from it; also self-provisioned there // v85 — set true by DA Writer once DA Scope is started from it; also self-provisioned there
   {name:'DesignScope',              displayName:'DA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73: matches the Enhanced-rich-text upgrade LOD already applied
   {name:'ScopeOutlineText',         displayName:'Scope Outline',         text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v69 — free text, distinct from the ScopeOutline URL/doc-link column below; v73 rich text
   {name:'CAScope',                  displayName:'CA Scope',              text:{allowMultipleLines:true,linesForEditing:6,richText:true}}, // v73 rich text
@@ -2179,6 +2181,12 @@ function sanitizeScopeHtml(html){
   });
   return tmp.innerHTML.trim();
 }
+// v86: "Ask Claude" under every rich-text editor (lib/scope-ai.js → scopeAssist Azure Function).
+// The detail panel is re-rendered often, so autoAttach watches for new editors. Claude's
+// version goes in only on Use this, through the editor's own oninput (autoSaveDebounced).
+ScopeAI.configure({getToken});
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',startScopeAI); else startScopeAI();
+function startScopeAI(){ ScopeAI.autoAttach('.scope-rt-edit',el=>({field:el.dataset.aiField,label:el.dataset.aiLabel,sanitize:sanitizeScopeHtml})); }
 function onScopeRichPaste(e){
   e.preventDefault();
   const html = e.clipboardData.getData('text/html');

@@ -420,6 +420,8 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="lib/sherpa-auth.js"></script>
 <script src="lib/sales-nav.js"></script>
+<script src="lib/scope-ai.js"></script>
+<script src="lib/project-thread.js"></script>
 <script>
 'use strict';
 // INTAKE & ESTIMATING — v2 adds Component Estimate Range: a blind peer survey
@@ -436,7 +438,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v11';
+const CORE_VERSION='v12';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -630,6 +632,7 @@ function setMode(mode){
   if(currentMode==='intake'){
     flushPendingSaves();
     currentProj=null; _spLoadSeq++;
+    ProjectThread.setProject('');
     document.getElementById('projView').style.display='none';
     history.replaceState(null,'',location.pathname+'?mode=intake');
     document.getElementById('hsNotConfigured').style.display=_hsUrl?'none':'';
@@ -782,6 +785,7 @@ document.getElementById('switchBtn').addEventListener('click',()=>{
   flushPendingSaves();
   currentProj=null;
   _spLoadSeq++;
+  ProjectThread.setProject('');
   document.getElementById('projView').style.display='none';
   history.replaceState(null,'',location.pathname+'?mode=working');
   document.getElementById('projSearch').value='';
@@ -811,6 +815,7 @@ function selectProject(id){
   if(currentMode!=='working') setMode('working');
   renderProjHeader(p);
   SalesNav.update({projectId:p.id,isAdmin:currentUser.isAdmin});
+  ProjectThread.setProject(p.id,p.clientName||p.name);
   document.getElementById('tiCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('ceAuthorCard').style.display=currentUser.isAdmin?'':'none';
   document.getElementById('resultsCard').style.display=currentUser.isAdmin?'':'none';
@@ -849,6 +854,7 @@ function goStep(step){
   if(step==='assessors'&&!currentUser.isAdmin) step='estimate';
   currentStep=step;
   SalesNav.update({current:step});
+  ProjectThread.setStage(step);
   document.querySelectorAll('.step-panel').forEach(pn=>pn.classList.toggle('active',pn.dataset.panel===step));
   if(currentProj){
     const u=new URL(location.href);
@@ -1064,10 +1070,18 @@ function scheduleFieldSave(field,projKey,statusId,html){
 }
 wireRichEditor('cpEdit',html=>scheduleFieldSave('ClientProfile','clientProfile','cpStatus',html));
 wireRichEditor('ssEdit',html=>scheduleFieldSave('ScopeSummary','scopeSummary','ssStatus',html));
+// v12: "Ask Claude" under both rich editors (lib/scope-ai.js → scopeAssist Azure Function).
+// Claude's version goes in only on Use this, through the editor's own input event, so the
+// autosave above writes it like any hand edit.
+const aiCtx=()=>currentProj?{client:currentProj.clientName,project:currentProj.title,address:currentProj.address}:{};
+const aiKey=()=>currentProj&&currentProj.id;
+const cpAI=ScopeAI.attach(document.getElementById('cpEdit'),{field:'ClientProfile',label:'Client Profile',getKey:aiKey,getContext:aiCtx,sanitize:sanitizeRichHtml});
+const ssAI=ScopeAI.attach(document.getElementById('ssEdit'),{field:'ScopeSummary',label:'Scope Summary',getKey:aiKey,getContext:aiCtx,sanitize:sanitizeRichHtml});
 
 function renderClientProfile(p){
   document.getElementById('cpEdit').innerHTML=sanitizeRichHtml(p.clientProfile);
   document.getElementById('cpStatus').textContent='';
+  cpAI.reset();
 }
 function renderScopeSummary(p){
   const locked=p.scopeSummaryLocked;
@@ -1083,6 +1097,7 @@ function renderScopeSummary(p){
     document.getElementById('ssEdit').innerHTML=sanitizeRichHtml(p.scopeSummary);
     document.getElementById('ssStatus').textContent='';
   }
+  ssAI.reset();
 }
 
 // ── Sales Pictures ──
