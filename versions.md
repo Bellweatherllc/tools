@@ -14,11 +14,11 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v87 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v15 |
-| DA Writer | `da-writer.html` | v9 |
-| Scope Outline Writer | `scope-outline-writer.html` | v4 |
-| CA Writer | `ca-writer.html` | v6 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v2 |
+| Intake & Estimating | `intake-estimating.html` | v16 |
+| DA Writer | `da-writer.html` | v10 |
+| Scope Outline Writer | `scope-outline-writer.html` | v5 |
+| CA Writer | `ca-writer.html` | v7 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v3 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -90,6 +90,16 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — **Triage (alignment doc step 9), without Claude yet**, per Byron. Admin = the sales manager. **Intake & Estimating v15 → v16; DA Writer v9 → v10, Scope Outline Writer v4 → v5, CA Writer v6 → v7 and Project Messages v2 → v3 for the shared nav and thread libraries.** Step 7 Results became **Triage** (old `?step=results` links open it).
+  - **Computed live** from `CORE_ComponentRanges`, with the salesperson's First Range counted as their entry:
+    - Per-line median low/high and spread (midpoint range ÷ median midpoint; under 5% tight, 5–15% moderate, over 15% wide).
+    - Outlier entries more than 25% from the median, and declines.
+    - The team composite against the First Range.
+    - Every risk and exploratory note.
+  - **Candidates** (allowance, TBD, exclusion, back to LOD) with an owner and a note, added from a flagged line, a risk, or by hand. Stored as `TriageCandidates` JSON.
+  - **Mark triage reviewed** stamps `TriageReviewed`, which drives the nav check.
+  - **Gate:** on a Lead, Triage stays closed until at least 3 Estimate Rounds besides the salesperson's are submitted (doc row 5 hard stop). Admins can open it anyway.
+  - **Raw submissions**, Target Investment, Sold range and the DA Writer hand-off sit below Triage until Set the Number is built.
 - **2026-12-13** — **Client Bullseye**, per Byron. **Intake & Estimating v14 → v15.** A new card on Client Profile, shown to admins and the project's salesperson only. It has four wedges from the V/TO Target Market (10/30/26): Demographic (6 items), Geographic (2), What They Want (8), How They Think (6). Each wedge's dot sits closer to the center the more of its items are checked, and the center means all of them. The verdict reads Bullseye, Bullseye — geo stretch (Demo and both Psycho wedges at center, per the V/TO), Close fit, or Off target with the categories named. Hints check Home Value against $800k–$1.5M and Stated Budget against $250k–$750k. Checks are stored as `ClientBullseye` JSON on `CORE_Projects` (self-provisioned) under stable ids, so the wording can change later. Positions and the verdict are computed live.
 - **2026-12-13** — **Intake & Estimating follows the Dec 11 alignment outline (first group)**, per Byron. **Intake & Estimating v13 → v14; DA Writer v8 → v9, Scope Outline Writer v3 → v4, CA Writer v5 → v6 and Project Messages v1 → v2 for the shared nav and thread libraries.** Steps are now Client & Project → Client Profile → Scope Summary → First Range → Contributors → Estimate Round → Results (old `?step=assessors` links open Contributors). New `CORE_Projects` columns, self-provisioned: `HomeValue`, `FirstImpression`, `StatedBudget`, `ScopeSummaryConfirmed`, `ScopeConfirmedDate`, `ScopeConfirmedBy`, `FirstRangeDate`. Client & Project adds Home Value, First Impression and Map/Zillow links from the address. Client Profile holds the profile, Sales Pictures and Stated Budget (shown only to admins and the project's salesperson). Scope Summary has a "Homeowner confirmed by email" check; any edit after that clears it. First Range (admin or the project's salesperson): the component list with the salesperson's own blind low–high per line (`firstLow`/`firstHigh` in `ComponentEstimates`; the old single Sales estimate stays in the JSON) and a Lock in button that stamps `FirstRangeDate`. Contributors: the request table and Trello card, with a 3-person minimum outside Sales. Estimate Round: per-line Decline to price, plus comps, cost risks, allowances, cost drivers, exploratory work (what/where/how much/why) and trades to walk early, stored as `_notes` in the `CORE_ComponentRanges` Ranges JSON. Results (admin): first range against each submission, tallies of what contributors named, Target Investment and the Sold range. On a Lead, each step is gated until the earlier steps' required fields are filled in; admins can open a gated step anyway. `lib/sales-nav.js`: 10 steps, stacked labels, `isLead` and `locked` options, and new `doneFromFields` keys. `lib/project-thread.js`: stage labels for the new steps.
 - **2026-12-13** — **Text color: three swatches, black / red / blue**, per Byron. They replace the free color picker in every rich-text editor: Intake & Estimating v12 → v13, DA Writer v7 → v8, Scope Outline Writer v2 → v3, CA Writer v4 → v5, Projects Manager v86 → v87. The colors are `#282828`, `#dc2626` and `#1d4ed8`. **Bug fixed along the way:** text color was never saved. Chrome wrote `<font color>`, which every sanitizer strips. The swatches now apply color with `styleWithCSS`, so it's written as `<span style="color:…">`, which is kept. The sanitizers also stop double-wrapping an already-colored span. Colors set before today were lost on save, so there's nothing to migrate.
