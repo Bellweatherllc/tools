@@ -1064,7 +1064,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v87';
+const MGR_VERSION='v88';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1538,7 +1538,8 @@ function buildDetailPanel(p){
 
   const jobCodeField=textField('JobCode','Job Code',p.JobCode||'');
   const shortDescField=textField('ShortDescription','Short Description',p.ShortDescription||'');
-  const identityGrid=`<div class="detail-grid" style="margin-bottom:0">${clientNameField}${statusField}</div>
+  const clientEmailField=textField('ClientEmail','Client Email',p.ClientEmail||''); // v88 — also collected in Intake & Estimating (from HubSpot on take-in)
+  const identityGrid=`<div class="detail-grid" style="margin-bottom:0">${clientNameField}${clientEmailField}${statusField}</div>
     <div class="detail-grid" style="margin-top:6px;margin-bottom:0">${nameField}${jobCodeField}<div style="grid-column:3/-1">${shortDescField}</div></div>`;
 
   // ── Team section — Sales Person, Designer, PM, Secondary Designer ──
@@ -1746,6 +1747,7 @@ const NEW_COLUMNS=[
   {name:'ScopeOutline',             displayName:'Scope Outline',         text:{}},
   {name:'CAUrl',                    displayName:'CA',                    text:{}},
   {name:'SelectionsSheetUrl',       displayName:'Selections Sheet',      text:{}},
+  {name:'ClientEmail',              displayName:'Client Email',          text:{}}, // v88 — also self-provisioned by Intake & Estimating and before the first save here
 ];
 
 async function setupColumns(){
@@ -2078,9 +2080,19 @@ async function saveMapLocation(itemId,text){
     if(note){ note.textContent='\u26a0 '+(/Latitude|Longitude|GeocodedAddress/.test(e.message)?'CORE_Projects needs Latitude, Longitude and GeocodedAddress columns.':e.message); note.style.color='#b94444'; }
   }
 }
+let _clientEmailColOk=false;
+async function ensureClientEmailColumn(){ // v88: the column may not exist yet if no one has run Setup Columns or saved it in Intake & Estimating
+  if(_clientEmailColOk) return;
+  try{
+    const d=await graphFetch(SP_CONFIG.columnsUrl+'?$select=id,name');
+    if(!(d.value||[]).some(c=>c.name==='ClientEmail')) await graphFetch(SP_CONFIG.columnsUrl,{method:'POST',body:JSON.stringify({name:'ClientEmail',displayName:'Client Email',text:{}})});
+  }catch(e){ /* best effort — the PATCH below surfaces any real error */ }
+  _clientEmailColOk=true;
+}
 async function autoSaveField(itemId,fieldKey,value){
   const proj=allProjects.find(p=>p._id===itemId);
   if(!proj)return;
+  if(fieldKey==='ClientEmail') await ensureClientEmailColumn();
   const msg=document.getElementById('save-all-msg-'+itemId);
   const fieldMsg=document.getElementById('ef-msg-'+fieldKey+'-'+itemId);
   if(msg){msg.textContent='Saving…';msg.className='save-status';msg.style.display='';}
