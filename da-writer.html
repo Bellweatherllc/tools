@@ -131,9 +131,10 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
     </div>
 
     <div class="card">
-      <div class="card-title">Scope Summary <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--slate)">(locked)</span></div>
-      <div class="card-note">Authored in Projects Manager — edit it there, not here.</div>
+      <div class="card-title" id="scopeCardTitle">Scope Summary</div>
+      <div class="card-note" id="scopeCardNote">Authored in Projects Manager — edit it there, not here.</div>
       <div class="rt-view" id="pvScope"></div>
+      <div style="margin-top:10px"><button class="btn" id="startDaScopeBtn" style="display:none">Start DA Scope from Scope Summary</button></div>
     </div>
 
     <div class="card">
@@ -207,7 +208,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // equal 30% of the Construction Agreement amount." Confirm/adjust the defaults
 // below (installment count, cadence, %) if your actual practice differs
 // project to project — every control is editable per project regardless.
-const CORE_VERSION='v2';
+const CORE_VERSION='v3';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -232,6 +233,7 @@ async function ensureDaColumns(){
   const need=[
     {name:'ProposedInvoiceSchedule', displayName:'Proposed Invoice Schedule', text:{allowMultipleLines:true,linesForEditing:6}},
     {name:'ProposedProjectSchedule', displayName:'Proposed Project Schedule', text:{allowMultipleLines:true,linesForEditing:6}},
+    {name:'ScopeSummaryLocked',      displayName:'Scope Summary Locked',      boolean:{}}, // set true once DA Scope is started from Scope Summary — also declared in Projects Manager's NEW_COLUMNS
   ];
   try{
     const data=await SherpaAuth.graph(`${COLUMNS_URL}?$select=id,name`);
@@ -261,6 +263,8 @@ async function loadProjects(){
       address:f.Address||'',
       shortDesc:f.ShortDescription||'',
       scopeHTML:f.ScopeSummary||'',
+      designScopeHTML:f.DesignScope||'',
+      scopeSummaryLocked:!!f.ScopeSummaryLocked,
       targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       stage:f.PipelineStage||'',
       invSchedule, projSchedule,
@@ -303,15 +307,52 @@ function selectProject(id){
   document.getElementById('projView').style.display='';
   document.getElementById('pvName').textContent=p.clientName||p.name;
   document.getElementById('pvAddr').textContent=p.address||'—';
-  const scopeEl=document.getElementById('pvScope');
-  if(p.scopeHTML&&p.scopeHTML.trim()){ scopeEl.classList.remove('empty'); scopeEl.innerHTML=p.scopeHTML; }
-  else { scopeEl.classList.add('empty'); scopeEl.innerHTML='Waiting on Scope Summary to be completed.'; }
+  renderScopeCard(p);
   const tiEl=document.getElementById('pvTarget');
   if(p.targetInvestment){ tiEl.classList.remove('empty'); tiEl.textContent=p.targetInvestment; }
   else { tiEl.classList.add('empty'); tiEl.textContent='No Target Investment on file yet.'; }
   loadSchedule(p);
   loadProjectSchedule(p);
 }
+
+// Scope Summary is the starting draft from Intake & Estimating; DA Scope is that
+// draft revised and locked at DA signing. Once DA Scope has content, it — not Scope
+// Summary — is what feeds the generated PDF and what this card shows, and Scope
+// Summary stops being editable in Projects Manager (ScopeSummaryLocked).
+function renderScopeCard(p){
+  const titleEl=document.getElementById('scopeCardTitle');
+  const noteEl=document.getElementById('scopeCardNote');
+  const scopeEl=document.getElementById('pvScope');
+  const startBtn=document.getElementById('startDaScopeBtn');
+  const usingDaScope=!!(p.designScopeHTML&&p.designScopeHTML.trim());
+  const html=usingDaScope?p.designScopeHTML:p.scopeHTML;
+  titleEl.textContent=usingDaScope?'DA Scope':'Scope Summary';
+  noteEl.textContent=usingDaScope
+    ? 'Carried forward from Scope Summary, which is now locked. Edit DA Scope in Projects Manager.'
+    : 'Authored in Projects Manager — edit it there, not here.';
+  if(html&&html.trim()){ scopeEl.classList.remove('empty'); scopeEl.innerHTML=html; }
+  else { scopeEl.classList.add('empty'); scopeEl.innerHTML='Waiting on Scope Summary to be completed.'; }
+  startBtn.style.display=(!usingDaScope&&p.scopeHTML&&p.scopeHTML.trim())?'':'none';
+}
+async function startDaScope(){
+  const p=currentProj; if(!p) return;
+  if(!confirm('Start DA Scope from the current Scope Summary?\n\nScope Summary will lock afterward — further scope edits happen in DA Scope (Projects Manager) from here on.')) return;
+  const btn=document.getElementById('startDaScopeBtn');
+  btn.disabled=true; btn.textContent='Starting…';
+  try{
+    await ensureDaColumns();
+    await SherpaAuth.graph(`${ITEM_BASE}/${p.id}/fields`,{method:'PATCH',body:JSON.stringify({DesignScope:p.scopeHTML,ScopeSummaryLocked:true})});
+    p.designScopeHTML=p.scopeHTML;
+    p.scopeSummaryLocked=true;
+    renderScopeCard(p);
+    toast('DA Scope started — Scope Summary is now locked.');
+  }catch(e){
+    toast('Could not start DA Scope — '+(e.message||e));
+  }finally{
+    btn.disabled=false; btn.textContent='Start DA Scope from Scope Summary';
+  }
+}
+document.getElementById('startDaScopeBtn').addEventListener('click',startDaScope);
 
 // ── Payment Schedule ──
 function defaultSchedule(p){
@@ -682,9 +723,10 @@ async function generatePdf(){
     paragraph(OPEN_PARAGRAPH_1(p.clientName||p.name,p.address||'[address]'));
     paragraph(OPEN_PARAGRAPH_2,{gapAfter:12});
 
-    // ── Scope (from locked Scope Summary) ──
+    // ── Scope (DA Scope once started from Scope Summary; Scope Summary until then) ──
     heading('Project Scope');
-    const scopeBlocks=htmlToRunBlocks(p.scopeHTML);
+    const scopeSource=(p.designScopeHTML&&p.designScopeHTML.trim())?p.designScopeHTML:p.scopeHTML;
+    const scopeBlocks=htmlToRunBlocks(scopeSource);
     if(!scopeBlocks.length) paragraph('Scope Summary has not been completed for this project yet.');
     scopeBlocks.forEach(b=>drawRuns(b.runs,{bullet:b.bullet}));
     y+=4;

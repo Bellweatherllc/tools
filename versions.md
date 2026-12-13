@@ -12,9 +12,11 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v84 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v85 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v92 |
-| DA Writer | `da-writer.html` | v2 |
+| Intake & Estimating | `intake-estimating.html` | v1 (placeholder) |
+| DA Writer | `da-writer.html` | v3 |
+| CA Writer | `ca-writer.html` | v1 (placeholder) |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -52,7 +54,7 @@ Last updated: 2026-12-13
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v35 |
+| BW Tool Index | `bw-tool-index.html` | v36 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -86,6 +88,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — Sales Tool structure mapped out with Byron: Intake and Estimating are inextricably linked, so one tool (`intake-estimating.html`, v1, **new, placeholder only**) rather than two. Scope Writing isn't four parallel fields — it's a revision chain: Scope Summary (Intake & Estimating) → DA Scope (DA Writer, locked at DA signing) → Scope Outline (living document through design/selections) → CA Scope (CA Writer, locked at CA signing). **DA Writer v2 → v3**: pre-populates DA Scope from Scope Summary — a "Start DA Scope from Scope Summary" button (shown once Scope Summary has content and DA Scope doesn't) copies it over and sets the new `ScopeSummaryLocked` flag; once DA Scope has content, it (not Scope Summary) is what the card shows and what feeds the generated PDF. **Projects Manager v84 → v85**: once `ScopeSummaryLocked` is set, Scope Summary renders read-only (with a note that it carried forward to DA Scope) regardless of admin mode — editing moves to DA Scope from there. `ScopeSummaryLocked` (Boolean) is self-provisioned by DA Writer, same best-effort pattern as its other two columns, and declared in Projects Manager's `NEW_COLUMNS` for documentation. New placeholder **`ca-writer.html`** (v1) added for the fourth stage — mirrors DA Writer's shape one stage later (Scope Outline → CA Scope + the Construction Agreement PDF), not built yet. Both new files need their redirect URIs added to the Azure app registration before sign-in will work: `https://bellweatherllc.github.io/tools/intake-estimating.html` and `https://bellweatherllc.github.io/tools/ca-writer.html`. BW Tool Index v35 → v36 (tiles for both, cache key bumped to `bw-tool-index-v5`).
+- **2026-12-13** — Projects Manager v84 → v85: deleting a Sales Picture no longer asks "Delete this picture?" — per Byron, comparing it unfavorably to the Selections tool's instant delete. The project-delete confirm (a much higher-consequence, rare action) is untouched.
 - **2026-12-13** — Projects Manager v83 → v84: Sales Pictures reorder is now drag-and-drop, per Byron. Each tile is `draggable` (admin mode, once `SortOrder` exists) and dropping one onto another calls the same `reorderSalesPicture()` the ‹ › buttons already used — it already took arbitrary from/to indexes, not just adjacent swaps, so no change was needed there. The ‹ › buttons stay alongside drag as a precise/keyboard-reachable fallback, since HTML5 drag doesn't work on touch devices.
 - **2026-12-13** — Projects Manager v82 → v83: `SortOrder` (Number) is now self-provisioned on `CORE_SalesPictures`, per Byron ("want reorder working") — `salesPicturesFields()` POSTs to create it the first time it's found missing, same best-effort pattern as DA Writer's `ensureDaColumns`, instead of asking Byron to add it by hand in SharePoint. Silently no-ops if it already exists or the signed-in user lacks permission to add list columns, same as that one does. Reorder controls (‹ ›, admin mode) now appear the moment this succeeds, no page reload needed.
 - **2026-12-13** — Projects Manager v81 → v82, Levels of Development v91 → v92: Sales Pictures can now hold video, per Byron. Upload accepts `video/*` alongside `image/*` (both the file picker's `accept` attribute and the upload filter); the upload/tag mechanism was already file-type agnostic so no other change was needed there. Both galleries now show a small play-icon badge over any file whose name ends in a common video extension (`mp4`/`mov`/`m4v`/`avi`/`wmv`/`webm`), so a video doesn't get mistaken for a still photo — Graph generates a thumbnail frame for most video formats the same way it does for images, so the existing thumbnail/preview/delete/reorder code needed no other changes. Clicking a video still opens the lightbox's large-thumbnail preview with an "Open original" link, which plays it in SharePoint's own viewer; no inline video player was added (out of scope for this ask, reasonably deferred). **Reorder noted as "missing" by Byron is working as designed, not a bug** — those controls only render when a `SortOrder`-like column exists on `CORE_SalesPictures`, same manual-column pattern as `ProjectId`; add a `SortOrder` **Number** column the same way to get reorder working.
