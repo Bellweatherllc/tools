@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 ## Live tools
 
@@ -12,8 +12,8 @@ Last updated: 2026-12-12
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v73 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v87 |
+| Projects Manager | `core-projects-manager.html` | v74 (`MGR_VERSION`) |
+| Levels of Development | `levels-of-development.html` | v88 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-13** — Projects Manager v73 → v74, Levels of Development v87 → v88: three LOD additions, per Byron. **GPS/Street View** — already existed in LOD (map pin beside Address, opens Google Maps), confirmed working, no change needed. **Client Profile** is now rich text — upgraded the existing `ClientProfile` field (Trello-imported, plain text) to the same contenteditable/toolbar treatment as the Scope fields; added to the **Upgrade Rich Text Columns** admin button (renamed from "Upgrade Scope Columns to Rich Text") alongside Scope Summary/Scope Outline/CA Scope. LOD shows it read-only in a new Client Profile card ("Waiting on Client Profile to be completed." when blank) — it'll eventually be authored in the not-yet-built Estimating Tool, but for now Projects Manager is still the editing surface. **Sales Pictures** — new section in Projects Manager (admin mode) to upload photos into a new `CORE_SalesPictures` document library (Byron created it: `ProjectId` text + `SortOrder` number columns), with delete; LOD gets a read-only gallery reading the same library, filtered by project. Upload/tagging follows the same proven pattern `selections/design.html` uses for its files library (PUT bytes to the drive, then PATCH the resulting drive item's `listItem/fields`).
 
 - **2026-12-12** — Levels of Development v86 → v87: the Assess tab's scope card (was "Scope of Work," a paste-and-edit field writing to `DesignScope`) is now **Scope Summary** — a read-only mirror of `core-projects-manager.html`'s new Scope Summary field (`ScopeSummary`, Enhanced rich text). It was only ever wired to `DesignScope` as a stopgap from before the real `ScopeSummary` column existed; now that Projects Manager owns authoring it (rich text, per Byron), LOD just displays it. Blank shows "Waiting on Scope Summary to be completed." instead of "No scope summary on file yet." Removed the now-dead editable toolbar/contenteditable markup, paste sanitizer, and autosave for this field — all editing happens in Projects Manager.
 
