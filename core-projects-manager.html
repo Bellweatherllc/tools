@@ -259,6 +259,7 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
    Levels of Development's Scope of Work, so formatting round-trips between the two tools. */
 .rt-toolbar{display:flex;gap:4px;margin-bottom:5px;}
 .rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;font-family:inherit;}
+.rt-color{width:30px;height:28px;padding:2px;border:1.5px solid var(--linen);background:var(--marble);border-radius:5px;cursor:pointer;}
 .rt-btn:hover{background:var(--cotton);}
 .scope-rt-edit{width:100%;min-height:90px;max-height:260px;overflow-y:auto;font-size:13px;color:var(--limestone);line-height:1.6;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-family:'TT Norms Pro',sans-serif;transition:border-color 0.15s;}
 .scope-rt-edit:focus{outline:none;border-color:var(--navy);}
@@ -1055,7 +1056,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v77';
+const MGR_VERSION='v78';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1590,6 +1591,7 @@ function buildDetailPanel(p){
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
           <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
+          <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
         </div>
         <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
       </div>`;
@@ -1653,6 +1655,7 @@ function buildDetailPanel(p){
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')" title="Italic"><i>I</i></button>
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')" title="Underline"><u>U</u></button>
         <button type="button" class="rt-btn" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList')" title="Bullet list">&bull; List</button>
+        <input type="color" class="rt-color" title="Text color" onmousedown="rtSaveSelection()" oninput="rtApplyColor(this.value)">
       </div>
       <div class="scope-rt-edit" id="ef-${f.k}-${id}" contenteditable="true" onpaste="onScopeRichPaste(event)" oninput="autoSaveDebounced('${id}','${f.k}',this.innerHTML)" data-placeholder="Type or paste — bold, italic, underline and bullet lists carry over from a paste.">${v}</div>
     </div>`;
@@ -2041,7 +2044,18 @@ function autoSaveDebounced(itemId,fieldKey,value){
 // content (especially from Word, which encodes bold/italic/underline as inline styles
 // on a <span> rather than semantic tags) is normalized to the same small safe tag set
 // before it lands in SharePoint — keeps both tools' rendering consistent.
-const SCOPE_ALLOWED_TAGS = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI']);
+// v78: SPAN is now allowed, but ONLY as a carrier for a validated inline color —
+// any other attribute on a SPAN (or any other tag) is still stripped.
+const SCOPE_ALLOWED_TAGS = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI','SPAN']);
+function normalizeColor(c){
+  if(!c) return null;
+  c = String(c).trim();
+  const m = c.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if(m) return '#' + [1,2,3].map(i => Number(m[i]).toString(16).padStart(2,'0')).join('');
+  if(/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if(/^#[0-9a-f]{3}$/i.test(c)) return ('#' + c.slice(1).split('').map(ch => ch+ch).join('')).toLowerCase();
+  return null; // unrecognized form (named color, var(), etc.) — drop rather than trust it
+}
 function sanitizeScopeHtml(html){
   const tmp = document.createElement('div');
   tmp.innerHTML = html || '';
@@ -2051,6 +2065,7 @@ function sanitizeScopeHtml(html){
     const isBold = weight === 'bold' || weight === 'bolder' || (parseInt(weight, 10) || 0) >= 600;
     const isItalic = (st.fontStyle || '').toLowerCase() === 'italic';
     const isUnderline = (st.textDecorationLine || st.textDecoration || '').toLowerCase().includes('underline');
+    const color = normalizeColor(st.color);
     let wrap = el;
     const wrapIn = (tag, skipIf) => {
       if(skipIf) return;
@@ -2062,12 +2077,28 @@ function sanitizeScopeHtml(html){
     wrapIn('u', !isUnderline || wrap.tagName === 'U');
     wrapIn('i', !isItalic || wrap.tagName === 'I' || wrap.tagName === 'EM');
     wrapIn('b', !isBold || wrap.tagName === 'B' || wrap.tagName === 'STRONG');
+    if(color){
+      const span = document.createElement('span');
+      span.style.color = color;
+      while(wrap.firstChild) span.appendChild(wrap.firstChild);
+      wrap.appendChild(span);
+    }
   });
   Array.from(tmp.querySelectorAll('*')).forEach(el => {
     if(el.tagName === 'DIV'){
       const p = document.createElement('p');
       while(el.firstChild) p.appendChild(el.firstChild);
       el.parentNode.replaceChild(p, el);
+      return;
+    }
+    if(el.tagName === 'SPAN'){
+      const color = normalizeColor(el.style.color);
+      while(el.attributes.length) el.removeAttribute(el.attributes[0].name);
+      if(color){ el.setAttribute('style', 'color:' + color); return; }
+      const parent = el.parentNode;
+      if(!parent) return;
+      while(el.firstChild) parent.insertBefore(el.firstChild, el);
+      parent.removeChild(el);
       return;
     }
     if(SCOPE_ALLOWED_TAGS.has(el.tagName)){
@@ -2090,6 +2121,24 @@ function onScopeRichPaste(e){
   const text = e.clipboardData.getData('text/plain');
   const toInsert = html ? sanitizeScopeHtml(html) : esc(text).replace(/\n/g,'<br>');
   document.execCommand('insertHTML', false, toInsert);
+}
+// Clicking a native color input steals focus (and the contenteditable's live
+// selection) before 'input' fires, so the selection has to be saved on
+// mousedown and restored right before execCommand runs.
+let _rtSavedRange = null;
+function rtSaveSelection(){
+  const sel = window.getSelection();
+  if(sel && sel.rangeCount > 0) _rtSavedRange = sel.getRangeAt(0).cloneRange();
+}
+function rtRestoreSelection(){
+  if(!_rtSavedRange) return;
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(_rtSavedRange);
+}
+function rtApplyColor(color){
+  rtRestoreSelection();
+  document.execCommand('foreColor', false, color);
 }
 
 // ══════════════════════════════════ TRELLO IMPORT

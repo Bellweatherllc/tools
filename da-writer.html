@@ -207,7 +207,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // equal 30% of the Construction Agreement amount." Confirm/adjust the defaults
 // below (installment count, cadence, %) if your actual practice differs
 // project to project — every control is editable per project regardless.
-const CORE_VERSION='v1';
+const CORE_VERSION='v2';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -521,21 +521,52 @@ const OPEN_PARAGRAPH_2='The Agreement should not be construed, and is not intend
 const TARGET_INVESTMENT_NOTE='The target investment amount is an estimate that includes design, engineering, selection allowances, labor, building materials, and profit. The estimate does not include TBDs or work approved by the Owner later.';
 const TARGET_INVESTMENT_NOTE_2='Bellweather will present multiple concepts and collaborate with the Owner to value engineer a final project that satisfies many of their priorities. Our goal is to present the Owner with a complete project that maximizes their investment. It is our responsibility to do so with discipline, humility, trust, care, and joy.';
 
-function htmlToTextBlocks(html){
+// Scope Summary comes from Projects Manager's rich-text editor, which can carry
+// bold and a validated inline color (see sanitizeScopeHtml there). Walk the HTML
+// into blocks of {text,bold,color} runs so the PDF can reproduce both, instead of
+// flattening to plain text.
+function htmlToRunBlocks(html){
   const tmp=document.createElement('div'); tmp.innerHTML=html||'';
   const blocks=[];
-  function walk(node){
-    if(node.nodeType===3){ const t=node.textContent.replace(/\s+/g,' ').trim(); if(t) blocks.push({text:t,bullet:false}); return; }
+  function collectRuns(node,state,runs){
+    if(node.nodeType===3){
+      const t=node.textContent.replace(/\s+/g,' ');
+      if(t) runs.push({text:t,bold:state.bold,color:state.color});
+      return;
+    }
     if(node.nodeType!==1) return;
     const tag=node.tagName;
-    if(tag==='UL'||tag==='OL'){ node.querySelectorAll(':scope > li').forEach(li=>{ const t=li.textContent.replace(/\s+/g,' ').trim(); if(t) blocks.push({text:t,bullet:true}); }); return; }
-    if(tag==='LI'){ const t=node.textContent.replace(/\s+/g,' ').trim(); if(t) blocks.push({text:t,bullet:true}); return; }
-    if(tag==='P'||tag==='DIV'){ const t=node.textContent.replace(/\s+/g,' ').trim(); if(t) blocks.push({text:t,bullet:false}); return; }
+    const next={bold:state.bold,color:state.color};
+    if(tag==='B'||tag==='STRONG') next.bold=true;
+    if(tag==='SPAN'&&node.style.color) next.color=node.style.color;
+    if(tag==='BR'){ runs.push({text:'\n',bold:state.bold,color:state.color}); return; }
+    node.childNodes.forEach(c=>collectRuns(c,next,runs));
+  }
+  function pushBlock(node,bullet){
+    const runs=[];
+    collectRuns(node,{bold:false,color:null},runs);
+    if(runs.some(r=>r.text.trim())) blocks.push({bullet,runs});
+  }
+  function walk(node){
+    if(node.nodeType===3){ if(node.textContent.trim()) pushBlock(node,false); return; }
+    if(node.nodeType!==1) return;
+    const tag=node.tagName;
+    if(tag==='UL'||tag==='OL'){ node.querySelectorAll(':scope > li').forEach(li=>pushBlock(li,true)); return; }
+    if(tag==='LI'){ pushBlock(node,true); return; }
+    if(tag==='P'||tag==='DIV'){ pushBlock(node,false); return; }
     if(tag==='BR') return;
     node.childNodes.forEach(walk);
   }
   tmp.childNodes.forEach(walk);
   return blocks;
+}
+function hexToRgb(hex){
+  if(!hex) return null;
+  let h=String(hex).replace('#','');
+  if(h.length===3) h=h.split('').map(c=>c+c).join('');
+  if(!/^[0-9a-f]{6}$/i.test(h)) return null;
+  const n=parseInt(h,16);
+  return [(n>>16)&255,(n>>8)&255,n&255];
 }
 function svgUrlToPng(url,h){
   return new Promise(resolve=>{
@@ -598,6 +629,35 @@ async function generatePdf(){
       lines.forEach((l,i)=>{ ensureSpace(13); pdf.text((i===0?'▪ ':'  ')+l,L,y); y+=12; });
       y+=3;
     }
+    // Word-wraps a block's runs (from htmlToRunBlocks), switching font weight and
+    // color per run, and prefixing the first line with a bullet glyph when needed.
+    function drawRuns(runs,opts){
+      opts=opts||{};
+      const indent=opts.bullet?16:0;
+      const maxWidth=R-L-indent;
+      pdf.setFontSize(9.5);
+      const words=[];
+      runs.forEach(r=>{
+        r.text.split('\n').forEach((part,i)=>{
+          if(i>0) words.push({text:'\n',bold:r.bold,color:r.color});
+          part.split(/(\s+)/).filter(w=>w!=='').forEach(w=>words.push({text:w,bold:r.bold,color:r.color}));
+        });
+      });
+      let x=L+indent;
+      ensureSpace(13);
+      if(opts.bullet){ pdf.setFont('helvetica','normal'); pdf.setTextColor(...ink); pdf.text('▪',L,y); }
+      words.forEach(w=>{
+        if(w.text==='\n'){ y+=12.5; ensureSpace(13); x=L+indent; return; }
+        pdf.setFont('helvetica',w.bold?'bold':'normal');
+        const rgb=w.color?(hexToRgb(w.color)||ink):ink;
+        pdf.setTextColor(...rgb);
+        const isSpace=/^\s+$/.test(w.text);
+        const ww=pdf.getTextWidth(w.text);
+        if(!isSpace && x+ww>L+indent+maxWidth){ y+=12.5; ensureSpace(13); x=L+indent; }
+        if(!(isSpace && x===L+indent)){ pdf.text(w.text,x,y); x+=ww; }
+      });
+      y+=12.5+(opts.gapAfter!=null?opts.gapAfter:3);
+    }
     function tableRow(cols,widths,opts){
       opts=opts||{};
       ensureSpace(18);
@@ -624,9 +684,9 @@ async function generatePdf(){
 
     // ── Scope (from locked Scope Summary) ──
     heading('Project Scope');
-    const scopeBlocks=htmlToTextBlocks(p.scopeHTML);
+    const scopeBlocks=htmlToRunBlocks(p.scopeHTML);
     if(!scopeBlocks.length) paragraph('Scope Summary has not been completed for this project yet.');
-    scopeBlocks.forEach(b=>{ if(b.bullet) bullet(b.text); else paragraph(b.text); });
+    scopeBlocks.forEach(b=>drawRuns(b.runs,{bullet:b.bullet}));
     y+=4;
 
     // ── Target Investment ──
