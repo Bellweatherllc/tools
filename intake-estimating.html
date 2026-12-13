@@ -36,10 +36,20 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 #app{display:none;max-width:980px;margin:0 auto;padding:28px 24px 60px;}
 .picker-row{display:flex;gap:10px;margin-bottom:22px;}
+#workingPicker{flex-wrap:wrap;}
+#workingPicker .picker-input{flex-basis:100%;}
+.flavors{display:flex;gap:6px;flex-basis:100%;}
+.flavor{padding:6px 12px;border-radius:16px;border:1.5px solid var(--linen);background:var(--marble);color:var(--slate);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;}
+.flavor.active{color:var(--marble);}
+.flavor.active[data-flavor="lead"]{background:#e8935c;border-color:#e8935c;}
+.flavor.active[data-flavor="design"]{background:#5b8cde;border-color:#5b8cde;}
+.flavor.active[data-flavor="construction"]{background:#4caf6d;border-color:#4caf6d;}
+.fl-n{font-weight:400;opacity:.85;}
+.flavor-pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff;border-radius:4px;padding:2px 7px;margin-left:8px;vertical-align:middle;}
 .picker-input{flex:1;padding:10px 14px;border:1.5px solid var(--linen);border-radius:var(--radius);font-size:14px;font-family:inherit;background:var(--marble);}
 .picker-input:focus{outline:none;border-color:var(--navy);}
 .picker-list{position:relative;}
-.picker-results{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--marble);border:1px solid var(--linen);border-radius:var(--radius);box-shadow:var(--shadow);max-height:320px;overflow-y:auto;z-index:20;display:none;}
+.picker-results{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--marble);border:1px solid var(--linen);border-radius:var(--radius);box-shadow:var(--shadow);max-height:440px;overflow-y:auto;z-index:20;display:none;}
 .picker-results.open{display:block;}
 .picker-item{padding:9px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--cotton);}
 .picker-item:last-child{border-bottom:none;}
@@ -218,7 +228,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 <div id="app">
   <nav class="modes" id="modes">
     <button class="mode" data-mode="intake"><span class="mode-t">Intake</span><span class="mode-s">Pull a client in from HubSpot</span></button>
-    <button class="mode" data-mode="working"><span class="mode-t">Working</span><span class="mode-s">Leads already taken in</span></button>
+    <button class="mode" data-mode="working"><span class="mode-t">Working</span><span class="mode-s">Lead, In Design, In Construction</span></button>
   </nav>
 
   <!-- ── INTAKE MODE: HubSpot → new Lead ── -->
@@ -240,7 +250,12 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
   <!-- ── WORKING MODE: pick a Lead ── -->
   <div class="picker-row picker-list" id="workingPicker" style="display:none">
-    <input class="picker-input" id="projSearch" placeholder="Search Leads — client, address, or title…" autocomplete="off">
+    <div class="flavors" id="flavors">
+      <button class="flavor active" data-flavor="lead">Lead <span class="fl-n"></span></button>
+      <button class="flavor active" data-flavor="design">In Design <span class="fl-n"></span></button>
+      <button class="flavor active" data-flavor="construction">In Construction <span class="fl-n"></span></button>
+    </div>
+    <input class="picker-input" id="projSearch" placeholder="Search projects — client, address, or title…" autocomplete="off">
     <div class="picker-results" id="projResults"></div>
   </div>
 
@@ -432,7 +447,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v7';
+const CORE_VERSION='v8';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -516,7 +531,7 @@ async function loadProjects(){
       clientName:f.ClientName||'',
       name:f.ProjectName||f.ClientName||f.Title||('Project #'+item.id),
       address:f.Address||'',
-      stage:f.PipelineStage||'',
+      stage:f.PipelineStage||'Lead', // blank = Lead, same as Projects Manager
       // Same field Levels of Development reads — authored here now, LOD just mirrors it.
       targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       componentEstimates: ce || {soldLow:null,soldHigh:null,refundTrigger:null,items:[]},
@@ -638,14 +653,42 @@ function setMode(mode){
 document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 
 // ── Working-mode picker: Leads only (a deep link still opens any project) ──
-function leadMatches(q){ return PROJECTS.filter(p=>p.stage==='Lead'&&(p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q)); }
+// v8: three flavors, by PipelineStage — Lead (Lead/blank), In Design (DA Signed),
+// In Construction (CA Signed). Slot, Paused, Cancelled, Lost and Archive don't show.
+const FLAVORS=[
+  {key:'lead',label:'Lead',stages:['Lead'],color:'#e8935c'},
+  {key:'design',label:'In Design',stages:['DA Signed'],color:'#5b8cde'},
+  {key:'construction',label:'In Construction',stages:['CA Signed'],color:'#4caf6d'},
+];
+function flavorOf(p){ return FLAVORS.find(f=>f.stages.includes(p.stage))||null; }
+const _flavorOn=new Set(FLAVORS.map(f=>f.key));
+function updateFlavorCounts(){
+  document.querySelectorAll('.flavor').forEach(b=>{
+    const n=PROJECTS.filter(p=>{ const f=flavorOf(p); return f&&f.key===b.dataset.flavor; }).length;
+    b.querySelector('.fl-n').textContent=n;
+  });
+}
+document.querySelectorAll('.flavor').forEach(b=>b.addEventListener('click',()=>{
+  const k=b.dataset.flavor;
+  if(_flavorOn.has(k)&&_flavorOn.size>1) _flavorOn.delete(k); else _flavorOn.add(k);
+  document.querySelectorAll('.flavor').forEach(x=>x.classList.toggle('active',_flavorOn.has(x.dataset.flavor)));
+  renderResults();
+  document.getElementById('projSearch').focus();
+}));
 function renderResults(){
   const box=document.getElementById('projResults');
   const q=document.getElementById('projSearch').value.trim().toLowerCase();
-  const list=leadMatches(q);
-  box.innerHTML=list.length
-    ? list.slice(0,40).map(p=>`<div class="picker-item" data-id="${esc(p.id)}"><div class="pi-name">${esc(p.clientName||p.name)}</div><div class="pi-sub">${esc([p.title,p.address].filter(Boolean).join(' · ')||p.name)}</div></div>`).join('')
-    : `<div class="picker-item picker-none">${q?'No Lead matches.':'No Leads yet — take one in under Intake.'}</div>`;
+  updateFlavorCounts();
+  const hit=p=>(p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q);
+  let html='';
+  FLAVORS.filter(f=>_flavorOn.has(f.key)).forEach(f=>{
+    const list=PROJECTS.filter(p=>f.stages.includes(p.stage)&&hit(p)).sort((a,b)=>(a.clientName||a.name).localeCompare(b.clientName||b.name));
+    html+=`<div class="picker-section" style="color:${f.color}">${f.label} · ${list.length}</div>`;
+    html+=list.length
+      ? list.map(p=>`<div class="picker-item" data-id="${esc(p.id)}"><div class="pi-name">${esc(p.clientName||p.name)}</div><div class="pi-sub">${esc([p.title,p.address].filter(Boolean).join(' · ')||p.name)}</div></div>`).join('')
+      : `<div class="picker-item picker-none">${q?'No matches.':(f.key==='lead'?'No Leads yet — take one in under Intake.':'None.')}</div>`;
+  });
+  box.innerHTML=html;
   box.classList.add('open');
   box.querySelectorAll('.picker-item[data-id]').forEach(el=>el.addEventListener('click',()=>selectProject(el.dataset.id)));
 }
@@ -799,7 +842,8 @@ function selectProject(id){
   refreshStepDone();
 }
 function renderProjHeader(p){
-  document.getElementById('pvName').textContent=p.clientName||p.name;
+  const f=flavorOf(p);
+  document.getElementById('pvName').innerHTML=esc(p.clientName||p.name)+(f?`<span class="flavor-pill" style="background:${f.color}">${f.label}</span>`:(p.stage?`<span class="flavor-pill" style="background:var(--slate)">${esc(p.stage)}</span>`:''));
   document.getElementById('pvAddr').textContent=[p.address,p.shortDescription].filter(Boolean).join(' · ')||'—';
 }
 
