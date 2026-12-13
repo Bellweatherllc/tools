@@ -12,12 +12,13 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v85 (`MGR_VERSION`) |
+| Projects Manager | `core-projects-manager.html` | v86 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v11 |
-| DA Writer | `da-writer.html` | v6 |
-| Scope Outline Writer | `scope-outline-writer.html` | v1 |
-| CA Writer | `ca-writer.html` | v3 (placeholder) |
+| Intake & Estimating | `intake-estimating.html` | v12 |
+| DA Writer | `da-writer.html` | v7 |
+| Scope Outline Writer | `scope-outline-writer.html` | v2 |
+| CA Writer | `ca-writer.html` | v4 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v1 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -55,7 +56,7 @@ Last updated: 2026-12-13
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v39 |
+| BW Tool Index | `bw-tool-index.html` | v40 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -89,6 +90,12 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — **Ask Claude on every scope field, and a project message board**, per Byron. **Intake & Estimating v11 → v12, DA Writer v6 → v7, Scope Outline Writer v1 → v2, CA Writer v3 → v4, Projects Manager v85 → v86, Tool Index v39 → v40; new Project Messages v1 and Azure Function `scopeAssist`.**
+  - **Ask Claude** (new shared `lib/scope-ai.js`). There's a prompt box under every scope editor: Scope Summary and Client Profile (I&E), DA Scope (DA Writer), Scope Outline, CA Scope, and all five rich editors in Projects Manager. Type or paste an instruction or notes. Claude returns the whole field revised, shown as a preview with **Use this / Try again / Discard**. Use this puts it in the editor through the editor's own input event, so the normal autosave writes it. **Undo** puts the old text back the same way, and the editor stays hand-editable throughout. Each stage sends the previous stage's text as reference: DA Scope ← Scope Summary, Scope Outline ← DA Scope, CA Scope ← Scope Outline. An answer that arrives after a project switch is set aside. Claude's HTML is parsed inert and stripped of scripts and on* attributes before the page's sanitizer runs.
+  - **Azure Function `scopeAssist`** (`claude-opus-5-5`, effort medium, structured output, server-side refusal fallback). Same caller check as `coPricing`: the person's Microsoft token must open BWCore. Key in the App Setting **`ANTHROPIC_API_SALES_KEY`**, falling back to `ANTHROPIC_API_KEY`; optional `ANTHROPIC_SALES_WORKSPACE_ID`. Open `…/api/scopeAssist` in a browser for a health check.
+  - **DA Writer:** DA Scope is now **edited in DA Writer** (autosaved to `DesignScope`, the same column Projects Manager edits) until the project is DA Signed, then shown read-only.
+  - **CA Writer:** now real for scope. It shows the Scope Outline (or DA Scope) as reference, has **Start CA Scope from Scope Outline** (copies it and sets `ScopeOutlineLocked`, both columns self-provisioned) and a CA Scope editor (`CAScope`), read-only once CA Signed. The Agreement PDF is still to build. Projects Manager now honors `ScopeOutlineLocked` like `ScopeSummaryLocked`.
+  - **Project message board** (new shared `lib/project-thread.js` and new list **`CORE_ProjectMessages`** on BWCore, created on first post: `ProjectId` indexed, `Body`, `AuthorName`, `AuthorEmail`, `Stage`, `EditedAt`). There is one conversation per project. A **Messages** button on I&E (working mode), DA Writer, Scope Outline Writer and CA Writer opens it as a side drawer, with an unread count. Each post is tagged with the step it came from. Authors can edit or delete their own posts. Links and @names are highlighted (no notifications yet). The thread refreshes every 20 s while open. **`project-messages.html`** shows the same thread full-page, with links into each Sales tool, and is on the Tool Index.
 - **2026-12-13** — New: **Scope Outline Writer** (`scope-outline-writer.html`, v1), per Byron. It's the missing stage of the scope revision chain: Scope Summary → DA Scope → **Scope Outline** → CA Scope. It shows the project's DA Scope read-only as the reference (falling back to Scope Summary before DA Scope exists) above a rich-text **Scope Outline** editor. The editor autosaves to `CORE_Projects.ScopeOutlineText`, the same column Projects Manager's Scope section edits. **Start Scope Outline from DA Scope** copies DA Scope in when the outline is empty. If a `ScopeOutlineLocked` flag is set (for the future CA Writer to set when it starts CA Scope), the outline is shown read-only; this tool doesn't create that column. The project's Scope Outline document link (`ScopeOutline`, the SO doc) shows when present. **Sales process bar** (`lib/sales-nav.js`) is now 7 steps: … 5 DA Writer · **6 Scope Outline** (grouped as Design) · 7 CA Writer, with a green check once the outline has text. Its group captions now line up exactly over their steps. Intake & Estimating v10 → v11, DA Writer v5 → v6, CA Writer v2 → v3 for the new step. BW Tool Index v38 → v39: new tile, and the Sales tools (Intake & Estimating, DA Writer, Scope Outline Writer, CA Writer) now sit in order after Levels of Development in the default layout. The Intake & Estimating tile description is also updated. **Needs its redirect URI added to the Azure app registration before sign-in works:** `https://bellweatherllc.github.io/tools/scope-outline-writer.html`.
 - **2026-12-13** — New shared **`lib/sales-nav.js`**, per Byron: one Sales process bar across **Intake & Estimating v9 → v10**, **DA Writer v4 → v5** and **CA Writer v1 → v2**, so a project can be walked from intake to CA writing and back: **1 Client & Project · 2 Scope Summary · 3 Component Range Estimate · 4 Request Assessors** (grouped as Intake & Estimating) **· 5 DA Writer · 6 CA Writer**. Every step carries the open project (`?project=<id>`; Intake & Estimating's steps also get `mode=working&step=`). On Intake & Estimating, steps 1–4 switch in place, and the bar replaces that page's own stepper. Green checks come from one shared rule (`SalesNav.doneFromFields`) on every page; DA Writer and CA Writer count as done at `DA Signed` / `CA Signed`. Request Assessors is hidden for non-admins on Intake & Estimating. DA Writer now keeps `?project=` in its URL as you switch projects. CA Writer (still a placeholder) shows the project's name when opened from the bar. Also fixed two stale DA Writer notes: Scope Summary is written in Intake & Estimating step 2 (not Projects Manager), and Target Investment is set in step 3 (not LOD).
 - **2026-12-13** — Intake & Estimating v8 → v9, per Byron: the Working tab's phase selector is now **push buttons**, one joined bar of Lead / In Design / In Construction. Choosing one deselects the others, so exactly one phase is shown at a time, with Lead selected by default. Counts stay on each button.
