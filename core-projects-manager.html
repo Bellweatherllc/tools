@@ -184,6 +184,10 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 .sales-pic-thumb{width:100%;height:100%;object-fit:cover;border-radius:6px;border:1px solid var(--linen);background:var(--cotton);cursor:pointer;}
 .sales-pic-del{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#b94444;color:white;border:2px solid var(--marble);font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
 .sales-pic-del:hover{background:#962e2e;}
+.sales-pic-reorder{position:absolute;bottom:3px;width:20px;height:20px;border-radius:4px;background:rgba(0,0,0,.55);color:white;border:none;font-size:13px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.sales-pic-reorder:hover{background:rgba(0,0,0,.8);}
+.sales-pic-reorder-up{left:3px;}
+.sales-pic-reorder-down{right:3px;}
 .sales-pics-empty{font-size:12px;color:var(--teak);font-style:italic;}
 .sales-pics-loading,.sales-pics-error{font-size:12px;color:var(--teak);}
 .sales-pics-upload-btn{display:inline-block;padding:6px 12px;border:1.5px dashed var(--linen);border-radius:6px;font-size:12px;color:var(--navy);cursor:pointer;margin-top:8px;}
@@ -1045,12 +1049,13 @@ const SP_CONFIG = {
   // CORE_Projects item id; SortOrder (number) is optional, for future ordering.
   salesPicturesUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/items',
   salesPicturesDriveUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/drive',
+  salesPicturesColumnsUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/columns',
 };
 
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v76';
+const MGR_VERSION='v77';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1785,13 +1790,21 @@ async function fixUrlColumns(){
 // options → Use enhanced rich text → Yes → Save. DA Scope got there this way, and
 // Scope Summary/Scope Outline/CA Scope/Client Profile need the same manual step.
 
-// v74: Sales Pictures — upload, list, and delete against the CORE_SalesPictures
-// document library. Upload/tag mirror selections/design.html's proven
-// putLibraryFile/tagLibraryFile pattern: PUT the bytes to the drive directly (the
-// returned id is a DRIVE item id), then PATCH that drive item's listItem/fields to
-// tag ProjectId. Listing/thumbnails/delete go through the sites/lists items endpoint
-// instead (SP_CONFIG.salesPicturesUrl), whose item id is the LIST item id — the two
-// ids aren't interchangeable, so each call uses whichever one it actually has.
+// v77: Sales Pictures — upload, list, delete, reorder and preview against the
+// CORE_SalesPictures document library. Upload/tag mirror selections/design.html's
+// proven putLibraryFile/tagLibraryFile pattern: PUT the bytes to the drive directly
+// (the returned id is a DRIVE item id), then PATCH that drive item's listItem/fields
+// to tag the project. Listing/thumbnails/delete go through the sites/lists items
+// endpoint instead (SP_CONFIG.salesPicturesUrl), whose item id is the LIST item id —
+// the two ids aren't interchangeable, so each call uses whichever one it actually has.
+//
+// Field names are discovered at runtime, not hardcoded — the column Byron types as
+// "ProjectId" in the SharePoint UI isn't guaranteed to keep that exact internal name
+// (a typed space becomes _x0020_, same bug class as FieldMechanic earlier), and an
+// unrecognized field name in $select/$filter fails the whole request while a PATCH
+// write can succeed without actually tagging anything. Resolving the real name once
+// and reusing it avoids that mismatch outright. SortOrder is optional — reorder
+// controls only appear once a matching column is actually found.
 let _salesPicsDriveId=null;
 async function salesPicturesDriveId(){
   if(_salesPicsDriveId) return _salesPicsDriveId;
@@ -1799,11 +1812,21 @@ async function salesPicturesDriveId(){
   _salesPicsDriveId=d.id;
   return _salesPicsDriveId;
 }
+let _salesPicsFields=null;
+async function salesPicturesFields(){
+  if(_salesPicsFields) return _salesPicsFields;
+  const data=await graphFetch(SP_CONFIG.salesPicturesColumnsUrl+'?$select=name');
+  const names=(data.value||[]).map(c=>c.name);
+  const pid=names.find(n=>/^project.?id$/i.test(n))||names.find(n=>/project/i.test(n)&&/id/i.test(n))||'ProjectId';
+  const sort=names.find(n=>/^sort.?order$/i.test(n))||null;
+  _salesPicsFields={pid,sort};
+  return _salesPicsFields;
+}
 function cleanSalesPicName(n){
   return String(n||'file').replace(/[\\/:*?"<>|#%]+/g,'-').replace(/^[\s.]+|[\s.]+$/g,'').slice(0,150)||'file';
 }
-async function salesPicThumbUrl(listItemId){
-  for(const sz of ['large','medium']){
+async function salesPicThumbUrl(listItemId,size){
+  for(const sz of (size?[size]:['large','medium'])){
     try{
       const t=await graphFetch(`${SP_CONFIG.salesPicturesUrl}/${listItemId}/driveItem/thumbnails?$select=${sz}`);
       const x=t?.value?.[0]?.[sz];
@@ -1817,26 +1840,38 @@ async function loadSalesPictures(projectId){
   const empty=document.getElementById('sales-pics-empty-'+projectId);
   if(!grid) return; // section not in the DOM (row collapsed again before this resolved)
   try{
-    // SortOrder is optional (not every CORE_SalesPictures setup has it) — selecting a
-    // field that doesn't exist fails the whole $expand, so this only ever names ProjectId.
-    const data=await graphFetch(`${SP_CONFIG.salesPicturesUrl}?$filter=fields/ProjectId eq '${projectId}'&$expand=fields($select=ProjectId),driveItem($select=id,name,webUrl)&$top=200`);
-    const items=(data.value||[]).slice().sort((a,b)=>(a.fields?.SortOrder||0)-(b.fields?.SortOrder||0));
+    const {pid,sort}=await salesPicturesFields();
+    const selectFields=sort?`${pid},${sort}`:pid;
+    const data=await graphFetch(`${SP_CONFIG.salesPicturesUrl}?$filter=fields/${pid} eq '${projectId}'&$expand=fields($select=${selectFields}),driveItem($select=id,name,webUrl)&$top=200`);
+    const items=(data.value||[]).slice().sort((a,b)=>(sort?(a.fields?.[sort]||0)-(b.fields?.[sort]||0):0));
     if(empty) empty.style.display=items.length?'none':'';
     grid.innerHTML='';
-    for(const it of items){
+    items.forEach((it,idx)=>{
       const d=it.driveItem||{};
       const fig=document.createElement('div'); fig.className='sales-pic-fig';
       const img=document.createElement('img'); img.className='sales-pic-thumb'; img.alt=d.name||'';
-      img.addEventListener('click',()=>{ if(d.webUrl) window.open(d.webUrl,'_blank','noopener'); });
+      img.addEventListener('click',()=>openSalesPicPreview(it.id,d.webUrl));
       fig.appendChild(img);
       if(adminMode){
         const del=document.createElement('button'); del.className='sales-pic-del'; del.type='button'; del.textContent='×'; del.title='Delete';
         del.addEventListener('click',e=>{ e.stopPropagation(); deleteSalesPicture(projectId,it.id); });
         fig.appendChild(del);
+        if(sort){
+          if(idx>0){
+            const up=document.createElement('button'); up.className='sales-pic-reorder sales-pic-reorder-up'; up.type='button'; up.textContent='‹'; up.title='Move earlier';
+            up.addEventListener('click',e=>{ e.stopPropagation(); reorderSalesPicture(projectId,items,idx,idx-1); });
+            fig.appendChild(up);
+          }
+          if(idx<items.length-1){
+            const dn=document.createElement('button'); dn.className='sales-pic-reorder sales-pic-reorder-down'; dn.type='button'; dn.textContent='›'; dn.title='Move later';
+            dn.addEventListener('click',e=>{ e.stopPropagation(); reorderSalesPicture(projectId,items,idx,idx+1); });
+            fig.appendChild(dn);
+          }
+        }
       }
       grid.appendChild(fig);
       salesPicThumbUrl(it.id).then(url=>{ if(url) img.src=url; }).catch(()=>{});
-    }
+    });
   }catch(e){
     grid.innerHTML='';
     if(empty){ empty.textContent='Couldn’t load pictures — '+(e.message||e); empty.style.display=''; }
@@ -1850,6 +1885,7 @@ async function uploadSalesPictures(projectId,fileList){
   let ok=0, fail=0;
   try{
     const drive=await salesPicturesDriveId();
+    const {pid}=await salesPicturesFields();
     for(const file of files){
       try{
         const path=encodeURIComponent(cleanSalesPicName(file.name));
@@ -1859,7 +1895,7 @@ async function uploadSalesPictures(projectId,fileList){
         for(let a=0;;a++){
           try{
             await graphFetch(`https://graph.microsoft.com/v1.0/drives/${drive}/items/${driveItem.id}/listItem/fields`,{
-              method:'PATCH', body:JSON.stringify({ProjectId:String(projectId)})
+              method:'PATCH', body:JSON.stringify({[pid]:String(projectId)})
             });
             break;
           }catch(e){
@@ -1889,6 +1925,52 @@ async function deleteSalesPicture(projectId,listItemId){
     showToast('Delete failed — '+(e.message||e));
   }
   loadSalesPictures(projectId);
+}
+// Swaps SortOrder between two adjacent items (1,2,3... reassigned by position — simplest
+// correct behavior, avoids needing gaps or renumbering logic for an occasional reorder).
+async function reorderSalesPicture(projectId,items,fromIdx,toIdx){
+  const {sort}=await salesPicturesFields();
+  if(!sort) return;
+  const reordered=items.slice();
+  const [moved]=reordered.splice(fromIdx,1);
+  reordered.splice(toIdx,0,moved);
+  try{
+    await Promise.all(reordered.map((it,i)=>
+      graphFetch(`${SP_CONFIG.salesPicturesUrl}/${it.id}/fields`,{method:'PATCH',body:JSON.stringify({[sort]:i})})
+    ));
+  }catch(e){
+    showToast('Reorder failed — '+(e.message||e));
+  }
+  loadSalesPictures(projectId);
+}
+// Preview lightbox — built once, reused for every picture. Requests the 'large'
+// thumbnail (good enough for a look; "Open original" goes to the real file).
+let _salesPicLightbox=null;
+function ensureSalesPicLightbox(){
+  if(_salesPicLightbox) return _salesPicLightbox;
+  const ov=document.createElement('div'); ov.id='sales-pic-lightbox';
+  ov.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:900;align-items:center;justify-content:center;flex-direction:column;gap:12px;cursor:zoom-out;';
+  const img=document.createElement('img'); img.style.cssText='max-width:90vw;max-height:80vh;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);';
+  const row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;align-items:center;';
+  const link=document.createElement('a'); link.target='_blank'; link.rel='noopener'; link.textContent='Open original'; link.style.cssText='color:#fff;font-size:13px;text-decoration:underline;cursor:pointer;';
+  const close=document.createElement('button'); close.type='button'; close.textContent='Close'; close.style.cssText='background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:4px 12px;font-size:13px;cursor:pointer;';
+  row.appendChild(link); row.appendChild(close);
+  ov.appendChild(img); ov.appendChild(row);
+  ov.addEventListener('click',e=>{ if(e.target===ov) closeSalesPicPreview(); });
+  close.addEventListener('click',closeSalesPicPreview);
+  document.body.appendChild(ov);
+  _salesPicLightbox={ov,img,link};
+  return _salesPicLightbox;
+}
+function closeSalesPicPreview(){
+  if(_salesPicLightbox) _salesPicLightbox.ov.style.display='none';
+}
+async function openSalesPicPreview(listItemId,webUrl){
+  const {ov,img,link}=ensureSalesPicLightbox();
+  img.src=''; link.href=webUrl||'#';
+  ov.style.display='flex';
+  const url=await salesPicThumbUrl(listItemId,'large').catch(()=>null);
+  if(url) img.src=url;
 }
 
 // ══════════════════════════════════ AUTO-SAVE

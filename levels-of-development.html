@@ -381,7 +381,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v89</span>
+      <span class="header-version">v90</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -723,7 +723,8 @@ const SP_CONFIG = {
   teamMembersUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_TeamMembers/items',
   coreConfigUrl:  'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Config/items',
   // Sales Pictures — read-only here, uploaded from core-projects-manager.html.
-  salesPicturesUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/items'
+  salesPicturesUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/items',
+  salesPicturesColumnsUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_SalesPictures/columns'
 };
 
 // ══════════════════════════════════════════════════ SAMPLE PROJECT ══
@@ -1688,8 +1689,21 @@ function renderClientProfile(proj){
 }
 
 // Sales Pictures — read-only gallery, uploaded from core-projects-manager.html into
-// the CORE_SalesPictures document library (ProjectId text column ties each picture to
-// its CORE_Projects item id). LOD never uploads or deletes, only displays.
+// the CORE_SalesPictures document library. LOD never uploads or deletes, only
+// displays. Field names (ProjectId-like, optional SortOrder-like) are discovered at
+// runtime rather than hardcoded — see core-projects-manager.html's salesPicturesFields()
+// for why: a column's real internal name can differ from what it was typed as, and
+// naming a nonexistent field in $select/$filter fails the whole request.
+let _salesPicsFields = null;
+async function salesPicturesFields(){
+  if(_salesPicsFields) return _salesPicsFields;
+  const data = await graphFetch(SP_CONFIG.salesPicturesColumnsUrl+'?$select=name');
+  const names = (data.value || []).map(c=>c.name);
+  const pid = names.find(n=>/^project.?id$/i.test(n)) || names.find(n=>/project/i.test(n)&&/id/i.test(n)) || 'ProjectId';
+  const sort = names.find(n=>/^sort.?order$/i.test(n)) || null;
+  _salesPicsFields = {pid, sort};
+  return _salesPicsFields;
+}
 async function renderSalesPictures(proj){
   const grid = document.getElementById('pmeta-sales-pics');
   const empty = document.getElementById('pmeta-sales-pics-empty');
@@ -1701,23 +1715,19 @@ async function renderSalesPictures(proj){
     return;
   }
   try{
-    // SortOrder is optional (not every CORE_SalesPictures setup has it) — selecting a
-    // field that doesn't exist fails the whole $expand, so this only ever names ProjectId.
-    const data = await graphFetch(`${SP_CONFIG.salesPicturesUrl}?$filter=fields/ProjectId eq '${proj.id}'&$expand=fields($select=ProjectId),driveItem($select=id,name,webUrl)&$top=200`);
-    const items = (data.value || []).slice().sort((a,b)=>(a.fields?.SortOrder||0)-(b.fields?.SortOrder||0));
+    const {pid, sort} = await salesPicturesFields();
+    const selectFields = sort ? `${pid},${sort}` : pid;
+    const data = await graphFetch(`${SP_CONFIG.salesPicturesUrl}?$filter=fields/${pid} eq '${proj.id}'&$expand=fields($select=${selectFields}),driveItem($select=id,name,webUrl)&$top=200`);
+    const items = (data.value || []).slice().sort((a,b)=>(sort?(a.fields?.[sort]||0)-(b.fields?.[sort]||0):0));
     empty.style.display = items.length ? 'none' : '';
     if(!items.length) empty.textContent = 'No sales pictures uploaded yet.';
     for(const it of items){
       const d = it.driveItem || {};
-      const a = document.createElement('a');
-      a.href = d.webUrl || '#';
-      a.target = '_blank';
-      a.rel = 'noopener';
       const img = document.createElement('img');
       img.className = 'sales-pic-thumb';
       img.alt = d.name || '';
-      a.appendChild(img);
-      grid.appendChild(a);
+      img.addEventListener('click', () => openSalesPicPreview(it.id, d.webUrl));
+      grid.appendChild(img);
       salesPicThumbUrl(it.id).then(url => { if(url) img.src = url; }).catch(()=>{});
     }
   } catch(e){
@@ -1725,8 +1735,36 @@ async function renderSalesPictures(proj){
     empty.style.display = '';
   }
 }
-async function salesPicThumbUrl(listItemId){
-  for(const sz of ['large','medium']){
+// Preview lightbox — same pattern as core-projects-manager.html's.
+let _salesPicLightbox = null;
+function ensureSalesPicLightbox(){
+  if(_salesPicLightbox) return _salesPicLightbox;
+  const ov = document.createElement('div'); ov.id = 'sales-pic-lightbox';
+  ov.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:900;align-items:center;justify-content:center;flex-direction:column;gap:12px;cursor:zoom-out;';
+  const img = document.createElement('img'); img.style.cssText = 'max-width:90vw;max-height:80vh;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);';
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;align-items:center;';
+  const link = document.createElement('a'); link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Open original'; link.style.cssText = 'color:#fff;font-size:13px;text-decoration:underline;cursor:pointer;';
+  const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close'; close.style.cssText = 'background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:4px 12px;font-size:13px;cursor:pointer;';
+  row.appendChild(link); row.appendChild(close);
+  ov.appendChild(img); ov.appendChild(row);
+  ov.addEventListener('click', e => { if(e.target === ov) closeSalesPicPreview(); });
+  close.addEventListener('click', closeSalesPicPreview);
+  document.body.appendChild(ov);
+  _salesPicLightbox = {ov, img, link};
+  return _salesPicLightbox;
+}
+function closeSalesPicPreview(){
+  if(_salesPicLightbox) _salesPicLightbox.ov.style.display = 'none';
+}
+async function openSalesPicPreview(listItemId, webUrl){
+  const {ov, img, link} = ensureSalesPicLightbox();
+  img.src = ''; link.href = webUrl || '#';
+  ov.style.display = 'flex';
+  const url = await salesPicThumbUrl(listItemId, 'large').catch(()=>null);
+  if(url) img.src = url;
+}
+async function salesPicThumbUrl(listItemId, size){
+  for(const sz of (size ? [size] : ['large','medium'])){
     try{
       const t = await graphFetch(`${SP_CONFIG.salesPicturesUrl}/${listItemId}/driveItem/thumbnails?$select=${sz}`);
       const x = t?.value?.[0]?.[sz];
