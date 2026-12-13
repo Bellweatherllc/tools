@@ -14,11 +14,11 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v87 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v13 |
-| DA Writer | `da-writer.html` | v8 |
-| Scope Outline Writer | `scope-outline-writer.html` | v3 |
-| CA Writer | `ca-writer.html` | v5 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v1 |
+| Intake & Estimating | `intake-estimating.html` | v14 |
+| DA Writer | `da-writer.html` | v9 |
+| Scope Outline Writer | `scope-outline-writer.html` | v4 |
+| CA Writer | `ca-writer.html` | v6 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v2 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -90,6 +90,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-13** — **Intake & Estimating follows the Dec 11 alignment outline (first group)**, per Byron. **Intake & Estimating v13 → v14; DA Writer v8 → v9, Scope Outline Writer v3 → v4, CA Writer v5 → v6 and Project Messages v1 → v2 for the shared nav and thread libraries.** Steps are now Client & Project → Client Profile → Scope Summary → First Range → Contributors → Estimate Round → Results (old `?step=assessors` links open Contributors). New `CORE_Projects` columns, self-provisioned: `HomeValue`, `FirstImpression`, `StatedBudget`, `ScopeSummaryConfirmed`, `ScopeConfirmedDate`, `ScopeConfirmedBy`, `FirstRangeDate`. Client & Project adds Home Value, First Impression and Map/Zillow links from the address. Client Profile holds the profile, Sales Pictures and Stated Budget (shown only to admins and the project's salesperson). Scope Summary has a "Homeowner confirmed by email" check; any edit after that clears it. First Range (admin or the project's salesperson): the component list with the salesperson's own blind low–high per line (`firstLow`/`firstHigh` in `ComponentEstimates`; the old single Sales estimate stays in the JSON) and a Lock in button that stamps `FirstRangeDate`. Contributors: the request table and Trello card, with a 3-person minimum outside Sales. Estimate Round: per-line Decline to price, plus comps, cost risks, allowances, cost drivers, exploratory work (what/where/how much/why) and trades to walk early, stored as `_notes` in the `CORE_ComponentRanges` Ranges JSON. Results (admin): first range against each submission, tallies of what contributors named, Target Investment and the Sold range. On a Lead, each step is gated until the earlier steps' required fields are filled in; admins can open a gated step anyway. `lib/sales-nav.js`: 10 steps, stacked labels, `isLead` and `locked` options, and new `doneFromFields` keys. `lib/project-thread.js`: stage labels for the new steps.
 - **2026-12-13** — **Text color: three swatches, black / red / blue**, per Byron. They replace the free color picker in every rich-text editor: Intake & Estimating v12 → v13, DA Writer v7 → v8, Scope Outline Writer v2 → v3, CA Writer v4 → v5, Projects Manager v86 → v87. The colors are `#282828`, `#dc2626` and `#1d4ed8`. **Bug fixed along the way:** text color was never saved. Chrome wrote `<font color>`, which every sanitizer strips. The swatches now apply color with `styleWithCSS`, so it's written as `<span style="color:…">`, which is kept. The sanitizers also stop double-wrapping an already-colored span. Colors set before today were lost on save, so there's nothing to migrate.
 - **2026-12-13** — **Ask Claude on every scope field, and a project message board**, per Byron. **Intake & Estimating v11 → v12, DA Writer v6 → v7, Scope Outline Writer v1 → v2, CA Writer v3 → v4, Projects Manager v85 → v86, Tool Index v39 → v40; new Project Messages v1 and Azure Function `scopeAssist`.**
   - **Ask Claude** (new shared `lib/scope-ai.js`). There's a prompt box under every scope editor: Scope Summary and Client Profile (I&E), DA Scope (DA Writer), Scope Outline, CA Scope, and all five rich editors in Projects Manager. Type or paste an instruction or notes. Claude returns the whole field revised, shown as a preview with **Use this / Try again / Discard**. Use this puts it in the editor through the editor's own input event, so the normal autosave writes it. **Undo** puts the old text back the same way, and the editor stays hand-editable throughout. Each stage sends the previous stage's text as reference: DA Scope ← Scope Summary, Scope Outline ← DA Scope, CA Scope ← Scope Outline. An answer that arrives after a project switch is set aside. Claude's HTML is parsed inert and stripped of scripts and on* attributes before the page's sanitizer runs.
