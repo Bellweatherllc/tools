@@ -12,8 +12,8 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v75 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v88 |
+| Projects Manager | `core-projects-manager.html` | v76 (`MGR_VERSION`) |
+| Levels of Development | `levels-of-development.html` | v89 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-13** — Projects Manager v75 → v76, Levels of Development v88 → v89: fixed Sales Pictures failing to load with "A provided field name is not recognized." The gallery query's `$expand=fields($select=ProjectId,SortOrder)` named `SortOrder` explicitly — Graph fails the *entire* request if a named field doesn't exist, and `SortOrder` was always optional (not every `CORE_SalesPictures` setup has it, including Byron's). Dropped it from the `$select` in both tools; ordering still defaults safely to 0 when the field is absent, so this only matters if `SortOrder` is added later.
 
 - **2026-12-13** — Projects Manager v74 → v75: removed the "Upgrade Rich Text Columns" admin button (added in v73/v74) — Microsoft Graph's `columns` PATCH endpoint refuses to flip `richText` on a column that already exists as plain text, reproducible Graph 400 "Invalid request" on all four of ScopeSummary/ScopeOutlineText/CAScope/ClientProfile, confirmed by Byron running it. Graph only accepts `richText:true` at column-creation time, not after. `NEW_COLUMNS` still declares all four as rich text for a fresh `setupColumns()` run; for an already-existing plain-text column there's no API path, only the manual SharePoint UI (Edit column → More options → Use enhanced rich text → Yes), the same step that made DA Scope rich text.
 
