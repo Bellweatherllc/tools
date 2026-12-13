@@ -12,8 +12,8 @@ Last updated: 2026-12-13
 |---|---|---|
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1204 |
-| Projects Manager | `core-projects-manager.html` | v76 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v89 |
+| Projects Manager | `core-projects-manager.html` | v77 (`MGR_VERSION`) |
+| Levels of Development | `levels-of-development.html` | v90 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -84,6 +84,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-13** — Projects Manager v76 → v77, Levels of Development v89 → v90: Sales Pictures still 400'd after the v76 fix — the real cause was the `ProjectId` column's actual internal name not matching what was typed (same bug class as `FieldMechanic` earlier: a typed space becomes `_x0020_`), and Graph's write endpoint apparently tolerated the mismatch on upload while `$select`/`$filter` correctly rejected it on read. Both tools now **discover the real field names at runtime** (`salesPicturesFields()`, fetched once from the library's columns and cached) instead of hardcoding `ProjectId`/`SortOrder` — a fuzzy match against `/project.?id/i` and `/sort.?order/i`. Also added, per Byron: **delete** (already built, just unreachable while loading crashed — confirmed working now), **reorder** (‹ › buttons per picture, admin mode, renumbers `SortOrder` by position — only appears if a SortOrder-like column is actually found), and **preview** (click a thumbnail for a full-screen lightbox with the large thumbnail and an "Open original" link, instead of jumping straight to the SharePoint file page).
 
 - **2026-12-13** — Projects Manager v75 → v76, Levels of Development v88 → v89: fixed Sales Pictures failing to load with "A provided field name is not recognized." The gallery query's `$expand=fields($select=ProjectId,SortOrder)` named `SortOrder` explicitly — Graph fails the *entire* request if a named field doesn't exist, and `SortOrder` was always optional (not every `CORE_SalesPictures` setup has it, including Byron's). Dropped it from the `$select` in both tools; ordering still defaults safely to 0 when the field is absent, so this only matters if `SortOrder` is added later.
 
