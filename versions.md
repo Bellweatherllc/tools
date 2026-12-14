@@ -14,12 +14,12 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v23 |
+| Intake & Estimating | `intake-estimating.html` | v24 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v12 |
-| Scope Outline Writer | `scope-outline-writer.html` | v7 |
-| CA Writer | `ca-writer.html` | v9 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v4 |
+| DA Writer | `da-writer.html` | v13 |
+| Scope Outline Writer | `scope-outline-writer.html` | v8 |
+| CA Writer | `ca-writer.html` | v10 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v5 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -91,6 +91,11 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Project messages: replies, read/unread in SharePoint, Pipeline pencil** (`lib/project-thread.js`, now `?v=3`), per Byron. **Intake & Estimating v23 → v24, DA Writer v12 → v13, Scope Outline Writer v7 → v8, CA Writer v9 → v10, Project Messages v4 → v5.**
+  - **Reply to a message**, as in Apple Messages. Hover a message and click **Reply** (or double-click it). A "Replying to …" bar sits over the box; × or Esc cancels. The reply shows the original as a faded quote above it, and clicking the quote jumps to the original and flashes it. The original gets "1 reply" / "N replies", which jumps to the first reply. Stored in a new **`ReplyToId`** column on `CORE_ProjectMessages`, added on first load if missing.
+  - **Read / unread is in SharePoint, not the browser.** New self-provisioned list **`CORE_MessageReads`** (Title = reader email, `ProjectId` indexed, `ReaderName`, `LastReadAt`), one row per person per project. Unread = other people's posts after your `LastReadAt`, the same on every device. Opening the thread moves it forward at once on screen, then saves. The newest post shows **"Seen by …"**. An old browser-only read time seeds your row once and is then removed.
+  - **New look:** chat bubbles. Yours sit on the right in navy, others on the left in white with their initials. Posts in a row by one person within 5 minutes share one name line. Two other looks are built in for comparison (`pt-look-rows`, `pt-look-cards`).
+  - **The round button uses the Pipeline's note pencil**: white when the thread is empty, gold once it has posts.
 - **2026-12-14** — **Messages button is a round button, top center** (`lib/project-thread.js`, now loaded as `?v=2`), per Byron. It's a navy circle 25% taller than the page header (measured on load, so 56px on today's 45px header), centered at the top of the page with a white ring and a drop shadow. Inside: a speech-bubble icon and the post count. Unread posts show as a red number on its edge. The screen-reader label carries both counts. Moved from the bottom-right pill. **Intake & Estimating v22 → v23, DA Writer v11 → v12, Scope Outline Writer v6 → v7, CA Writer v8 → v9.**
 - **2026-12-14** — **Intake & Estimating v21 → v22**, per Byron: the Trello Request Card is created by whoever is signed in, and its wording is editable.
   - **Creates as you.** Each person clicks **Connect my Trello** once. Trello's own approval screen opens, then the new **`trello-connected.html` (v1)** stores that person's Trello token in their browser only (`localStorage` `core-trello-token`). The card shows "Creates as @username", with **Disconnect**, which also revokes the token at Trello. Until someone connects, Create is off; a labeled link creates the card from the shared account instead, after a confirm.
