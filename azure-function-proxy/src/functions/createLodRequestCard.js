@@ -12,6 +12,24 @@ const { app } = require('@azure/functions');
 // server-side. The message (with its @mentions) is posted as a card comment,
 // not the card description — Trello only fires "you were mentioned"
 // notifications for @mentions inside a comment.
+//
+// Per-person creator (Intake & Estimating v22, Byron 2026-12-14): when the body carries
+// userToken (that person's own Trello token, kept only in their browser — see trelloConnect.js),
+// every Trello call here uses it instead of TRELLO_TOKEN, so the card is created by whoever is
+// signed in. That path also requires their Microsoft sign-in (Bearer), checked against Graph.
+// Without userToken it behaves exactly as before (LOD still uses the shared token).
+
+const TENANT_ID = 'ff0e3f46-615a-4a22-8a80-4bb83d627785'; // public identifiers, same as lib/sherpa-auth.js
+const CLIENT_ID = '84b37f0e-b149-4089-9bdc-fc654715db23';
+function jwtClaims(t) { try { return JSON.parse(Buffer.from(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')); } catch (e) { return null; } }
+async function verifyCaller(request) {
+  const m = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
+  if (!m) return 'Missing sign-in token';
+  const c = jwtClaims(m[1].trim());
+  if (!c || c.tid !== TENANT_ID || (c.appid || c.azp) !== CLIENT_ID) return 'Wrong sign-in';
+  const me = await fetch('https://graph.microsoft.com/v1.0/me?$select=id', { headers: { Authorization: `Bearer ${m[1].trim()}` } });
+  return me.ok ? null : 'Sign-in token rejected';
+}
 
 app.http('createLodRequestCard', {
   methods: ['POST'],
@@ -38,7 +56,13 @@ app.http('createLodRequestCard', {
     if (!cardName) return { status: 400, jsonBody: { error: 'cardName required' } };
 
     const key = process.env.TRELLO_API_KEY;
-    const token = process.env.TRELLO_TOKEN;
+    const userToken = (body.userToken || '').toString().trim();
+    if (userToken) {
+      if (!/^[A-Za-z0-9]{32,128}$/.test(userToken)) return { status: 400, jsonBody: { error: 'Bad Trello token' } };
+      const denied = await verifyCaller(request).catch(() => 'Could not verify sign-in');
+      if (denied) return { status: 401, jsonBody: { error: denied } };
+    }
+    const token = userToken || process.env.TRELLO_TOKEN;
     if (!key || !token) {
       context.error('Trello app settings missing (TRELLO_API_KEY / TRELLO_TOKEN).');
       return { status: 500, jsonBody: { error: 'Server not configured' } };
@@ -51,10 +75,11 @@ app.http('createLodRequestCard', {
       // can see — not a fuzzy/partial search, since the two real targets (the
       // Sales Big Board, and whatever test board is in use) are known, fixed names.
       const boardsRes = await fetch(`https://api.trello.com/1/members/me/boards?${qs({ fields: 'name,id' })}`);
+      if (userToken && boardsRes.status === 401) return { status: 401, jsonBody: { error: 'trello_token_invalid' } };
       if (!boardsRes.ok) throw new Error('Board lookup failed: ' + boardsRes.status);
       const boards = await boardsRes.json();
       const board = boards.find(b => norm(b.name) === norm(boardName));
-      if (!board) return { status: 404, jsonBody: { error: `No board named "${boardName}" found` } };
+      if (!board) return { status: 404, jsonBody: { error: userToken ? `Your Trello account isn't on the board "${boardName}" — ask its admin to add you` : `No board named "${boardName}" found` } };
 
       const listsRes = await fetch(`https://api.trello.com/1/boards/${board.id}/lists?${qs({ fields: 'name,id' })}`);
       if (!listsRes.ok) throw new Error('List lookup failed: ' + listsRes.status);
