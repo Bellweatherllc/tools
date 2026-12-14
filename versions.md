@@ -14,7 +14,8 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v21 |
+| Intake & Estimating | `intake-estimating.html` | v22 |
+| Trello connect (return page) | `trello-connected.html` | v1 |
 | DA Writer | `da-writer.html` | v11 |
 | Scope Outline Writer | `scope-outline-writer.html` | v6 |
 | CA Writer | `ca-writer.html` | v8 (CA Scope; Agreement PDF still to build) |
@@ -90,6 +91,10 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Intake & Estimating v21 → v22**, per Byron: the Trello Request Card is created by whoever is signed in, and its wording is editable.
+  - **Creates as you.** Each person clicks **Connect my Trello** once. Trello's own approval screen opens, then the new **`trello-connected.html` (v1)** stores that person's Trello token in their browser only (`localStorage` `core-trello-token`). The card shows "Creates as @username", with **Disconnect**, which also revokes the token at Trello. Until someone connects, Create is off; a labeled link creates the card from the shared account instead, after a confirm.
+  - **Azure Functions.** New **`trelloConnect`** (actions `authorizeUrl` / `me` / `revoke`). **`createLodRequestCard`** takes an optional `userToken` and uses it in place of `TRELLO_TOKEN`; that path requires the caller's Microsoft sign-in (Bearer, checked against Graph, as in hubspotSearch). If the token has been revoked, the function answers `trello_token_invalid` and the page asks the person to reconnect. LOD's calls carry no `userToken` and are unchanged.
+  - **Default text.** **Edit default text** opens two blocks, LOD request and Ranges request, with fill-ins `{people}` `{project}` `{by}` `{link}`, **Save default text**, **Restore the original wording**, and a "last saved by" line. It is saved team-wide in a new self-provisioned list **`CORE_ToolSettings`** (Title `IE_RequestCardTemplate`, multi-line `Data` JSON), and every project's message starts from it. The card's pill is now "Sales only" (it shows to admins and the project's salesperson).
 - **2026-12-14** — Projects Manager v89 → v90: ported Intake & Estimating v21's one portable piece back here, per Byron — while a search is typed, each stage pill's count reflects matches within that group (not the group's full count), and the search box's placeholder names the active stage ("Search Lead projects…"). The other half of that change (pills pop open/close a hidden project list) doesn't apply here: Projects Manager's table is always visible and already filters live, with no open/closed state to toggle. Cleaned up several now-redundant `buildFilterPills(); applyFilters();` call pairs along the way — `applyFilters()` rebuilds the pills itself now.
 - **2026-12-14** — **Intake & Estimating v20 → v21**, per Byron: each stage pill on the Working picker is now both a menu and the search scope. Clicking a pill opens the list of every project in that group, and clicking it again closes the list. Typing narrows the list to that group; the placeholder names the group, and each pill's count becomes its match count while a search is typed. Fixed: the page's click-outside rule closed the list the instant a pill opened it.
 - **2026-12-14** — **Intake & Estimating v19 → v20**, per Byron: the Intake screen's "Not in HubSpot?" card is now titled "Manual intake".
