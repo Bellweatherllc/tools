@@ -69,9 +69,12 @@ async function g(url) {
   if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 404 ? 404 : 502 });
   return r.json();
 }
+/* a failed write keeps Graph's own status and error code (e.g. 400 invalidRequest) for the log and a short reference for the page */
+async function gErr(r) { const t = await Promise.resolve().then(() => r.text()).catch(() => ''); let c = ''; try { c = JSON.parse(t).error.code || ''; } catch (_) {}
+  return Object.assign(new Error('graph ' + r.status + ' ' + c + ' ' + t.slice(0, 300)), { status: r.status === 403 || r.status === 401 ? 403 : r.status === 404 ? 404 : 502, ref: r.status + (c ? '-' + String(c).replace(/[^A-Za-z0-9]/g, '').slice(0, 40) : '') }); }
 async function gw(url, method, body) {
   const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + await appToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 403 || r.status === 401 ? 403 : r.status === 404 ? 404 : 502 });
+  if (!r.ok) throw await gErr(r);
   return r.status === 204 ? {} : r.json();
 }
 const CM_SEL = 'Job,SelectionLookupId,PostedBy,PostedAt,Body,CommentSource,Audience,PostedByRole,ReplyToId,Files,EditedAt,RemovedAt';
@@ -91,12 +94,16 @@ function clientNames(raw) {
 const projectOf = async job => (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=JobCode,ClientName)&$top=999`).catch(() => []))
   .find(r => String(r.fields.JobCode || '').trim().toUpperCase() === job.trim().toUpperCase());
 const PIC_LIB = `${LISTS}/CORE_SelectionCommentFiles/drive`;
+/* pictures are written and read by the library's drive id (/drives/{id}/root:/folder/file:/content): a second ':/path:' inside the
+   path-addressed site (sites/host:/sites/BWCore:/...) isn't one Graph reliably parses */
+let _picDrive = null;
+const picDrive = async () => _picDrive || (_picDrive = `${GRAPH}/drives/${(await g(`${PIC_LIB}?$select=id`)).id}`);
 const filesOf = f => { const a = parseJ(f.Files); return (Array.isArray(a) ? a : []).filter(x => x && /^[A-Za-z0-9!_-]{1,120}$/.test(String(x.i || ''))).slice(0, 6).map(x => ({ id: String(x.i), name: String(x.n || 'picture').slice(0, 120) })); };
 const cmOut = r => { const f = r.fields || {}; return { id: String(r.id), sel: String(f.SelectionLookupId), by: f.PostedBy || '', at: f.PostedAt || '', body: f.Body || '',
   role: f.PostedByRole || '', src: f.CommentSource || 'BuilderTrend', reply: f.ReplyToId || null, edited: f.EditedAt || null, files: filesOf(f) }; };
 async function gput(url, buf, type) {
   const r = await fetch(url, { method: 'PUT', headers: { Authorization: 'Bearer ' + await appToken(), 'Content-Type': type }, body: buf });
-  if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 403 || r.status === 401 ? 403 : r.status === 404 ? 404 : 502 });
+  if (!r.ok) throw await gErr(r);
   return r.json();
 }
 /* a picture is what its first bytes say it is, whatever the page claims */
@@ -191,24 +198,24 @@ async function cmWrite(op, body, job, headers, context) {
     }
     const at = new Date().toISOString(), stamp = at.replace(/[^0-9]/g, '').slice(0, 14), folder = String(job).replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 60) || 'job';
     const files = [];
-    for (let i = 0; i < bufs.length; i++) {
+    for (let i = 0; i < bufs.length; i++) try {
       const fname = `${stamp}-client-${i + 1}.${EXT[bufs[i].t]}`;
-      const it = await gput(`${PIC_LIB}/root:/${encodeURIComponent(folder)}/${fname}:/content?@microsoft.graph.conflictBehavior=rename`, bufs[i].b, bufs[i].t);
+      const it = await gput(`${await picDrive()}/root:/${encodeURIComponent(folder)}/${fname}:/content?@microsoft.graph.conflictBehavior=rename`, bufs[i].b, bufs[i].t);
       files.push({ i: String(it.id), n: fname });
-    }
+    } catch (e) { e.step = 'picture'; throw e; }
     const fields = { Title: (name + ' (client)').slice(0, 255), Job: job, SelectionLookupId: selId, PostedBy: name, PostedAt: at, Body: text,
       CommentSource: 'CORE', Audience: 'Client', PostedByRole: 'Client', PostedByEmail: '' };
     if (reply) fields.ReplyToId = reply;
     if (files.length) fields.Files = JSON.stringify(files);
-    const r = await gw(`${LISTS}/CORE_SelectionComments/items`, 'POST', { fields });
-    for (const f of files) await gw(`${PIC_LIB}/items/${f.i}/listItem/fields`, 'PATCH', { Job: job, CommentId: String(r.id) }).catch(() => {});   // tags help a person find them; the comment works without
+    const r = await gw(`${LISTS}/CORE_SelectionComments/items`, 'POST', { fields }).catch(e => { e.step = 'save'; throw e; });
+    for (const f of files) await gw(`${await picDrive()}/items/${f.i}/listItem/fields`, 'PATCH', { Job: job, CommentId: String(r.id) }).catch(() => {});   // tags help a person find them; the comment works without
     context.log(`clientView: ${job} comment`);
     return { status: 200, headers, jsonBody: { ok: true, row: cmOut({ id: r.id, fields }) } };
   } catch (e) {
-    context.error('clientView comment failed:', e.message);
+    context.error('clientView comment failed:', e.step || '', e.message);
     if (e.status === 403) return { status: 403, headers, jsonBody: { error: 'not_allowed' } };
     if (e.status === 404) return { status: 404, headers, jsonBody: { error: (body.pics || []).length ? 'pictures_not_ready' : 'not_found' } };
-    return { status: 502, headers, jsonBody: { error: 'unavailable' } };
+    return { status: 502, headers, jsonBody: { error: 'unavailable', ref: [e.step, e.ref].filter(Boolean).join('-') || undefined } };
   }
 }
 
@@ -299,7 +306,7 @@ app.http('clientView', {
       const M = CM.filter(r => clientCm(r.fields) && selIds.has(String(r.fields.SelectionLookupId))).map(cmOut);
       // comment pictures: fresh thumbnail links (small and large), at most 60 a load
       let nPic = 0;
-      await pool(M.flatMap(m => m.files).filter(() => nPic++ < 60), 4, async f => { try { const t = await g(`${PIC_LIB}/items/${f.id}/thumbnails?$select=c400x400,c1600x1600`); const s = t.value && t.value[0] || {};
+      await pool(M.flatMap(m => m.files).filter(() => nPic++ < 60), 4, async f => { try { const t = await g(`${await picDrive()}/items/${f.id}/thumbnails?$select=c400x400,c1600x1600`); const s = t.value && t.value[0] || {};
         f.thumb = (s.c400x400 && s.c400x400.url) || ''; f.big = (s.c1600x1600 && s.c1600x1600.url) || f.thumb; } catch (e) { f.thumb = ''; f.big = ''; } });
       return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget, M, clients } };
     } catch (e) {
