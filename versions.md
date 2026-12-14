@@ -14,12 +14,12 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v27 |
+| Intake & Estimating | `intake-estimating.html` | v28 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v16 |
-| Scope Outline Writer | `scope-outline-writer.html` | v11 |
-| CA Writer | `ca-writer.html` | v13 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v8 |
+| DA Writer | `da-writer.html` | v17 |
+| Scope Outline Writer | `scope-outline-writer.html` | v12 |
+| CA Writer | `ca-writer.html` | v14 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v9 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Project messages: Chat / List switch** (`lib/project-thread.js?v=7`), per Byron. The Cards look is removed. A **Chat | List** switch sits in the Messages panel header, and at the top of the thread on Project Messages. Each person's choice is saved in SharePoint, in **`CORE_ToolSettings`** (Title `MessagesLook:<email>`, Data `{"look":"chat"|"list"}`; the list is created if missing), so it follows them to any browser. localStorage only repaints the last choice while SharePoint loads. Chat is the default. **Intake & Estimating v27 → v28, DA Writer v16 → v17, Scope Outline Writer v11 → v12, CA Writer v13 → v14, Project Messages v8 → v9.**
 - **2026-12-14** — **Pictures in project messages** (`lib/project-thread.js?v=6`), per Byron; kept apart from Sales Pictures. **Intake & Estimating v26 → v27, DA Writer v15 → v16, Scope Outline Writer v10 → v11, CA Writer v12 → v13, Project Messages v7 → v8.**
   - **Adding pictures:** drag them onto the thread, paste them into the box (screenshots), or use the 📎 button. They wait as small previews with × until Post, up to 10 per message. A message can be pictures only.
   - **Storage:** new self-provisioned document library **`CORE_MessageFiles`** on BWCore, one folder per project id, file names stamped with the upload time. Photos over 2000px on the long side or 1.5 MB are shrunk to a JPEG in the browser first; the limit is 25 MB per file. The message keeps `[{i: driveItem id, n: name}]` in a new **`Files`** column on `CORE_ProjectMessages`, added on first load if missing.
