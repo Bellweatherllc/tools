@@ -11,7 +11,7 @@ Last updated: 2026-12-13
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1204 |
+| Project Pipeline | `project-pipeline.html` | v1205 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
 | Intake & Estimating | `intake-estimating.html` | v21 |
@@ -90,6 +90,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — Project Pipeline v1204 → v1205: the Weekly Review's Mark Reviewed burden, per Byron — moving a whole project used to leave every phase, tier, crit and milestone it carried with it as its own separate row needing its own separate resolve click, even though they were all just the one drag. Phases/tiers/crits/Pencils Down (Design and Production sections) and DA/CA (Sales section) that share the same nonzero week-delta within a project are now folded into one combined row — "Preliminary Design, Permit Submission, and 3 more moved forward 2 weeks." — with one Mark Reviewed button that resolves all of them in a single baseline save. A lone mover, or anything that also changed status/duration alongside its date (which would get buried in a combined row), still gets its own row exactly as before — only genuinely coordinated, same-shift moves collapse. `_briefFold`'s per-kind logic is unchanged, just extracted into `_applyFoldSpec` so a new `bulk` spec kind can apply several of them in one re-fetch+save instead of one each.
 - **2026-12-14** — Projects Manager v89 → v90: ported Intake & Estimating v21's one portable piece back here, per Byron — while a search is typed, each stage pill's count reflects matches within that group (not the group's full count), and the search box's placeholder names the active stage ("Search Lead projects…"). The other half of that change (pills pop open/close a hidden project list) doesn't apply here: Projects Manager's table is always visible and already filters live, with no open/closed state to toggle. Cleaned up several now-redundant `buildFilterPills(); applyFilters();` call pairs along the way — `applyFilters()` rebuilds the pills itself now.
 - **2026-12-14** — **Intake & Estimating v20 → v21**, per Byron: each stage pill on the Working picker is now both a menu and the search scope. Clicking a pill opens the list of every project in that group, and clicking it again closes the list. Typing narrows the list to that group; the placeholder names the group, and each pill's count becomes its match count while a search is typed. Fixed: the page's click-outside rule closed the list the instant a pill opened it.
 - **2026-12-14** — **Intake & Estimating v19 → v20**, per Byron: the Intake screen's "Not in HubSpot?" card is now titled "Manual intake".
