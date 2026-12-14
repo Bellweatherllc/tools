@@ -318,7 +318,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
       <div id="hsResults" class="hs-results"></div>
     </div>
     <div class="card">
-      <div class="card-title">Not in HubSpot?</div>
+      <div class="card-title">Manual intake</div>
       <div class="card-note">Type the client's name. The Lead is created as soon as you leave the field, then everything else is filled in under Working.</div>
       <div class="ce-field" style="max-width:380px"><label>Client Name</label><input type="text" id="manualClient" placeholder="e.g. Jane and John Smith"></div>
       <div style="margin-top:8px"><span class="save-status" id="manualStatus"></span></div>
@@ -657,7 +657,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v18';
+const CORE_VERSION='v21';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -754,7 +754,7 @@ async function loadProjects(){
       clientName:f.ClientName||'',
       name:f.ProjectName||f.ClientName||f.Title||('Project #'+item.id),
       address:f.Address||'',
-      stage:f.PipelineStage||'Lead', // blank = Lead, same as Projects Manager
+      stage:f.PipelineStage||f.Status||'Lead', // blank = Lead; older rows carry the stage in Status — same fallback as Projects Manager's normalizeProject
       // Same field Levels of Development reads — authored here now, LOD just mirrors it.
       targetInvestment:f.TargetInvestmentDisplay||(f.TargetInvestmentAmount!=null?String(f.TargetInvestmentAmount):''),
       componentEstimates: ce || {soldLow:null,soldHigh:null,refundTrigger:null,items:[]},
@@ -787,7 +787,7 @@ async function loadProjects(){
       submissions:null, // CORE_ComponentRanges, loaded for admins
       bullseye:(()=>{ try{ return f.ClientBullseye?JSON.parse(f.ClientBullseye):{}; }catch(e){ return {}; } })(),
     };
-  }).filter(p=>!['Archive','Cancelled','Lost'].includes(p.stage));
+  }); // v19: every stage kept, so the stage pills count the same projects Projects Manager does
 }
 
 // ── Team / current user (mirrors Levels of Development's own pattern) ──
@@ -895,31 +895,42 @@ document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>set
 // earlier 3-flavor picker, per Byron — every stage is reachable now, not just
 // Lead/DA Signed/CA Signed). A deep link still opens any project regardless
 // of which pill is active.
-const STATUS_ORDER=['Slot','Lead','DA Signed','CA Signed','Paused','Cancelled','Lost','Archive'];
+const STATUS_ORDER=['Lead','DA Signed','CA Signed','Paused','Cancelled','Lost','Archive']; // v19: no Slot pill here (Byron); Slot projects still show under All
 const STAGE_COLORS={'Slot':'#3d5a9e','Lead':'#263860','DA Signed':'#4a90c4','CA Signed':'#2d8a5e','Paused':'#c17a2a','Cancelled':'#b94444','Lost':'#6b5c4a','Archive':'#9091A0'};
 function stageColor(s){ return STAGE_COLORS[s]||'#9091A0'; }
 let activeStageFilter='Lead';
 function buildStagePills(){
   const counts={};
   STATUS_ORDER.forEach(s=>counts[s]=0);
-  PROJECTS.forEach(p=>{ const s=p.stage||'Lead'; counts[s]=(counts[s]||0)+1; });
+  // v21: while a search is typed, each pill counts the matches in its group, so you can see where the hits are.
+  const q=document.getElementById('projSearch').value.trim().toLowerCase();
+  const pool=q?PROJECTS.filter(p=>projHit(p,q)):PROJECTS;
+  pool.forEach(p=>{ const s=p.stage||'Lead'; counts[s]=(counts[s]||0)+1; });
   const allStatuses=[...STATUS_ORDER,'All'];
   document.getElementById('stageFilterPills').innerHTML=allStatuses.map(s=>{
-    const n=s==='All'?PROJECTS.length:(counts[s]||0);
+    const n=s==='All'?pool.length:(counts[s]||0);
     return `<div class="pill${activeStageFilter===s?' active-pill':''}" data-s="${esc(s)}">${esc(s)} <span style="opacity:0.6">${n}</span></div>`;
   }).join('');
-  document.querySelectorAll('#stageFilterPills .pill').forEach(el=>el.addEventListener('click',()=>{
+  // v21: a pill is both the menu and the search scope. Clicking one opens the list of every project in
+  // that group; typing narrows it. Clicking the open pill again closes the list. stopPropagation keeps
+  // the page's click-outside-closes rule from shutting the list the moment it opens (the pills are
+  // rebuilt on click, so the clicked element is already detached by then).
+  document.querySelectorAll('#stageFilterPills .pill').forEach(el=>el.addEventListener('click',e=>{
+    e.stopPropagation();
+    const box=document.getElementById('projResults');
+    if(activeStageFilter===el.dataset.s&&box.classList.contains('open')){ box.classList.remove('open'); return; }
     activeStageFilter=el.dataset.s;
-    buildStagePills();
     renderResults();
-    document.getElementById('projSearch').focus();
+    document.getElementById('projSearch').focus({preventScroll:true});
   }));
 }
+function projHit(p,q){ return (p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q); }
 function renderResults(){
   const box=document.getElementById('projResults');
   const q=document.getElementById('projSearch').value.trim().toLowerCase();
   buildStagePills();
-  const hit=p=>(p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q);
+  const hit=p=>projHit(p,q);
+  document.getElementById('projSearch').placeholder=activeStageFilter==='All'?'Search all projects — client, address, or title…':`Search ${activeStageFilter} projects — client, address, or title…`;
   const pool=activeStageFilter==='All'?PROJECTS:PROJECTS.filter(p=>(p.stage||'Lead')===activeStageFilter);
   const list=pool.filter(hit).sort((a,b)=>(a.clientName||a.name).localeCompare(b.clientName||b.name));
   let html=`<div class="picker-section" style="color:${stageColor(activeStageFilter)}">${esc(activeStageFilter)} · ${list.length}</div>`;
