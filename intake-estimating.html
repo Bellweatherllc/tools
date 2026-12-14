@@ -657,7 +657,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v20';
+const CORE_VERSION='v21';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -902,24 +902,35 @@ let activeStageFilter='Lead';
 function buildStagePills(){
   const counts={};
   STATUS_ORDER.forEach(s=>counts[s]=0);
-  PROJECTS.forEach(p=>{ const s=p.stage||'Lead'; counts[s]=(counts[s]||0)+1; });
+  // v21: while a search is typed, each pill counts the matches in its group, so you can see where the hits are.
+  const q=document.getElementById('projSearch').value.trim().toLowerCase();
+  const pool=q?PROJECTS.filter(p=>projHit(p,q)):PROJECTS;
+  pool.forEach(p=>{ const s=p.stage||'Lead'; counts[s]=(counts[s]||0)+1; });
   const allStatuses=[...STATUS_ORDER,'All'];
   document.getElementById('stageFilterPills').innerHTML=allStatuses.map(s=>{
-    const n=s==='All'?PROJECTS.length:(counts[s]||0);
+    const n=s==='All'?pool.length:(counts[s]||0);
     return `<div class="pill${activeStageFilter===s?' active-pill':''}" data-s="${esc(s)}">${esc(s)} <span style="opacity:0.6">${n}</span></div>`;
   }).join('');
-  document.querySelectorAll('#stageFilterPills .pill').forEach(el=>el.addEventListener('click',()=>{
+  // v21: a pill is both the menu and the search scope. Clicking one opens the list of every project in
+  // that group; typing narrows it. Clicking the open pill again closes the list. stopPropagation keeps
+  // the page's click-outside-closes rule from shutting the list the moment it opens (the pills are
+  // rebuilt on click, so the clicked element is already detached by then).
+  document.querySelectorAll('#stageFilterPills .pill').forEach(el=>el.addEventListener('click',e=>{
+    e.stopPropagation();
+    const box=document.getElementById('projResults');
+    if(activeStageFilter===el.dataset.s&&box.classList.contains('open')){ box.classList.remove('open'); return; }
     activeStageFilter=el.dataset.s;
-    buildStagePills();
     renderResults();
-    document.getElementById('projSearch').focus();
+    document.getElementById('projSearch').focus({preventScroll:true});
   }));
 }
+function projHit(p,q){ return (p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q); }
 function renderResults(){
   const box=document.getElementById('projResults');
   const q=document.getElementById('projSearch').value.trim().toLowerCase();
   buildStagePills();
-  const hit=p=>(p.clientName+' '+p.name+' '+p.title+' '+p.address).toLowerCase().includes(q);
+  const hit=p=>projHit(p,q);
+  document.getElementById('projSearch').placeholder=activeStageFilter==='All'?'Search all projects — client, address, or title…':`Search ${activeStageFilter} projects — client, address, or title…`;
   const pool=activeStageFilter==='All'?PROJECTS:PROJECTS.filter(p=>(p.stage||'Lead')===activeStageFilter);
   const list=pool.filter(hit).sort((a,b)=>(a.clientName||a.name).localeCompare(b.clientName||b.name));
   let html=`<div class="picker-section" style="color:${stageColor(activeStageFilter)}">${esc(activeStageFilter)} · ${list.length}</div>`;
