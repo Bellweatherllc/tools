@@ -14,11 +14,11 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v28 |
+| Intake & Estimating | `intake-estimating.html` | v29 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v17 |
-| Scope Outline Writer | `scope-outline-writer.html` | v12 |
-| CA Writer | `ca-writer.html` | v14 (CA Scope; Agreement PDF still to build) |
+| DA Writer | `da-writer.html` | v18 |
+| Scope Outline Writer | `scope-outline-writer.html` | v13 |
+| CA Writer | `ca-writer.html` | v15 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v9 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Sales process bar: group titles and brackets** (`lib/sales-nav.js`, now loaded as `?v=2`), per Byron. Group titles wrap to two lines instead of being cut off ("Design Agreement", "Construction"). Each group has a darker bracket line under its title, spanning its steps with end ticks, so Intake & Estimating reads clearly as steps 1–8. Step labels hyphenate instead of splitting mid-word ("Contributor / s"). **Intake & Estimating v28 → v29, DA Writer v17 → v18, Scope Outline Writer v12 → v13, CA Writer v14 → v15.**
 - **2026-12-14** — **Project messages: Chat / List switch** (`lib/project-thread.js?v=7`), per Byron. The Cards look is removed. A **Chat | List** switch sits in the Messages panel header, and at the top of the thread on Project Messages. Each person's choice is saved in SharePoint, in **`CORE_ToolSettings`** (Title `MessagesLook:<email>`, Data `{"look":"chat"|"list"}`; the list is created if missing), so it follows them to any browser. localStorage only repaints the last choice while SharePoint loads. Chat is the default. **Intake & Estimating v27 → v28, DA Writer v16 → v17, Scope Outline Writer v11 → v12, CA Writer v13 → v14, Project Messages v8 → v9.**
 - **2026-12-14** — **Pictures in project messages** (`lib/project-thread.js?v=6`), per Byron; kept apart from Sales Pictures. **Intake & Estimating v26 → v27, DA Writer v15 → v16, Scope Outline Writer v10 → v11, CA Writer v12 → v13, Project Messages v7 → v8.**
   - **Adding pictures:** drag them onto the thread, paste them into the box (screenshots), or use the 📎 button. They wait as small previews with × until Post, up to 10 per message. A message can be pictures only.
