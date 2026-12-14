@@ -32,7 +32,7 @@ Last updated: 2026-12-13
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v101 |
+| Selections · Design | `selections/design.html` | v102 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
@@ -40,7 +40,7 @@ Last updated: 2026-12-13
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v9 |
 | Selections (home) | `selections/index.html` | v28 |
-| Selections · Sales | `selections/sales.html` | v26 |
+| Selections · Sales | `selections/sales.html` | v27 |
 | Selections · Trades | `selections/trades.html` | v4 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v4 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Selections · Design v101 → v102, Sales v26 → v27** (designer feedback, step 6): one selection may hold several approved items, each approved on its own (who, when, meeting). Gather: each option's Approve adds it (a second approval no longer replaces the first; the note says how many are approved); undoing one keeps the others, and the next becomes the main record. Team panel: Also approve / Take back this approval, and one approval line per item. Client panel: the approved items listed, each with its date and price (by the price rule). Every approved item is Selected on CORE's copy of the choices. `approval` keeps its shape (`optionId`, `at`, `by`, `meetingId`; `also` = the other approved option ids, already read by the LC portal and the client function) and adds `alsoRec` per added item; older records read without a rewrite. Sales adds every approved item to the selection's price. Meetings still record one choice per selection.
 - **2026-12-14** — **Selections · Design v100 → v101** (designer feedback, step 5; D1 agreed): every selection shows one of three statuses, worked out from existing data (nothing stored, nothing written to BuilderTrend). **Approved**: the client approved an option. **Pending**: options are shown to the client, waiting on them. **Outstanding**: nothing shown yet, or the decision date has passed. One badge style on the team's Selection sheet (replaces the Selected / Decided / Pending pills; a decided line adds a Finalize tag), Gather tiles, the client sheet and Still to choose. The client's process header counts them.
 - **2026-12-14** — **Selections · Design v99 → v100** (designer feedback, step 2): the client lands on the Selection sheet (first in the client menu; opening the preview always starts there). Above the sheet, a process header: the project and address, a "Next:" line, one stop per round with its date ("Was due" when past with decisions open) and "X of Y decided", then Final approval; the overall progress and the budget follow. On a phone the sheet fits the screen: one money column, the choice shown under the name.
 - **2026-12-14** — Project Pipeline v1205 → v1206: the Comps & Sources popover (the clock icon on a Phase I bar — "job hours notes," where the estimation rationale behind Phase I hours gets recorded) always opened below the row, per Byron, so near the bottom of the screen its Save button landed past the window edge. It now flips to open above the row when there isn't room below, same check already used for the horizontal edge.
