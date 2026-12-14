@@ -11,7 +11,7 @@ Last updated: 2026-12-13
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1206 |
+| Project Pipeline | `project-pipeline.html` | v1207 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — Project Pipeline v1206 → v1207: added a "↗ Project Hours Analyzer" link to the Comps & Sources popover header, per Byron, for quick access while reviewing the hours estimate behind a Phase I bar. Opens the tool itself, not a specific project — `project-hours-analyzer.html` has no deep-link support to jump straight to one, so that's a separate ask if wanted later.
 - **2026-12-14** — Project Pipeline v1205 → v1206: the Comps & Sources popover (the clock icon on a Phase I bar — "job hours notes," where the estimation rationale behind Phase I hours gets recorded) always opened below the row, per Byron, so near the bottom of the screen its Save button landed past the window edge. It now flips to open above the row when there isn't room below, same check already used for the horizontal edge.
 - **2026-12-14** — Project Pipeline v1204 → v1205: the Weekly Review's Mark Reviewed burden, per Byron — moving a whole project used to leave every phase, tier, crit and milestone it carried with it as its own separate row needing its own separate resolve click, even though they were all just the one drag. Phases/tiers/crits/Pencils Down (Design and Production sections) and DA/CA (Sales section) that share the same nonzero week-delta within a project are now folded into one combined row — "Preliminary Design, Permit Submission, and 3 more moved forward 2 weeks." — with one Mark Reviewed button that resolves all of them in a single baseline save. A lone mover, or anything that also changed status/duration alongside its date (which would get buried in a combined row), still gets its own row exactly as before — only genuinely coordinated, same-shift moves collapse. `_briefFold`'s per-kind logic is unchanged, just extracted into `_applyFoldSpec` so a new `bulk` spec kind can apply several of them in one re-fetch+save instead of one each.
 - **2026-12-14** — Project messages: the view switch now reads **List | Chat** (it was Chat | List), per Byron (`lib/project-thread.js?v=8`). **Intake & Estimating v29 → v30, DA Writer v18 → v19, Scope Outline Writer v13 → v14, CA Writer v15 → v16, Project Messages v9 → v10.**
