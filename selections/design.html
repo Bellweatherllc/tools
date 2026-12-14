@@ -518,6 +518,10 @@ body.cvp .ps-wrap{position:absolute;left:0;top:0;width:1632px;z-index:50}
 .cvc-in{width:100%;box-sizing:border-box;border:1px solid var(--rule-strong);background:#fff;padding:10px 12px;font:400 15px/1.45 var(--cvsans);color:var(--limestone);border-radius:0}
 .cvc-row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}.cvc-row .cvc-lb{width:100%;margin:0}.cvc-nm{flex:1;min-width:180px}
 .cvc-row .cv-btn{margin-left:auto;padding:11px 22px}.cvc-as{font:400 14px/1.4 var(--cvsans);color:var(--stone);flex:1}
+.cvc-who2{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1}
+.cvc-who2 .cvc-as{flex:none;margin-right:2px}
+.cvc-pick{appearance:none;border:1px solid var(--rule-strong);background:#fff;color:var(--limestone);padding:7px 14px;font:400 14px/1 var(--cvsans);cursor:pointer;border-radius:999px}
+.cvc-pick[aria-pressed="true"]{background:var(--limestone);border-color:var(--limestone);color:#fff}
 .cvc-rep{font:400 13px/1.4 var(--cvsans);color:var(--stone);margin:0 0 6px}
 .cvc-n{display:inline-flex;align-items:center;gap:3px;margin-left:8px;font:500 12px/1 var(--cvsans);color:var(--stone);vertical-align:1px}
 .cv-dpw{display:flex;flex-direction:column;height:100%}
@@ -1664,7 +1668,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v104';
+const CORE_VERSION = 'v105';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -1844,6 +1848,7 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
   window.spCvCm={
     rows:()=>LINK&&LINKDATA&&Array.isArray(LINKDATA.M)?LINKDATA.M.map(cvRow).filter(r=>r.sel):[],
     open:()=>!!(LINK&&LINKDATA&&Array.isArray(LINKDATA.M)),
+    clients:()=>LINK&&LINKDATA&&Array.isArray(LINKDATA.clients)?LINKDATA.clients.map(String).filter(Boolean):[],
     post:async({sel,body,reply,name})=>cvRow(await cvCall({op:'comment',sel:(meta.get(sel)||{}).spId,body,reply:reply||null,name})),
     edit:async(id,body)=>cvRow(await cvCall({op:'edit',id,body})) };
   window.spCm={
@@ -6323,6 +6328,18 @@ function cvAfter() {
 /* v104 (designer feedback step 9): the client's side of a selection's conversation. Only client-facing posts (the function never sends
    internal notes). The client may post, reply, and fix a post of theirs for 10 minutes. In the team's preview it shows read only. */
 const CVC = { rows: null, name: (() => { try { return localStorage.getItem("sel.cvName") || ""; } catch (_) { return ""; } })(), reply: {}, edit: null };
+/* v105 (Byron, 2026-12-14: typing your name is impersonal): the client's names come from the project (ClientName, split per person by
+   the function). One name: no question at all. Several: they tap theirs, remembered on this device. Only with no name on the project
+   does the page ask. */
+const cvClients = () => window.spCvCm ? spCvCm.clients() : [];
+const cvPoster = () => { const cs = cvClients(); return cs.length ? (cs.includes(CVC.name) ? CVC.name : cs[0]) : CVC.name; };
+const cvFirst = (n, cs) => { const f = String(n).split(" ")[0]; return cs.filter(x => x.split(" ")[0] === f).length > 1 ? n : f; };
+function cvWhoHtml() {
+  const cs = cvClients(), me = cvPoster();
+  if (cs.length === 1) return `<span class="cvc-as">Writing as ${esc(me)}</span>`;
+  if (cs.length > 1) return `<div class="cvc-who2" role="group" aria-label="Who is writing"><span class="cvc-as">Writing as</span>${cs.map(n => `<button type="button" class="cvc-pick" aria-pressed="${n === me}" data-act="cvc-pick" data-name="${esc(n)}">${esc(cvFirst(n, cs))}</button>`).join("")}</div>`;
+  return CVC.name ? `<span class="cvc-as">Writing as ${esc(CVC.name)} <button type="button" class="cvc-l" data-act="cvc-name">Change</button></span>` : `<label class="cvc-lb" for="cvcName">Your name</label><input class="cvc-in cvc-nm" id="cvcName" autocomplete="name" maxlength="80">`;
+}
 const cvCmRows = sel => (clientUI() && !S.team ? (CVC.rows || (CVC.rows = window.spCvCm ? spCvCm.rows() : [])) : CM.rows.filter(r => r.aud === "Client" && !r.removed))
   .filter(r => r.sel === sel).sort((a, b) => String(a.at).localeCompare(String(b.at)));
 const cvCanEdit = r => !S.team && r.role === "Client" && r.src === "CORE" && Date.now() - new Date(r.at) < 9.5 * 60000;
@@ -6339,7 +6356,7 @@ function cvCmHtml(it) {
     ${rs.length ? rs.map(post).join("") : `<p class="cvc-none">Ask your designer anything about this selection. They’ll answer here.</p>`}
     ${live ? `<div class="cvc-cmp">${rep ? `<p class="cvc-rep">Replying to ${esc(rep.by)} <button type="button" class="cvc-l" data-act="cvc-reply-x" data-sel="${esc(it.id)}">Cancel</button></p>` : ""}
       <label class="cvc-lb" for="cvcTx">Your message</label><textarea class="cvc-in" id="cvcTx" data-cvc-tx="${esc(it.id)}" rows="3"></textarea>
-      <div class="cvc-row">${CVC.name ? `<span class="cvc-as">Posting as ${esc(CVC.name)} <button type="button" class="cvc-l" data-act="cvc-name">Change</button></span>` : `<label class="cvc-lb" for="cvcName">Your name</label><input class="cvc-in cvc-nm" id="cvcName" autocomplete="name" maxlength="80">`}
+      <div class="cvc-row">${cvWhoHtml()}
       <button type="button" class="cv-btn" data-act="cvc-send" data-sel="${esc(it.id)}">Send</button></div>
       <p class="cvc-hint">Your designer and the Bellweather team see this.</p></div>` : S.team ? `<p class="cvc-hint">Preview: your client can write here. Internal notes never show on this page.</p>` : ""}</section>`;
 }
@@ -6348,6 +6365,7 @@ const cvcErr = e => e && e.code === "not_allowed" ? "Comments aren’t open on t
 Object.assign(actions, {
   "cvc-reply": a => { CVC.reply[a.dataset.sel] = a.dataset.id; const t = cvcRedraw(a.dataset.sel); if (t) t.focus(); },
   "cvc-reply-x": a => { delete CVC.reply[a.dataset.sel]; cvcRedraw(a.dataset.sel); },
+  "cvc-pick": a => { const t = $("#cvcTx"), v = t ? t.value : ""; CVC.name = a.dataset.name; try { localStorage.setItem("sel.cvName", CVC.name); } catch (_) {} renderDrawer(); const n = $("#cvcTx"); if (n) { n.value = v; n.focus(); } },
   "cvc-name": () => { CVC.name = ""; renderDrawer(); const n = $("#cvcName"); if (n) n.focus(); },
   "cvc-edit": a => { CVC.edit = a.dataset.id; renderDrawer(); const t = document.querySelector(`[data-cvc-edit="${CSS.escape(a.dataset.id)}"]`); if (t) t.focus(); },
   "cvc-edit-x": a => { CVC.edit = null; cvcRedraw(a.dataset.sel); },
@@ -6357,7 +6375,7 @@ Object.assign(actions, {
   "cvc-send": async a => { const sel = a.dataset.sel, t = document.querySelector(`[data-cvc-tx="${CSS.escape(sel)}"]`), body = t ? t.value.trim() : "", n = $("#cvcName");
     if (n) { const v = n.value.trim(); if (!v) { n.focus(); toast("Add your name so your designer knows who wrote."); return; } CVC.name = v; try { localStorage.setItem("sel.cvName", v); } catch (_) {} }
     if (!body) { if (t) t.focus(); return; } a.disabled = true;
-    try { const r = await spCvCm.post({ sel, body, reply: CVC.reply[sel], name: CVC.name }); CVC.rows.push(r); delete CVC.reply[sel]; cvcRedraw(sel); toast("Sent. Your designer will answer here."); }
+    try { const r = await spCvCm.post({ sel, body, reply: CVC.reply[sel], name: cvPoster() }); CVC.rows.push(r); delete CVC.reply[sel]; cvcRedraw(sel); toast("Sent. Your designer will answer here."); }
     catch (e) { a.disabled = false; toast(cvcErr(e)); } },
 });
 function cvDetailHtml(it) {

@@ -72,6 +72,20 @@ async function gw(url, method, body) {
 }
 const CM_SEL = 'Job,SelectionLookupId,PostedBy,PostedAt,Body,CommentSource,Audience,PostedByRole,ReplyToId,EditedAt,RemovedAt';
 const EDIT_MS = 10 * 60 * 1000;
+/* The project's ClientName ("Jane & John Smith", "Smith, Jane and John", "Jane Smith / John Doe") as one entry per person, so the
+   client taps their name instead of typing it (Byron, 2026-12-14). A first name alone takes the shared last name. At most four. */
+function clientNames(raw) {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim(); if (!s) return [];
+  const c = s.split(',');
+  const sep = /\s*(?:&|\+|\/|;|,|\band\b)\s*/i;
+  if (c.length === 2 && !/\s/.test(c[0].trim()) && c[1].trim() && c[1].split(sep).every(x => !/\s/.test(x.trim()))) s = c[1].trim() + ' ' + c[0].trim();   // "Smith, Jane and John"
+  const parts = s.split(sep).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return [s.slice(0, 80)];
+  const w = parts[parts.length - 1].split(' '), sur = w.length > 1 ? w[w.length - 1] : '';
+  return [...new Set(parts.map(x => (x.includes(' ') || !sur ? x : x + ' ' + sur).slice(0, 80)))].slice(0, 4);
+}
+const projectOf = async job => (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=JobCode,ClientName)&$top=999`).catch(() => []))
+  .find(r => String(r.fields.JobCode || '').trim().toUpperCase() === job.trim().toUpperCase());
 const cmOut = r => { const f = r.fields || {}; return { id: String(r.id), sel: String(f.SelectionLookupId), by: f.PostedBy || '', at: f.PostedAt || '', body: f.Body || '',
   role: f.PostedByRole || '', src: f.CommentSource || 'BuilderTrend', reply: f.ReplyToId || null, edited: f.EditedAt || null }; };
 const clientCm = f => f && f.Audience === 'Client' && !f.RemovedAt;
@@ -142,6 +156,8 @@ async function cmWrite(op, body, job, headers, context) {
     }
     const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!name) return bad('no_name');
+    const pr = await projectOf(job), names = clientNames(pr && pr.fields.ClientName);
+    if (names.length && !names.includes(name)) return bad('bad_name');   // with names on the project, the post is under one of them
     const selId = String(body.sel || ''); if (!/^\d{1,12}$/.test(selId)) return bad('bad_sel');
     const [S, D] = await Promise.all([byJob('CORE_Selections', job, 'Job,Location,DesignStatus,DesignData'), byJob('CORE_SelectionDesignDocs', job, SEL.D)]);
     const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
@@ -188,7 +204,7 @@ app.http('clientView', {
       const [S, C, A, D, P, F, CFG, CM] = await Promise.all([
         byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
         byJob('CORE_SelectionDesignDocs', job, SEL.D),
-        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
+        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address,ClientName)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
         byJob('CORE_SelectionDesignDocs', '_config', SEL.D).catch(() => []),
         byJob('CORE_SelectionComments', job, CM_SEL).catch(() => []),   // before Selections Setup v17: no Audience column, so none sent
@@ -252,11 +268,14 @@ app.http('clientView', {
       const budget = noMoney ? null : budgetOf(S, C, A, cleanRule(ruleRow ? parseJ(ruleRow.fields.Data) : RULE0));
       // Design v103 (designer feedback step 7, D5): the selections budget from Sales, the one team-only setting the client's budget shows
       if (budget && Number(settings.targetBudgetCents) > 0) budget.total = Math.round(Number(settings.targetBudgetCents));
+      const clients = pr ? clientNames(pr.fields.ClientName) : [];   // the people who may post: the client's own names, nothing else
       const M = CM.filter(r => clientCm(r.fields) && selIds.has(String(r.fields.SelectionLookupId))).map(cmOut);
-      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget, M } };
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget, M, clients } };
     } catch (e) {
       context.error('clientView failed:', e.message);
       return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
     }
   },
 });
+
+module.exports = { clientNames };
