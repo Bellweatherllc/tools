@@ -14,12 +14,12 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v25 |
+| Intake & Estimating | `intake-estimating.html` | v26 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v14 |
-| Scope Outline Writer | `scope-outline-writer.html` | v9 |
-| CA Writer | `ca-writer.html` | v11 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v6 |
+| DA Writer | `da-writer.html` | v15 |
+| Scope Outline Writer | `scope-outline-writer.html` | v10 |
+| CA Writer | `ca-writer.html` | v12 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v7 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — Per Byron: **Deleting a message asks right under it**, not with a browser pop-up (`lib/project-thread.js?v=5`). The message dims with a red outline, and the line below reads "Delete this message?" with a red **Delete** and **Keep**; Esc keeps it. Edit's Save/Cancel now stay visible without hovering. **Intake & Estimating's step gate** button reads "← Go back to <step>" (was "Go to <step> →"), since it always points to an earlier step. **Intake & Estimating v25 → v26, DA Writer v14 → v15, Scope Outline Writer v9 → v10, CA Writer v11 → v12, Project Messages v6 → v7.**
 - **2026-12-14** — **Project messages: no screen tag on posts** (`lib/project-thread.js?v=4`), per Byron. Posts no longer show which screen they were written from ("Scope Summary", "Estimate Round"…). The `Stage` column is still filled in but no longer shown, and back-to-back posts by one person now group regardless of screen. **Intake & Estimating v24 → v25, DA Writer v13 → v14, Scope Outline Writer v8 → v9, CA Writer v10 → v11, Project Messages v5 → v6.**
 - **2026-12-14** — **Project messages: replies, read/unread in SharePoint, Pipeline pencil** (`lib/project-thread.js`, now `?v=3`), per Byron. **Intake & Estimating v23 → v24, DA Writer v12 → v13, Scope Outline Writer v7 → v8, CA Writer v9 → v10, Project Messages v4 → v5.**
   - **Reply to a message**, as in Apple Messages. Hover a message and click **Reply** (or double-click it). A "Replying to …" bar sits over the box; × or Esc cancels. The reply shows the original as a faded quote above it, and clicking the quote jumps to the original and flashes it. The original gets "1 reply" / "N replies", which jumps to the first reply. Stored in a new **`ReplyToId`** column on `CORE_ProjectMessages`, added on first load if missing.
