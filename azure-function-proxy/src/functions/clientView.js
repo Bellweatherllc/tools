@@ -23,6 +23,11 @@ const { app } = require('@azure/functions');
 // - Prices (Byron, 2026-12-03): settings.clientPrice 'none' means no money leaves here: option prices (PriceCents, eachCents), selection
 //   totals, allowance amounts and the prices in meeting recaps are removed. 'delta' (over/under only) and 'full' send prices as before.
 //
+// - Comments (designer feedback step 9, 2026-12-14): only Audience Client comments on selections the client can see, never Internal
+//   notes, never removed ones, and no email addresses. The client may post (op 'comment') and edit a client post for 10 minutes
+//   (op 'edit'); nothing else is written. Writes need this app's write grant on CORE_SelectionComments (Lists.SelectedOperations.Selected,
+//   write role on that list only). Without it, a post answers 403 not_allowed and the page says comments aren't open yet.
+//
 // App settings (Function App > Configuration), never in code:
 //   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
 
@@ -60,6 +65,16 @@ async function g(url) {
   if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 404 ? 404 : 502 });
   return r.json();
 }
+async function gw(url, method, body) {
+  const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + await appToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 403 || r.status === 401 ? 403 : r.status === 404 ? 404 : 502 });
+  return r.status === 204 ? {} : r.json();
+}
+const CM_SEL = 'Job,SelectionLookupId,PostedBy,PostedAt,Body,CommentSource,Audience,PostedByRole,ReplyToId,EditedAt,RemovedAt';
+const EDIT_MS = 10 * 60 * 1000;
+const cmOut = r => { const f = r.fields || {}; return { id: String(r.id), sel: String(f.SelectionLookupId), by: f.PostedBy || '', at: f.PostedAt || '', body: f.Body || '',
+  role: f.PostedByRole || '', src: f.CommentSource || 'BuilderTrend', reply: f.ReplyToId || null, edited: f.EditedAt || null }; };
+const clientCm = f => f && f.Audience === 'Client' && !f.RemovedAt;
 async function gAll(url) { let out = [], next = url, n = 0; while (next && n++ < 20) { const j = await g(next); out = out.concat(j.value || []); next = j['@odata.nextLink'] || null; } return out; }
 const enc = v => encodeURIComponent(String(v).replace(/'/g, "''"));
 const byJob = (list, job, sel) => gAll(`${LISTS}/${list}/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=${sel})&$top=999`);
@@ -109,6 +124,51 @@ function safeDesc(d) {
 }
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
+/* The client's two writes. The selection must be one the client can see; a reply must answer a client-facing comment on this job. */
+async function cmWrite(op, body, job, headers, context) {
+  const bad = e => ({ status: 400, headers, jsonBody: { error: e } });
+  const text = String(body.body || '').trim();
+  if (!text || text.length > 4000) return bad('bad_body');
+  try {
+    if (op === 'edit') {
+      const id = String(body.id || ''); if (!/^\d{1,12}$/.test(id)) return bad('bad_id');
+      const it = await g(`${LISTS}/CORE_SelectionComments/items/${id}?$expand=fields($select=${CM_SEL})`);
+      const f = it.fields || {};
+      if (f.Job !== job || !clientCm(f) || f.PostedByRole !== 'Client' || f.CommentSource !== 'CORE') return { status: 404, headers, jsonBody: { error: 'not_found' } };
+      if (!(Date.now() - new Date(f.PostedAt).getTime() < EDIT_MS)) return { status: 409, headers, jsonBody: { error: 'too_late' } };
+      const at = new Date().toISOString();
+      await gw(`${LISTS}/CORE_SelectionComments/items/${id}/fields`, 'PATCH', { Body: text, EditedAt: at });
+      return { status: 200, headers, jsonBody: { ok: true, row: cmOut({ id, fields: { ...f, Body: text, EditedAt: at } }) } };
+    }
+    const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) return bad('no_name');
+    const selId = String(body.sel || ''); if (!/^\d{1,12}$/.test(selId)) return bad('bad_sel');
+    const [S, D] = await Promise.all([byJob('CORE_Selections', job, 'Job,Location,DesignStatus,DesignData'), byJob('CORE_SelectionDesignDocs', job, SEL.D)]);
+    const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
+    const hidden = new Set((parseJ(setRow && setRow.fields.Data).hiddenRooms || []).map(String));
+    const s = S.find(x => String(x.id) === selId);
+    if (!s || s.fields.DesignStatus === 'removed' || parseJ(s.fields.DesignData).clientHidden || hidden.has(roomKey(s.fields.Location || 'Unassigned'))) return { status: 404, headers, jsonBody: { error: 'not_found' } };
+    let reply = null;
+    if (body.reply != null && body.reply !== '') {
+      reply = String(body.reply); if (!/^\d{1,12}$/.test(reply)) return bad('bad_reply');
+      const q = await g(`${LISTS}/CORE_SelectionComments/items/${reply}?$expand=fields($select=${CM_SEL})`).catch(() => null);
+      if (!q || !q.fields || q.fields.Job !== job || !clientCm(q.fields)) return bad('bad_reply');
+    }
+    const at = new Date().toISOString();
+    const fields = { Title: (name + ' (client)').slice(0, 255), Job: job, SelectionLookupId: selId, PostedBy: name, PostedAt: at, Body: text,
+      CommentSource: 'CORE', Audience: 'Client', PostedByRole: 'Client', PostedByEmail: '' };
+    if (reply) fields.ReplyToId = reply;
+    const r = await gw(`${LISTS}/CORE_SelectionComments/items`, 'POST', { fields });
+    context.log(`clientView: ${job} comment`);
+    return { status: 200, headers, jsonBody: { ok: true, row: cmOut({ id: r.id, fields }) } };
+  } catch (e) {
+    context.error('clientView comment failed:', e.message);
+    if (e.status === 403) return { status: 403, headers, jsonBody: { error: 'not_allowed' } };
+    if (e.status === 404) return { status: 404, headers, jsonBody: { error: 'not_found' } };
+    return { status: 502, headers, jsonBody: { error: 'unavailable' } };
+  }
+}
+
 app.http('clientView', {
   methods: ['POST'],
   authLevel: 'anonymous', // the link code in the body is the access check (below); CORS only limits which pages may call
@@ -123,12 +183,15 @@ app.http('clientView', {
       const link = row && parseJ(row.fields.Data);
       if (!link || !link.job || link.active === false) return { status: 404, headers, jsonBody: { error: 'not_found' } };
       const job = String(link.job);
-      const [S, C, A, D, P, F, CFG] = await Promise.all([
+      const op = String(body.op || '');
+      if (op === 'comment' || op === 'edit') return await cmWrite(op, body, job, headers, context);
+      const [S, C, A, D, P, F, CFG, CM] = await Promise.all([
         byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
         byJob('CORE_SelectionDesignDocs', job, SEL.D),
         gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
         byJob('CORE_SelectionDesignDocs', '_config', SEL.D).catch(() => []),
+        byJob('CORE_SelectionComments', job, CM_SEL).catch(() => []),   // before Selections Setup v17: no Audience column, so none sent
       ]);
       const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
       const settings = parseJ(setRow && setRow.fields.Data);
@@ -189,7 +252,8 @@ app.http('clientView', {
       const budget = noMoney ? null : budgetOf(S, C, A, cleanRule(ruleRow ? parseJ(ruleRow.fields.Data) : RULE0));
       // Design v103 (designer feedback step 7, D5): the selections budget from Sales, the one team-only setting the client's budget shows
       if (budget && Number(settings.targetBudgetCents) > 0) budget.total = Math.round(Number(settings.targetBudgetCents));
-      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget } };
+      const M = CM.filter(r => clientCm(r.fields) && selIds.has(String(r.fields.SelectionLookupId))).map(cmOut);
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget, M } };
     } catch (e) {
       context.error('clientView failed:', e.message);
       return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
