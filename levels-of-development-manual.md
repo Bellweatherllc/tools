@@ -91,7 +91,7 @@ This is the actual day-to-day question: *"I need five people to rate this projec
 4. Each person opens the link, signs in with *their own* Microsoft account, and lands directly on that project — no searching the dropdown themselves.
 5. Each fills out their own ratings and notes, and clicks **Submit Assessment**.
 
-Because each person signs in with their own account, their name and department are captured automatically — you don't tell them "select Peskin and also put your name as so-and-so." The link does the project selection; their sign-in does the rest.
+Because each person signs in with their own account, their name and department are captured automatically — you don't tell them "select the Smith project and also put your name as so-and-so." The link does the project selection; their sign-in does the rest.
 
 ### If someone doesn't use the link
 

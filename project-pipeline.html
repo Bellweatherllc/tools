@@ -3755,7 +3755,7 @@ table.ops-table{width:auto;border-collapse:separate;border-spacing:0;font-varian
 // It used to be parsed out of <title>, but the tab now reads "Project Pipeline"
 // with no version in it. Everything downstream — both badges, the console log
 // tag, the snapshot stamp — reads this constant. Bump this one line per release.
-const CORE_VERSION = 'v1204';
+const CORE_VERSION = 'v1206';
 // Stamp the version badges the moment the constant exists — the auth overlay
 // shows before init runs, and the splash must always carry the version (the
 // overlay blocks the topbar when testing locally). Markup badges are empty by
@@ -10192,10 +10192,13 @@ function openCompsNote(projId,anchorEl){
   const ta=_CNPOP.querySelector('#compsNoteTA');
   if(ta){ ta.value=proj.compsNote||''; ta.readOnly=!canEdit(); ta.style.opacity=canEdit()?'1':'.7'; }
   _CNPOP.style.display='block';
-  const r=anchorEl.getBoundingClientRect(), pw=_CNPOP.offsetWidth||260;
+  const r=anchorEl.getBoundingClientRect(), pw=_CNPOP.offsetWidth||260, ph=_CNPOP.offsetHeight||140;
   let left=r.left; if(left+pw>window.innerWidth-8) left=window.innerWidth-pw-8;
+  // v1206: flip above the row when there isn't room below, so Save isn't cut off at the
+  // bottom edge of the window, per Byron.
+  const top=(r.bottom+4+ph<=window.innerHeight-8)?(r.bottom+4):Math.max(4,r.top-ph-4);
   _CNPOP.style.cssText=_CNPOP.style.cssText; // force reflow for offsetWidth
-  _CNPOP.style.left=Math.max(4,left)+'px'; _CNPOP.style.top=(r.bottom+4)+'px';
+  _CNPOP.style.left=Math.max(4,left)+'px'; _CNPOP.style.top=top+'px';
   if(ta&&canEdit()) ta.focus();
 }
 _CNPOP.addEventListener('click',e=>{
@@ -19725,6 +19728,20 @@ async function _briefFold(spec){
   if(!WEEKLY_BASELINE) WEEKLY_BASELINE={ts:new Date().toISOString(),version:getPipelineVersion(),projects:{},planning:{}};
   const base=WEEKLY_BASELINE.projects=WEEKLY_BASELINE.projects||{};
   const plan=WEEKLY_BASELINE.planning=WEEKLY_BASELINE.planning||{};
+  // v1205: 'bulk' folds several combined-row items in one save, instead of one re-fetch+
+  // save per item — that's the whole point of combining them (one Mark Reviewed click).
+  if(spec.k==='bulk') (spec.items||[]).forEach(it=>_applyFoldSpec(it,base,plan));
+  else _applyFoldSpec(spec,base,plan);
+  WEEKLY_BASELINE.version=getPipelineVersion();
+  // v1052: stamp the fold time. Without this the ts stayed at first-creation, and
+  // loadBriefBaselineFromSP — which only adopts a remote baseline when it is NEWER —
+  // would discard the saved folds on the next page load.
+  WEEKLY_BASELINE.ts=new Date().toISOString();
+  const ok=await saveBriefBaseline(WEEKLY_BASELINE);
+  updateBriefBaselineLbl();
+  return ok; // v1063: let the click handler keep the row if the write failed
+}
+function _applyFoldSpec(spec,base,plan){
   const proj=spec.p?PROJECTS.find(pr=>pr.id===spec.p):null;
   const snap=(spec.p&&base[spec.p])||null;
   switch(spec.k){
@@ -19739,14 +19756,6 @@ async function _briefFold(spec){
     case 'ms':      if(proj&&snap){ const cur=(proj.milestones||[]).find(m=>m.id===spec.id); if(cur){ snap.milestones=snap.milestones||[]; const bm=snap.milestones.find(m=>m.id===spec.id); if(bm){ bm.status=cur.status; bm.week=cur.week; } else snap.milestones.push({id:cur.id,name:cur.name,status:cur.status,week:cur.week}); } } break;
     case 'sched':   if(proj&&snap) _briefFoldSched(proj,snap,spec.f); break;
   }
-  WEEKLY_BASELINE.version=getPipelineVersion();
-  // v1052: stamp the fold time. Without this the ts stayed at first-creation, and
-  // loadBriefBaselineFromSP — which only adopts a remote baseline when it is NEWER —
-  // would discard the saved folds on the next page load.
-  WEEKLY_BASELINE.ts=new Date().toISOString();
-  const ok=await saveBriefBaseline(WEEKLY_BASELINE);
-  updateBriefBaselineLbl();
-  return ok; // v1063: let the click handler keep the row if the write failed
 }
 function _briefFoldSched(proj,snap,field){
   const f=field||'';
@@ -20154,6 +20163,34 @@ function briefAckRow(ackId,lblCls,label,text,fold){
     : `<button class="brief-ack-btn brief-ack-mark" data-ack-id="${ackId}" data-ack-action="archived">Mark Reviewed</button>`;
   return `<div class="brief-card-row"><span class="bcr-lbl ${lblCls}">${label}</span><span class="bcr-text">${text}</span><span class="brief-ack-btns">${btn}</span></div>`;
 }
+function _briefJoinNames(names){
+  if(names.length<=1) return names[0]||'';
+  if(names.length===2) return names[0]+' and '+names[1];
+  if(names.length<=3) return names.slice(0,-1).join(', ')+', and '+names[names.length-1];
+  return names.slice(0,3).join(', ')+', and '+(names.length-3)+' more';
+}
+// v1205: one project move can shift several phases/tiers/crits/milestones at once, each
+// of which previously needed its own separate Mark Reviewed click — a real pain when
+// they're all just the one drag, per Byron. Items that share the same nonzero week-delta
+// within a section (the signature of a single coordinated move, not independent edits)
+// are folded into one combined row here; a lone mover is left to its normal individual
+// row. Returns the combined rows plus the set of labels they cover, so the caller skips
+// those labels when it renders the remaining (non-bulk) items individually.
+function _briefBulkRows(id,items){
+  const groups={};
+  items.forEach(it=>{ if(it.delta){ (groups[it.delta]=groups[it.delta]||[]).push(it); } });
+  const usedLabels=new Set(), rows=[];
+  Object.keys(groups).forEach(deltaKey=>{
+    const grp=groups[deltaKey];
+    if(grp.length<2) return; // a single mover isn't "bulk" — normal row covers it
+    grp.forEach(it=>usedLabels.add(it.label));
+    const delta=Number(deltaKey);
+    const dir=delta>0?`forward ${delta} week${delta!==1?'s':''}`:`back ${Math.abs(delta)} week${Math.abs(delta)!==1?'s':''}`;
+    const text=`${_briefJoinNames(grp.map(it=>it.label))} moved ${dir}.`;
+    rows.push(briefAckRow(id+'-bulk-'+deltaKey,'l-change','Moved',text,{k:'bulk',items:grp.map(it=>it.spec)}));
+  });
+  return {rows,usedLabels};
+}
 function briefChangelogRow(ackId,text){
   if(BRIEF_ACKS[ackId]==='approved'||BRIEF_ACKS[ackId]==='archived') return '';
   return `<div class="brief-card-row"><span class="bcr-lbl l-change">Change</span><span class="bcr-text">${text}</span><span class="brief-ack-btns"><button class="brief-ack-btn brief-ack-mark" data-ack-id="${ackId}" data-ack-action="approved">Mark Reviewed</button></span></div>`;
@@ -20414,13 +20451,27 @@ function generateBriefHTML(){
             to?(from?'Link replaced.':'Link added.'):'Link removed.',{k:'value',p:id,f:'so'}));
         }
       });
+      const _msBulkItems=[];
       if(pd?.msChanges) pd.msChanges.filter(x=>x.ms.name==='DA'||x.ms.name==='CA').forEach(({ms,fromStatus,fromWeek})=>{
-        const parts=[];
-        if(fromStatus!==ms.status) parts.push(`status ${fromStatus} \u2192 ${ms.status}`);
-        if(fromWeek!==ms.week&&fromWeek!=null&&ms.week!=null)
-          parts.push(`date ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(ms.week))}`);
-        rows.push(briefAckRow(id+'-ms-'+ms.name.toLowerCase(),'l-change',ms.name,`${parts.join('; ')||ms.name+' updated'}.`,{k:'ms',p:id,id:ms.id}));
+        const dateChanged=fromWeek!==ms.week&&fromWeek!=null&&ms.week!=null;
+        const statusChanged=fromStatus!==ms.status;
+        // Pure date-only moves are bulk-eligible; a status change always gets its own row
+        // (collapsing it in with a date shift would bury the status change).
+        if(dateChanged&&!statusChanged) _msBulkItems.push({label:ms.name,delta:ms.week-fromWeek,fromWeek,toWeek:ms.week,spec:{k:'ms',p:id,id:ms.id}});
+        else {
+          const parts=[];
+          if(statusChanged) parts.push(`status ${fromStatus} \u2192 ${ms.status}`);
+          if(dateChanged) parts.push(`date ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(ms.week))}`);
+          rows.push(briefAckRow(id+'-ms-'+ms.name.toLowerCase(),'l-change',ms.name,`${parts.join('; ')||ms.name+' updated'}.`,{k:'ms',p:id,id:ms.id}));
+        }
       });
+      if(_msBulkItems.length){
+        const {rows:bulkRows,usedLabels}=_briefBulkRows(id,_msBulkItems);
+        rows.push(...bulkRows);
+        _msBulkItems.filter(it=>!usedLabels.has(it.label)).forEach(it=>{
+          rows.push(briefAckRow(id+'-ms-'+it.label.toLowerCase(),'l-change',it.label,`date ${briefFmtDate(wkToDate(it.fromWeek))} \u2192 ${briefFmtDate(wkToDate(it.toWeek))}.`,it.spec));
+        });
+      }
       const active=rows.filter(Boolean); salesCount+=active.length;
       if(active.length) salesGroups.push(renderProjGroup(proj,active));
     });
@@ -20471,14 +20522,27 @@ function generateBriefHTML(){
       const rows=[];
       if(pd?.assignmentChanges) pd.assignmentChanges.filter(x=>x.field==='Designer').forEach(({from,to})=>
         rows.push(briefAckRow(id+'-assign-des','l-change','Designer',`${escH(from)} \u2192 ${escH(to)}.`,{k:'assign',p:id,f:'des'})));
+      const _schBulkItemsD=[];
       if(pd?.scheduleChanges) pd.scheduleChanges.filter(x=>_isDesignField(x.field)).forEach(({field,fromWeek,toWeek,fromDur,toDur})=>{
-        const parts=[];
-        if(fromWeek!=null&&toWeek!=null&&fromWeek!==toWeek)
-          parts.push(fromDur==null?`${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`
-            :`start ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`);
-        if(fromDur!=null&&toDur!=null&&fromDur!==toDur) parts.push(`duration ${fromDur}w \u2192 ${toDur}w`);
-        rows.push(briefAckRow(id+'-sch-'+field.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',field,`${parts.join('; ')}.`,{k:'sched',p:id,f:field}));
+        const dateChanged=fromWeek!=null&&toWeek!=null&&fromWeek!==toWeek;
+        const durChanged=fromDur!=null&&toDur!=null&&fromDur!==toDur;
+        // A pure start-week shift (no resize) is bulk-eligible; a duration change always
+        // gets its own row (collapsing it in with a move would bury the resize).
+        if(dateChanged&&!durChanged) _schBulkItemsD.push({label:field,delta:toWeek-fromWeek,fromWeek,toWeek,spec:{k:'sched',p:id,f:field}});
+        else {
+          const parts=[];
+          if(dateChanged) parts.push(fromDur==null?`${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`:`start ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`);
+          if(durChanged) parts.push(`duration ${fromDur}w \u2192 ${toDur}w`);
+          rows.push(briefAckRow(id+'-sch-'+field.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',field,`${parts.join('; ')}.`,{k:'sched',p:id,f:field}));
+        }
       });
+      if(_schBulkItemsD.length){
+        const {rows:bulkRows,usedLabels}=_briefBulkRows(id,_schBulkItemsD);
+        rows.push(...bulkRows);
+        _schBulkItemsD.filter(it=>!usedLabels.has(it.label)).forEach(it=>{
+          rows.push(briefAckRow(id+'-sch-'+it.label.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',it.label,`${briefFmtDate(wkToDate(it.fromWeek))} \u2192 ${briefFmtDate(wkToDate(it.toWeek))}.`,it.spec));
+        });
+      }
       const active=rows.filter(Boolean); designCount+=active.length;
       if(active.length) designGroups.push(renderProjGroup(proj,active));
     });
@@ -20537,14 +20601,27 @@ function generateBriefHTML(){
       const rows=[];
       if(pd?.assignmentChanges) pd.assignmentChanges.filter(x=>x.field==='PM').forEach(({from,to})=>
         rows.push(briefAckRow(id+'-assign-pm','l-change','PM',`${escH(from)} \u2192 ${escH(to)}.`,{k:'assign',p:id,f:'pm'})));
+      const _schBulkItemsP=[];
       if(pd?.scheduleChanges) pd.scheduleChanges.filter(x=>!_isDesignField(x.field)).forEach(({field,fromWeek,toWeek,fromDur,toDur})=>{
-        const parts=[];
-        if(fromWeek!=null&&toWeek!=null&&fromWeek!==toWeek)
-          parts.push(fromDur==null?`${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`
-            :`start ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`);
-        if(fromDur!=null&&toDur!=null&&fromDur!==toDur) parts.push(`duration ${fromDur}w \u2192 ${toDur}w`);
-        rows.push(briefAckRow(id+'-sch-'+field.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',field,`${parts.join('; ')}.`,{k:'sched',p:id,f:field}));
+        const dateChanged=fromWeek!=null&&toWeek!=null&&fromWeek!==toWeek;
+        const durChanged=fromDur!=null&&toDur!=null&&fromDur!==toDur;
+        // A pure start-week shift (no resize) is bulk-eligible; a duration change always
+        // gets its own row (collapsing it in with a move would bury the resize).
+        if(dateChanged&&!durChanged) _schBulkItemsP.push({label:field,delta:toWeek-fromWeek,fromWeek,toWeek,spec:{k:'sched',p:id,f:field}});
+        else {
+          const parts=[];
+          if(dateChanged) parts.push(fromDur==null?`${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`:`start ${briefFmtDate(wkToDate(fromWeek))} \u2192 ${briefFmtDate(wkToDate(toWeek))}`);
+          if(durChanged) parts.push(`duration ${fromDur}w \u2192 ${toDur}w`);
+          rows.push(briefAckRow(id+'-sch-'+field.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',field,`${parts.join('; ')}.`,{k:'sched',p:id,f:field}));
+        }
       });
+      if(_schBulkItemsP.length){
+        const {rows:bulkRows,usedLabels}=_briefBulkRows(id,_schBulkItemsP);
+        rows.push(...bulkRows);
+        _schBulkItemsP.filter(it=>!usedLabels.has(it.label)).forEach(it=>{
+          rows.push(briefAckRow(id+'-sch-'+it.label.toLowerCase().replace(/[^a-z0-9]/g,'-'),'l-change',it.label,`${briefFmtDate(wkToDate(it.fromWeek))} \u2192 ${briefFmtDate(wkToDate(it.toWeek))}.`,it.spec));
+        });
+      }
       const active=rows.filter(Boolean); prodCount+=active.length;
       if(active.length) prodGroups.push(renderProjGroup(proj,active));
     });
