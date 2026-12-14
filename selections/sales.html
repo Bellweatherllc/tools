@@ -110,6 +110,15 @@ table.sheet{width:100%;border-collapse:collapse;min-width:820px}
 .told{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
 .note-in{width:100%;min-width:150px;margin-top:4px;font-size:13px;padding:5px 8px}
 .back{display:inline-block;margin-top:22px;font-size:14px;color:var(--accent);text-decoration:none;font-weight:500}
+.cm-list{display:flex;flex-direction:column;gap:6px;max-width:900px;margin-top:8px}
+.cm-th{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 14px}
+.cm-th summary{cursor:pointer;padding:10px 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.cm-th[open] summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+.cm-p{padding:6px 10px;margin:0 0 8px;border-radius:6px;background:var(--soft)}
+.cm-p.int{background:#FFF6DD;color:#282828}.cm-p.int .cm-who{color:#6E625C}
+.cm-who{font-size:12px;color:var(--muted)}.cm-who b{font-weight:600}
+.cm-tx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.cm-int{font-weight:700;color:#7A5B12}
 .empty{padding:40px 0;text-align:center;color:var(--muted)}
 .alerts{margin:26px 0 0;border:1px solid var(--line);border-left:4px solid var(--over);border-radius:8px;background:var(--surface);padding:16px 20px}
 .alerts.quiet{border-left-color:var(--line-strong)}
@@ -165,7 +174,7 @@ footer.f{padding:40px 0 60px}
 <script src="../lib/selections-projects.js?v=3"></script>
 <script>
 "use strict";
-const CORE_VERSION = 'v27';
+const CORE_VERSION = 'v28';
 function TROM(n){ return ['','I','II','III'][Number(n)]||String(n==null?'':n); }   // v26 (Byron, 2026-12-09): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* tooltip engine: data-tip (+ optional data-tip-d detail line); hover devices only */
@@ -235,6 +244,33 @@ async function linkRead(job){
     LINKS.set(job,{fn,url:r?linkUrl(r.fields.DocId,fn):null,at:r?parseJ(r.fields.Data).at:null}); }
   catch(e){ console.warn('Client link: read failed',e); LINKS.set(job,{fn:LINK_FN,url:null,err:true}); }
   if(location.hash==='#job-'+encodeURIComponent(job)) paintLink(job);
+}
+/* v28 (designer feedback step 9, Byron 2026-12-14: "full transparency"): Sales reads every selection's conversation, internal notes
+   included, from CORE_SelectionComments. Read only: designers answer from Design. Removed posts stay hidden. */
+const CMS=new Map();   // job → {busy} | {rows} | {err}
+const CM_SEL='Title,Job,SelectionLookupId,PostedBy,PostedAt,Body,CommentSource,Audience,PostedByRole,RemovedAt,EditedAt';
+async function cmRead(job){
+  CMS.set(job,{busy:true});
+  try{ const rows=await gAll(`${LISTS}/CORE_SelectionComments/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=${CM_SEL})&$top=999`)
+      .catch(e=>{ if(e&&e.status===400) return gAll(`${LISTS}/CORE_SelectionComments/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Title,Job,SelectionLookupId,PostedBy,PostedAt,Body)&$top=999`); if(e&&e.status===404) return []; throw e; });
+    CMS.set(job,{rows:rows.map(r=>r.fields).filter(f=>!f.RemovedAt).map(f=>({sel:String(f.SelectionLookupId),by:f.PostedBy||'',at:f.PostedAt||'',body:f.Body||'',
+      src:f.CommentSource||(f.Audience?'CORE':'BuilderTrend'),aud:f.Audience||'Client',role:f.PostedByRole||'',edited:!!f.EditedAt}))}); }
+  catch(e){ console.warn('Comments: read failed',e); CMS.set(job,{err:true}); }
+  if(location.hash==='#job-'+encodeURIComponent(job)){ const el=document.getElementById('cmBox'); if(el) el.outerHTML=cmHtml(jobFor(job)); }
+}
+function cmHtml(j){
+  const c=CMS.get(j.job)||{busy:true}, when=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); };
+  if(c.busy) return `<div id="cmBox"><p class="note">Loading conversations…</p></div>`;
+  if(c.err) return `<div id="cmBox"><p class="note">The conversations couldn’t be read. Reload to try again.</p></div>`;
+  const by=new Map(); c.rows.forEach(r=>{ if(!by.has(r.sel)) by.set(r.sel,[]); by.get(r.sel).push(r); });
+  const th=[...by].map(([id,rs])=>({s:j.sels.find(x=>x.id===id),rs:rs.sort((a,b)=>String(a.at).localeCompare(String(b.at)))})).filter(t=>t.s)
+    .sort((a,b)=>String(b.rs[b.rs.length-1].at).localeCompare(String(a.rs[a.rs.length-1].at)));
+  const needs=t=>{ const l=t.rs.filter(r=>r.aud==='Client').pop(); return !!l&&l.role==='Client'&&l.src==='CORE'; };
+  if(!th.length) return `<div id="cmBox"><p class="note">No conversations on this project yet.</p></div>`;
+  return `<div id="cmBox"><div class="cm-list">${th.map(t=>{ const l=t.rs[t.rs.length-1];
+    return `<details class="cm-th"><summary><span class="t-title">${esc(t.s.t)}</span><span class="t-sub">${t.rs.length} post${t.rs.length===1?'':'s'} · last ${esc(when(l.at))}${needs(t)?' · <span class="warn">waiting on the designer</span>':''}${t.rs.some(r=>r.aud==='Internal')?' · <span class="cm-int">internal notes</span>':''}</span></summary>
+      ${t.rs.map(r=>`<div class="cm-p${r.aud==='Internal'?' int':''}"><div class="cm-who"><b>${esc(r.by||'Someone')}</b> · ${esc(when(r.at))}${r.aud==='Internal'?' · <span class="cm-int">Internal</span>':''}${r.src==='BuilderTrend'?' · from BuilderTrend':''}${r.edited?' · edited':''}</div><div class="cm-tx">${esc(r.body)}</div></div>`).join('')}</details>`; }).join('')}</div>
+    <p class="note">Every selection’s conversation, newest first, internal notes included (the client never sees those). Designers answer from Design.</p></div>`;
 }
 /* Sales only looks: designers make, send and turn off the client link (Byron, 2026-11-30). No Make, Copy or Turn off here. */
 function linkHtml(job){
@@ -494,6 +530,7 @@ const jobFor=code=>byJob[code]||JOBS.find(j=>j.job.toUpperCase()===String(code||
 function viewJob(code){
   const j=jobFor(code); if(!j){ location.hash='projects'; return; }
   if(!LINKS.has(j.job)) linkRead(j.job);
+  if(!CMS.has(j.job)||CMS.get(j.job).err) cmRead(j.job);
   const trows=j.tiers.map(t=>{ const past=t.date&&daysTo(t.date)<0;
     return `<tr><td><span class="grp-title k${t.t}">Tier ${TROM(t.t)}</span></td>
       <td class="num">${t.date?fmtD(t.date):'<span class="muted">not set</span>'}${past&&t.n&&t.pct<1?'<div class="t-sub warn">past due, not closed</div>':''}</td>
@@ -560,6 +597,8 @@ function viewJob(code){
     <div class="scroll"><table class="sheet"><thead><tr><th>Chosen on</th><th>Selection</th><th class="r">Allowance</th><th class="r">Chosen</th><th class="r">Over/Under</th><th>Client</th></tr></thead>
       <tbody>${chRows||'<tr><td colspan="6" class="empty">No approved choices above or below allowance yet.</td></tr>'}</tbody></table></div>
     <p class="note">The eight most recent approved choices that landed above or below allowance.</p>
+    <h2 class="sec">Conversations</h2>
+    ${cmHtml(j)}
     <h2 class="sec">Selections</h2>
     <div class="bar">
       <div class="seg" role="group" aria-label="Show">${[['all','All'],['untold','To follow up'],['pos','Above allowance'],['neg','Below allowance'],['open','Not approved'],['noal','No allowance']].map(([k,l])=>`<button data-filter="${k}" aria-pressed="${jFilter===k}">${l} ${cnt(k)}</button>`).join('')}</div>
