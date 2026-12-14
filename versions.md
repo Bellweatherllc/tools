@@ -14,11 +14,11 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v22 |
+| Intake & Estimating | `intake-estimating.html` | v23 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v11 |
-| Scope Outline Writer | `scope-outline-writer.html` | v6 |
-| CA Writer | `ca-writer.html` | v8 (CA Scope; Agreement PDF still to build) |
+| DA Writer | `da-writer.html` | v12 |
+| Scope Outline Writer | `scope-outline-writer.html` | v7 |
+| CA Writer | `ca-writer.html` | v9 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v4 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Messages button is a round button, top center** (`lib/project-thread.js`, now loaded as `?v=2`), per Byron. It's a navy circle 25% taller than the page header (measured on load, so 56px on today's 45px header), centered at the top of the page with a white ring and a drop shadow. Inside: a speech-bubble icon and the post count. Unread posts show as a red number on its edge. The screen-reader label carries both counts. Moved from the bottom-right pill. **Intake & Estimating v22 → v23, DA Writer v11 → v12, Scope Outline Writer v6 → v7, CA Writer v8 → v9.**
 - **2026-12-14** — **Intake & Estimating v21 → v22**, per Byron: the Trello Request Card is created by whoever is signed in, and its wording is editable.
   - **Creates as you.** Each person clicks **Connect my Trello** once. Trello's own approval screen opens, then the new **`trello-connected.html` (v1)** stores that person's Trello token in their browser only (`localStorage` `core-trello-token`). The card shows "Creates as @username", with **Disconnect**, which also revokes the token at Trello. Until someone connects, Create is off; a labeled link creates the card from the shared account instead, after a confirm.
   - **Azure Functions.** New **`trelloConnect`** (actions `authorizeUrl` / `me` / `revoke`). **`createLodRequestCard`** takes an optional `userToken` and uses it in place of `TRELLO_TOKEN`; that path requires the caller's Microsoft sign-in (Bearer, checked against Graph, as in hubspotSearch). If the token has been revoked, the function answers `trello_token_invalid` and the page asks the person to reconnect. LOD's calls carry no `userToken` and are unchanged.
