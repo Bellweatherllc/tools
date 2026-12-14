@@ -26,7 +26,7 @@ Last updated: 2026-12-09
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v99 |
+| Selections · Design | `selections/design.html` | v100 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
@@ -85,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Selections · Design v99 → v100** (designer feedback, step 2): the client lands on the Selection sheet (first in the client menu; opening the preview always starts there). Above the sheet, a process header: the project and address, a "Next:" line, one stop per round with its date ("Was due" when past with decisions open) and "X of Y decided", then Final approval; the overall progress and the budget follow. On a phone the sheet fits the screen: one money column, the choice shown under the name.
 - **2026-12-14** — **Selections · Design v98 → v99** (designer feedback, steps 3–4): the client's Selection sheet gets a By room / By category switch (room by default, remembered on the device; by category each line names its room). Print is gone from the client page: PDF exports are the team's, from Export PDF in the preview band, with Client sign-off (the client's sheet exactly as they see it) or Internal (the team's Selection sheet).
 - **2026-12-10** — **Selections · Design v97 → v98, Home (Process Map) v27 → v28** (Byron): turning a client link off now pauses it (the same code is kept, marked off) and Turn back on reopens the same link, so links already sent and printed QR codes work again; Make a new link still replaces it for good (two clicks when the link is off). The version number moves off the client's page into the team's preview band. Process Map: the Client link card shows Design's version (the client's page is Design's client mode; `client.html` only forwards the link).
 - **2026-12-10** — **Selections · Design v96 → v97** (Byron): the first 11×17 print board carries a QR code of the client link ("Scan to see your selections online"; drawn with qrcode-generator 1.4.4 from cdnjs). Schedules: a ? beside Issue Rev explains what it does and doesn't do. Gather Edit: an option with a Product page but no pictures read from it offers "Pictures on the page" (reads the page, then shows its pictures to pick from). The tab bar never shows a vertical scroll bar.
