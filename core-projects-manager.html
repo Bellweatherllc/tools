@@ -1064,7 +1064,7 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v89';
+const MGR_VERSION='v90';
 (()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
        const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
@@ -1279,7 +1279,7 @@ async function fetchProjects(){
     allProjects=(data.value||[]).map(normalizeProject);
     document.getElementById('projects-loading').style.display='none';
     document.getElementById('projects-content').style.display='block';
-    buildFilterPills(); applyFilters();
+    applyFilters();
     setConnected(true);
     checkNewProjects(allProjects);
     applyDeepLinkFocus();
@@ -1289,32 +1289,39 @@ async function fetchProjects(){
     document.getElementById('projects-empty').innerHTML=`<div class="empty-state"><div class="empty-icon">⚠️</div><p style="color:var(--red)">${e.message}</p><button class="btn btn-secondary" style="margin-top:14px" onclick="fetchProjects()">Retry</button></div>`;
   }
 }
+function projHit(p,q){ return !q||(p.ClientName||'').toLowerCase().includes(q)||(p.Address||'').toLowerCase().includes(q)||(p.ShortDescription||'').toLowerCase().includes(q)||(p.AdditionalNotes||'').toLowerCase().includes(q); }
 function buildFilterPills(){
   const counts={};
   STATUS_ORDER.forEach(s=>counts[s]=0);
-  allProjects.forEach(p=>{
+  // Per Byron (matching the same change in Intake & Estimating): while a search is
+  // typed, each pill counts the matches in its group, so you can see where the hits are.
+  const q=(document.getElementById('search-input').value||'').toLowerCase();
+  const pool=q?allProjects.filter(p=>projHit(p,q)):allProjects;
+  pool.forEach(p=>{
     const s=p.PipelineStage||'Lead';
     counts[s]=(counts[s]||0)+1;
   });
   const allStatuses=[...STATUS_ORDER,'All'];
   document.getElementById('filter-pills').innerHTML=allStatuses.map(s=>{
-    const n=s==='All'?allProjects.length:(counts[s]||0);
+    const n=s==='All'?pool.length:(counts[s]||0);
     return `<div class="pill${activeFilters.has(s)?' active-pill':''}" data-s="${s}" onclick="toggleFilter('${s}')">${s} <span style="opacity:0.6">${n}</span></div>`;
   }).join('');
+  const activeStage=[...activeFilters][0]||'All';
+  document.getElementById('search-input').placeholder=activeStage==='All'?'Search all projects — client, address, description…':`Search ${activeStage} projects — client, address, description…`;
 }
 // Radio-button behavior, per Byron: exactly one stage filter active at a time —
 // choosing one deselects the others, rather than toggling independently.
 function toggleFilter(s){
   activeFilters=new Set([s]);
-  buildFilterPills(); applyFilters();
+  applyFilters();
 }
 function applyFilters(){
+  buildFilterPills();
   const q=(document.getElementById('search-input').value||'').toLowerCase();
   filteredProjects=allProjects.filter(p=>{
     const s=p.PipelineStage||'Lead';
     const sOk=activeFilters.has('All')||activeFilters.has(s);
-    const qOk=!q||(p.ClientName||'').toLowerCase().includes(q)||(p.Address||'').toLowerCase().includes(q)||(p.ShortDescription||'').toLowerCase().includes(q)||(p.AdditionalNotes||'').toLowerCase().includes(q);
-    return sOk&&qOk;
+    return sOk&&projHit(p,q);
   });
   filteredProjects.sort((a,b)=>{
     let av=a[sortCol]||'',bv=b[sortCol]||'';
@@ -1355,7 +1362,7 @@ function applyDeepLinkFocus(){
     // every project — so the focused one lands in context, not buried in an unfiltered list.
     activeFilters=new Set([match.PipelineStage||'Lead']);
     document.getElementById('search-input').value='';
-    buildFilterPills(); applyFilters();
+    applyFilters();
     expandedId=match._id;
     renderTable();
     scrollToExpandedRow();
@@ -1364,7 +1371,7 @@ function applyDeepLinkFocus(){
     // stage so the candidates are visible, without guessing which one stage to show.
     document.getElementById('search-input').value=decodeURIComponent(q);
     activeFilters=new Set(['All']);
-    buildFilterPills(); applyFilters();
+    applyFilters();
   }
 }
 function scrollToExpandedRow(){
@@ -2104,7 +2111,7 @@ async function autoSaveField(itemId,fieldKey,value){
       body:JSON.stringify({fields:{[fieldKey]:value}})
     });
     proj[fieldKey]=value;
-    if(fieldKey==='PipelineStage'){buildFilterPills();applyFilters();}
+    if(fieldKey==='PipelineStage'){applyFilters();}
     if(msg){msg.textContent='Saved.';setTimeout(()=>{if(msg)msg.style.display='none';},2000);}
     if(fieldMsg){fieldMsg.style.display='none';}
   }catch(e){
@@ -2868,7 +2875,6 @@ async function deleteProject(itemId, clientName){
     await graphFetch(`${SP_CONFIG.itemBaseUrl}/${itemId}`,{method:'DELETE'});
     allProjects=allProjects.filter(p=>p._id!==itemId);
     if(expandedId===itemId) expandedId=null;
-    buildFilterPills();
     applyFilters();
     showToast(`"${clientName}" deleted.`);
   }catch(e){
