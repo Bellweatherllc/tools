@@ -32,7 +32,7 @@ Last updated: 2026-12-13
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
-| Selections · Design | `selections/design.html` | v100 |
+| Selections · Design | `selections/design.html` | v101 |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Selections · Design v100 → v101** (designer feedback, step 5; D1 agreed): every selection shows one of three statuses, worked out from existing data (nothing stored, nothing written to BuilderTrend). **Approved**: the client approved an option. **Pending**: options are shown to the client, waiting on them. **Outstanding**: nothing shown yet, or the decision date has passed. One badge style on the team's Selection sheet (replaces the Selected / Decided / Pending pills; a decided line adds a Finalize tag), Gather tiles, the client sheet and Still to choose. The client's process header counts them.
 - **2026-12-14** — **Selections · Design v99 → v100** (designer feedback, step 2): the client lands on the Selection sheet (first in the client menu; opening the preview always starts there). Above the sheet, a process header: the project and address, a "Next:" line, one stop per round with its date ("Was due" when past with decisions open) and "X of Y decided", then Final approval; the overall progress and the budget follow. On a phone the sheet fits the screen: one money column, the choice shown under the name.
 - **2026-12-14** — Project Pipeline v1205 → v1206: the Comps & Sources popover (the clock icon on a Phase I bar — "job hours notes," where the estimation rationale behind Phase I hours gets recorded) always opened below the row, per Byron, so near the bottom of the screen its Save button landed past the window edge. It now flips to open above the row when there isn't room below, same check already used for the horizontal edge.
 - **2026-12-14** — Project Pipeline v1204 → v1205: the Weekly Review's Mark Reviewed burden, per Byron — moving a whole project used to leave every phase, tier, crit and milestone it carried with it as its own separate row needing its own separate resolve click, even though they were all just the one drag. Phases/tiers/crits/Pencils Down (Design and Production sections) and DA/CA (Sales section) that share the same nonzero week-delta within a project are now folded into one combined row — "Preliminary Design, Permit Submission, and 3 more moved forward 2 weeks." — with one Mark Reviewed button that resolves all of them in a single baseline save. A lone mover, or anything that also changed status/duration alongside its date (which would get buried in a combined row), still gets its own row exactly as before — only genuinely coordinated, same-shift moves collapse. `_briefFold`'s per-kind logic is unchanged, just extracted into `_applyFoldSpec` so a new `bulk` spec kind can apply several of them in one re-fetch+save instead of one each.
