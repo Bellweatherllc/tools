@@ -197,6 +197,14 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .sy-extra{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .sy-msg{font-size:12px;color:var(--red);font-weight:600;margin-top:6px}
 @media (max-width:900px){.sy-wrap{grid-template-columns:1fr}.nb-grid{grid-template-columns:1fr}}
+#raCreateCardBtn:disabled{opacity:.4;cursor:not-allowed}
+.tw-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:8px;background:var(--marble);margin-bottom:12px;font-size:12.5px}
+.tw-row b{color:var(--navy)}
+.tw-row.off{background:#fdf3e4}
+.tpl-box{margin-top:14px;padding-top:12px;border-top:1px solid var(--cotton);display:flex;flex-direction:column;gap:10px}
+.tpl-help{font-size:11.5px;color:var(--slate);line-height:1.6}
+.tpl-help code{background:var(--cotton);padding:1px 4px;border-radius:3px;font-size:11px}
+.tpl-box textarea{width:100%;padding:8px 10px;border:1.5px solid var(--linen);border-radius:6px;font-size:12.5px;font-family:inherit;line-height:1.5;background:var(--marble);resize:vertical}
 .tr-sum{display:flex;gap:18px;flex-wrap:wrap;padding:12px 14px;background:var(--marble);border-radius:8px;margin-bottom:14px;font-size:12.5px}
 .tr-sum b{display:block;font-size:16px;color:var(--navy);margin-top:2px}
 .tr-warn{padding:9px 12px;border-radius:6px;background:#fbeaea;color:var(--red);font-size:12.5px;font-weight:600;margin-bottom:12px}
@@ -482,15 +490,28 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
       </div>
 
       <div class="card">
-        <div class="card-title">Trello Request Card <span class="admin-pill">Admin</span></div>
-        <div class="card-note">One card, everyone checked above added to it, carrying the links and the deadline. Created under Byron's Trello account no matter who clicks, on the same board/list LOD's request cards use (<span id="raBoardName"></span>).</div>
+        <div class="card-title">Trello Request Card <span class="lead-pill">Sales only</span></div>
+        <div class="card-note">One card, everyone checked above added to it, carrying the links and the deadline, on the same board/list LOD's request cards use (<span id="raBoardName"></span>). It's created from your own Trello account, so it shows as coming from you.</div>
+        <div class="tw-row" id="twRow"></div>
         <div class="ce-field" style="max-width:220px;margin-bottom:12px"><label>Deadline (optional)</label><input type="date" id="raDue"></div>
         <div class="ce-field"><label>Message (customize as needed)</label><textarea id="raMessage" rows="9" style="width:100%;padding:9px 10px;border:1.5px solid var(--linen);border-radius:6px;font-size:12.5px;font-family:inherit;line-height:1.5;resize:vertical"></textarea></div>
         <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
           <button class="btn btn-primary" id="raCreateCardBtn">＋ Create Trello Card</button>
           <button class="btn" id="raResetMsgBtn">Reset message</button>
+          <button class="btn" id="raTplBtn" aria-expanded="false">Edit default text</button>
           <button class="btn" id="copyRangeLinkBtn">🔗 Copy ranges link</button>
           <span class="save-status" id="raStatus"></span>
+        </div>
+        <div class="tpl-box" id="raTplBox" style="display:none">
+          <div class="er-hd">Default text — used for every project's request card</div>
+          <div class="tpl-help">Fill-ins: <code>{people}</code> the @mentions · <code>{project}</code> the project name · <code>{by}</code> “ by Mon, Dec 15” when a deadline is set · <code>{link}</code> the link to the tool. A block is left out when nobody is checked in its column.</div>
+          <div class="ce-field"><label>LOD request</label><textarea id="tplLod" rows="4"></textarea></div>
+          <div class="ce-field"><label>Ranges request</label><textarea id="tplRanges" rows="4"></textarea></div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary" id="tplSaveBtn">Save default text</button>
+            <button class="btn" id="tplRestoreBtn">Restore the original wording</button>
+            <span class="save-status" id="tplStatus"></span>
+          </div>
         </div>
       </div>
       <div class="step-foot"><button class="btn" data-goto="first">← First Range</button><button class="btn btn-primary" data-goto="estimate">Next: Estimate Round →</button></div>
@@ -638,9 +659,9 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <script src="lib/sherpa-auth.js"></script>
-<script src="lib/sales-nav.js"></script>
+<script src="lib/sales-nav.js?v=2"></script>
 <script src="lib/scope-ai.js"></script>
-<script src="lib/project-thread.js"></script>
+<script src="lib/project-thread.js?v=8"></script>
 <script>
 'use strict';
 // INTAKE & ESTIMATING — v2 adds Component Estimate Range: a blind peer survey
@@ -657,7 +678,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v21';
+const CORE_VERSION='v30';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -1076,7 +1097,7 @@ function selectProject(id){
   ['tiCard','soldCard','resultsCard','trCard','tcCard','pgCard','ssysCard'].forEach(id=>{ document.getElementById(id).style.display=currentUser.isAdmin?'':'none'; });
   applyRoleVisibility(p);
   renderCeAuthor(p); // the Sold inputs must hold their values even when hidden: saveCe writes them back
-  if(isLead(p)){ renderRaTable(p); resetRaMessage(p); }
+  if(isLead(p)){ renderRaTable(p); resetRaMessage(p); renderTw(); }
   if(currentUser.isAdmin){
     document.getElementById('tiAmount').value=p.targetInvestment||'';
     renderCandidates(p);
@@ -1185,7 +1206,7 @@ function renderGate(step,gate){
   document.getElementById('gateList').innerHTML=gate.map(g=>`<li><b>${esc(STEP_LABEL[g.step])}:</b> ${g.items.map(esc).join(', ')}</li>`).join('');
   const first=gate[0].step;
   const go=document.getElementById('gateGoBtn');
-  go.textContent='Go to '+STEP_LABEL[first]+' →';
+  go.textContent='← Go back to '+STEP_LABEL[first];   // the gate always points to an earlier step
   go.onclick=()=>{ goStep(first); window.scrollTo({top:0,behavior:'smooth'}); };
   document.getElementById('gateBypassBtn').onclick=()=>{ if(!currentProj) return; _gateBypass[currentProj.id+'|'+step]=true; goStep(step); };
 }
@@ -2183,16 +2204,131 @@ function toolUrl(file){ return new URL(file,location.href).toString().replace(/[
 function mentionFor(name){ const tm=teamMembersList.find(t=>t.name===name); return tm&&tm.trello?'@'+tm.trello:name; }
 function fmtDue(v){ if(!v) return ''; const d=new Date(v+'T00:00:00'); return isNaN(d)?'':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}); }
 let _raMsgDirty=false;
+// v22: the wording is a team default saved in CORE_ToolSettings (IE_RequestCardTemplate), editable
+// under "Edit default text"; these are the original lines, used until someone saves one.
+const RA_TPL_ORIG={
+  lod:'{people}\nPlease complete a Levels of Development assessment for {project}{by}:\n{link}',
+  ranges:'{people}\nPlease give your blind low–high ranges on {project}\'s components{by}:\n{link}',
+};
+let raTpl={...RA_TPL_ORIG}, raTplMeta=null;
+function fillTpl(t,v){ return String(t||'').replace(/\{(people|project|by|link)\}/g,(m,k)=>v[k]); }
 function buildRaMessage(p){
   const lod=p.lodRequestedAssessors||[], ce=p.requestedRangeAssessors||[];
   const by=fmtDue(document.getElementById('raDue').value);
   const byClause=by?` by ${by}`:'';
   const name=p.title||p.clientName||p.name;
   const parts=[];
-  if(lod.length) parts.push(`${lod.map(mentionFor).join(' ')}\nPlease complete a Levels of Development assessment for ${name}${byClause}:\n${toolUrl('levels-of-development.html')}?project=${encodeURIComponent(p.id)}`);
-  if(ce.length) parts.push(`${ce.map(mentionFor).join(' ')}\nPlease give your blind low–high ranges on ${name}'s components${byClause}:\n${toolUrl('intake-estimating.html')}?project=${encodeURIComponent(p.id)}&step=estimate`);
+  if(lod.length) parts.push(fillTpl(raTpl.lod,{people:lod.map(mentionFor).join(' '),project:name,by:byClause,link:`${toolUrl('levels-of-development.html')}?project=${encodeURIComponent(p.id)}`}));
+  if(ce.length) parts.push(fillTpl(raTpl.ranges,{people:ce.map(mentionFor).join(' '),project:name,by:byClause,link:`${toolUrl('intake-estimating.html')}?project=${encodeURIComponent(p.id)}&step=estimate`}));
   return parts.join('\n\n')||'(Check off at least one person above.)';
 }
+// ── Default text storage: CORE_ToolSettings, one row per setting (Title = key, Data = JSON) ──
+const SETTINGS_LIST_URL=`${BWC}/lists/CORE_ToolSettings`;
+const TPL_KEY='IE_RequestCardTemplate';
+let _tplItemId=null;
+async function ensureToolSettingsList(){
+  try{ await SherpaAuth.graph(`${SETTINGS_LIST_URL}?$select=id`); return; }catch(e){ if(e.status&&e.status!==404) return; }
+  try{ await SherpaAuth.graph(`${BWC}/lists`,{method:'POST',body:JSON.stringify({displayName:'CORE_ToolSettings',list:{template:'genericList'},columns:[{name:'Data',text:{allowMultipleLines:true,linesForEditing:10}}]})}); }catch(e){ /* the save below surfaces a real error */ }
+}
+async function loadRaTemplate(){
+  try{
+    const d=await SherpaAuth.graph(`${SETTINGS_LIST_URL}/items?$expand=fields($select=Title,Data)&$select=id&$top=500`);
+    const it=(d.value||[]).find(x=>(x.fields||{}).Title===TPL_KEY);
+    if(it){ _tplItemId=it.id; const j=JSON.parse(it.fields.Data||'{}'); raTpl={lod:j.lod||RA_TPL_ORIG.lod,ranges:j.ranges||RA_TPL_ORIG.ranges}; raTplMeta={by:j.savedBy||'',at:j.savedAt||''}; }
+  }catch(e){ /* no list or row yet — the original wording stands */ }
+  if(currentProj&&!_raMsgDirty&&isLead(currentProj)) resetRaMessage(currentProj);
+}
+function renderTplBox(){
+  document.getElementById('tplLod').value=raTpl.lod;
+  document.getElementById('tplRanges').value=raTpl.ranges;
+  const st=document.getElementById('tplStatus');
+  st.className='save-status'; st.textContent=raTplMeta&&raTplMeta.by?`Last saved by ${raTplMeta.by}${raTplMeta.at?' on '+fmtDateTime(raTplMeta.at):''}.`:'Using the original wording.';
+}
+document.getElementById('raTplBtn').addEventListener('click',e=>{
+  const box=document.getElementById('raTplBox'), open=box.style.display==='none';
+  box.style.display=open?'':'none'; e.currentTarget.setAttribute('aria-expanded',open?'true':'false');
+  if(open) renderTplBox();
+});
+document.getElementById('tplRestoreBtn').addEventListener('click',()=>{
+  document.getElementById('tplLod').value=RA_TPL_ORIG.lod; document.getElementById('tplRanges').value=RA_TPL_ORIG.ranges;
+  const st=document.getElementById('tplStatus'); st.className='save-status'; st.textContent='Original wording restored here — Save default text to keep it.';
+});
+document.getElementById('tplSaveBtn').addEventListener('click',async()=>{
+  const st=document.getElementById('tplStatus');
+  const lod=document.getElementById('tplLod').value.trim(), ranges=document.getElementById('tplRanges').value.trim();
+  if(!lod||!ranges){ st.className='save-status err'; st.textContent='Both blocks need some text.'; return; }
+  const data={lod,ranges,savedBy:currentUser.name,savedAt:new Date().toISOString()};
+  st.className='save-status'; st.textContent='Saving…';
+  try{
+    await ensureToolSettingsList();
+    if(!_tplItemId){ await loadRaTemplate(); }
+    if(_tplItemId) await SherpaAuth.graph(`${SETTINGS_LIST_URL}/items/${_tplItemId}/fields`,{method:'PATCH',body:JSON.stringify({Data:JSON.stringify(data)})});
+    else{ const r=await SherpaAuth.graph(`${SETTINGS_LIST_URL}/items`,{method:'POST',body:JSON.stringify({fields:{Title:TPL_KEY,Data:JSON.stringify(data)}})}); _tplItemId=r.id; }
+    raTpl={lod,ranges}; raTplMeta={by:data.savedBy,at:data.savedAt};
+    if(currentProj) resetRaMessage(currentProj);
+    st.textContent='Saved — every project’s request card starts from this now.';
+  }catch(e){ st.className='save-status err'; st.textContent='Save failed — '+(e.message||e); }
+});
+
+// ── v22: the card is created from the signed-in person's own Trello ──
+// Their Trello token lives only in this browser (localStorage 'core-trello-token'), put there by
+// trello-connected.html after Trello's own approval screen. It goes to our Azure Functions with the
+// person's Microsoft sign-in, per request, and is never saved anywhere else.
+const TW_TOKEN='core-trello-token', TW_USER='core-trello-user';
+function twToken(){ try{ return localStorage.getItem(TW_TOKEN)||''; }catch(e){ return ''; } }
+function twUser(){ try{ return JSON.parse(localStorage.getItem(TW_USER)||'null'); }catch(e){ return null; } }
+async function twFn(name,body){
+  if(_reqProxyUrl===null){ try{ _reqProxyUrl=await loadConfigValue('LodTrelloCardProxyUrl')||''; }catch(e){ _reqProxyUrl=''; } }
+  if(!_reqProxyUrl) throw new Error('Trello card creation isn’t configured (LodTrelloCardProxyUrl in CORE_Config).');
+  const url=name==='card'?_reqProxyUrl:_reqProxyUrl.replace(/\/[^\/?#]+([?#].*)?$/,'/trelloConnect');
+  let tok; try{ tok=await SherpaAuth.getToken(); }catch(e){ throw new Error('Your sign-in expired — sign in again.'); }
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify(body)});
+  const data=await res.json().catch(()=>({}));
+  if(data.error==='trello_token_invalid'){ twForget(); renderTw(); throw new Error('Your Trello connection was revoked or expired — connect it again.'); }
+  if(!res.ok) throw new Error(data.error||('Trello proxy error '+res.status));
+  return data;
+}
+function twForget(){ try{ localStorage.removeItem(TW_TOKEN); localStorage.removeItem(TW_USER); }catch(e){} }
+async function twWhoAmI(){
+  const t=twToken(); if(!t) return null;
+  const u=twUser(); if(u&&u.username) return u;
+  try{ const d=await twFn('connect',{action:'me',userToken:t}); try{ localStorage.setItem(TW_USER,JSON.stringify(d)); }catch(e){} return d; }catch(e){ return null; }
+}
+async function renderTw(){
+  const el=document.getElementById('twRow');
+  const t=twToken();
+  if(!t){
+    el.className='tw-row off';
+    el.innerHTML=`<span>Connect your Trello once so cards come from you.</span><button class="btn btn-primary" id="twConnectBtn">Connect my Trello</button><button class="linkbtn" id="twSharedBtn" type="button">or create it from the shared account</button>`;
+    document.getElementById('twConnectBtn').addEventListener('click',twConnect);
+    document.getElementById('twSharedBtn').addEventListener('click',()=>createRequestCard(true));
+    document.getElementById('raCreateCardBtn').disabled=true;
+    return;
+  }
+  document.getElementById('raCreateCardBtn').disabled=false;
+  el.className='tw-row';
+  const u=twUser();
+  el.innerHTML=`<span>Creates as <b>${u&&u.username?'@'+esc(u.username):'your Trello account'}</b>${u&&u.fullName?' ('+esc(u.fullName)+')':''}</span><button class="linkbtn" id="twDisconnectBtn" type="button">Disconnect</button>`;
+  document.getElementById('twDisconnectBtn').addEventListener('click',twDisconnect);
+  if(!u){ const who=await twWhoAmI(); if(who&&twToken()===t) renderTw(); }
+}
+async function twConnect(){
+  const win=window.open('about:blank','coreTrello','width=560,height=720');
+  try{
+    const ret=new URL('trello-connected.html',location.href).toString().replace(/[?#].*$/,'');
+    const d=await twFn('connect',{action:'authorizeUrl',returnUrl:ret});
+    if(win){ win.location=d.url; const t=setInterval(()=>{ if(win.closed){ clearInterval(t); renderTw(); } },800); }
+    else location.href=d.url;
+  }catch(e){ if(win) win.close(); toast('Couldn’t start the Trello connection — '+(e.message||e)); }
+}
+async function twDisconnect(){
+  const t=twToken(); if(!t) return;
+  if(!confirm('Disconnect your Trello from CORE in this browser? Trello revokes the connection too.')) return;
+  try{ await twFn('connect',{action:'revoke',userToken:t}); }catch(e){ /* forget it here either way */ }
+  twForget(); renderTw(); toast('Trello disconnected.');
+}
+window.addEventListener('message',e=>{ if(e.origin===location.origin&&e.data&&e.data.type==='core-trello-connected'){ renderTw(); toast('Trello connected.'); } });
+window.addEventListener('storage',e=>{ if(e.key===TW_TOKEN) renderTw(); });
 function resetRaMessage(p){ _raMsgDirty=false; document.getElementById('raMessage').value=buildRaMessage(p); }
 document.getElementById('raMessage').addEventListener('input',()=>{ _raMsgDirty=true; });
 document.getElementById('raResetMsgBtn').addEventListener('click',()=>{ if(currentProj) resetRaMessage(currentProj); });
@@ -2203,7 +2339,7 @@ async function loadConfigValue(key){
   const row=(data.value||[]).find(it=>((it.fields||{}).Title||(it.fields||{}).Key)===key);
   return row?((row.fields||{}).Value||(row.fields||{}).Value0||''):'';
 }
-document.getElementById('raCreateCardBtn').addEventListener('click',async()=>{
+async function createRequestCard(shared){
   const p=currentProj; if(!p) return;
   const statusEl=document.getElementById('raStatus');
   const names=[...new Set([...(p.lodRequestedAssessors||[]),...(p.requestedRangeAssessors||[])])];
@@ -2214,22 +2350,23 @@ document.getElementById('raCreateCardBtn').addEventListener('click',async()=>{
   const what=[(p.lodRequestedAssessors||[]).length?'LOD':'',(p.requestedRangeAssessors||[]).length?'Estimate Range':''].filter(Boolean).join(' & ');
   statusEl.textContent='Creating Trello card…'; statusEl.className='save-status';
   try{
-    if(_reqProxyUrl===null){ try{ _reqProxyUrl=await loadConfigValue('LodTrelloCardProxyUrl')||''; }catch(e){ _reqProxyUrl=''; } }
-    if(!_reqProxyUrl) throw new Error('Trello card creation isn’t configured (LodTrelloCardProxyUrl in CORE_Config).');
-    const res=await fetch(_reqProxyUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    const userToken=shared?'':twToken();
+    if(!shared&&!userToken) throw new Error('Connect your Trello first.');
+    if(shared&&!confirm('Create this card from the shared Trello account instead of yours?')){ statusEl.textContent=''; return; }
+    const data=await twFn('card',{
       boardName:REQ_TRELLO_BOARD_NAME, listName:REQ_TRELLO_LIST_NAME,
       cardName:`${p.title||p.clientName||p.name} — ${what} Request`,
       description:document.getElementById('raMessage').value, usernames, due,
-    })});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok) throw new Error(data.error||('Trello proxy error '+res.status));
+      ...(userToken?{userToken}:{}),
+    });
     const failed=(data.failed&&data.failed.length)?` Couldn’t add: ${data.failed.join(', ')}.`:'';
     const comment=data.commentPosted===false?' The message comment failed to post — add it by hand.':'';
     statusEl.textContent='Trello card created.'+failed+comment;
   }catch(e){
     statusEl.textContent='Could not create Trello card — '+(e.message||e); statusEl.className='save-status err';
   }
-});
+}
+document.getElementById('raCreateCardBtn').addEventListener('click',()=>createRequestCard(false));
 document.getElementById('copyRangeLinkBtn').addEventListener('click',async()=>{
   if(!currentProj) return;
   const url=`${location.origin}${location.pathname}?project=${encodeURIComponent(currentProj.id)}`;
@@ -2588,6 +2725,7 @@ async function main(){
   try{
     await fetchCurrentUser();
     await Promise.all([loadProjects(), fetchTeamMembersList(), hubspotUrl()]);
+    loadRaTemplate(); // v22: the team's saved request-card wording, if any
     if(_deepLinkProjectId && PROJECTS.some(p=>p.id===_deepLinkProjectId)){ setMode('working'); selectProject(_deepLinkProjectId); }
     else setMode(new URLSearchParams(location.search).get('mode')==='working'?'working':'intake');
   }catch(e){
