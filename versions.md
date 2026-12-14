@@ -14,7 +14,7 @@ Last updated: 2026-12-13
 | Project Pipeline | `project-pipeline.html` | v1204 |
 | Projects Manager | `core-projects-manager.html` | v89 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
-| Intake & Estimating | `intake-estimating.html` | v19 |
+| Intake & Estimating | `intake-estimating.html` | v20 |
 | DA Writer | `da-writer.html` | v11 |
 | Scope Outline Writer | `scope-outline-writer.html` | v6 |
 | CA Writer | `ca-writer.html` | v8 (CA Scope; Agreement PDF still to build) |
@@ -90,6 +90,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-14** — **Intake & Estimating v19 → v20**, per Byron: the Intake screen's "Not in HubSpot?" card is now titled "Manual intake".
 - **2026-12-14** — **Intake & Estimating v18 → v19**, per Byron. Removed the Slot pill from the Working picker; Slot projects still appear under All. The stage counts now match Projects Manager. Before, I&E dropped Archive, Cancelled and Lost projects when it loaded, so those pills read 0 and All was short. It also read only `PipelineStage`, where Projects Manager falls back to the older `Status` column, so projects with only `Status` set counted as Lead. Both now load the same way.
 - **2026-12-13** — Projects Manager v88 → v89, Intake & Estimating v17 → v18: per Byron, the Working-mode picker's 3-flavor filter (Lead / In Design / In Construction, built a few entries below) is replaced with Projects Manager's own stage categories — same `STATUS_ORDER` (Slot/Lead/DA Signed/CA Signed/Paused/Cancelled/Lost/Archive/All), same labels and colors, same radio-button behavior (one active at a time). Every stage is reachable now, including Archive/Cancelled/Lost, which the flavor system excluded entirely. Projects Manager's own filter pills also became radio-buttons here — choosing one deselects the rest, instead of toggling independently.
 - **2026-12-13** — **Set the Number, Price Gap, solar system (alignment doc step 11), and Client Email**, per Byron. Admin is the sales manager. **Intake & Estimating v16 → v17; Projects Manager v87 → v88; DA Writer v10 → v11, Scope Outline Writer v5 → v6, CA Writer v7 → v8 and Project Messages v3 → v4 for the shared nav and thread libraries.**
