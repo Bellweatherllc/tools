@@ -77,7 +77,7 @@ function budgetOf(S, C, A, rule) {
   const pj = x => { try { const v = JSON.parse(x || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
   const alw = new Map(A.map(a => [String(a.id), a])), chBy = new Map();
   for (const c of C) { if (c.fields.ChoiceStatus === 'Removed') continue; const k = String(c.fields.SelectionLookupId); if (!chBy.has(k)) chBy.set(k, []); chBy.get(k).push(c); }
-  const t = { allow: 0, n: 0, apprN: 0, apprSpend: 0, apprDiff: 0, openN: 0, openAllow: 0, pricedOpenN: 0, unpricedN: 0, lo: 0, hi: 0 };
+  const t = { allow: 0, n: 0, apprN: 0, apprAllow: 0, apprSpend: 0, apprDiff: 0, openN: 0, openAllow: 0, pricedOpenN: 0, unpricedN: 0, lo: 0, hi: 0 };
   for (const s of S) {
     const f = s.fields, dd = pj(f.DesignData); if (f.DesignStatus === 'removed' || (dd.allowanceType && dd.allowanceType !== 'amount')) continue;
     const live = chBy.get(String(s.id)) || [], key = c => c.fields.DesignKey || ('sp-' + c.id), sel = live.filter(c => c.fields.ChoiceStatus === 'Selected');
@@ -87,7 +87,7 @@ function budgetOf(S, C, A, rule) {
     const price = ch && ch.fields.PriceCents != null ? [ch].concat(also).reduce((x, c) => x + (Number(c.fields.PriceCents) || 0), 0) : null;
     t.n++; t.allow += a;
     // approved as on Sales: a chosen option with a price
-    if ((ds === 'selected' || ds === 'decided') && price != null && price > 0) { t.apprN++; t.apprSpend += price; t.apprDiff += price - a; t.lo += price - a; t.hi += price - a; continue; }
+    if ((ds === 'selected' || ds === 'decided') && price != null && price > 0) { t.apprN++; t.apprAllow += a; t.apprSpend += price; t.apprDiff += price - a; t.lo += price - a; t.hi += price - a; continue; }
     t.openN++; t.openAllow += a;
     const ps = live.map(c => Number(c.fields.PriceCents)).filter(p => Number.isFinite(p) && p > 0).sort((x, y) => x - y);
     if (ps.length) { t.pricedOpenN++; t.lo += ps[0] - a; t.hi += ps[ps.length - 1] - a; } else t.unpricedN++;
@@ -187,6 +187,8 @@ app.http('clientView', {
       }
       const ruleRow = CFG.find(r => r.fields && r.fields.Collection === 'config' && r.fields.DocId === 'overageRule');
       const budget = noMoney ? null : budgetOf(S, C, A, cleanRule(ruleRow ? parseJ(ruleRow.fields.Data) : RULE0));
+      // Design v103 (designer feedback step 7, D5): the selections budget from Sales, the one team-only setting the client's budget shows
+      if (budget && Number(settings.targetBudgetCents) > 0) budget.total = Math.round(Number(settings.targetBudgetCents));
       return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget } };
     } catch (e) {
       context.error('clientView failed:', e.message);
