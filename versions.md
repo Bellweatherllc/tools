@@ -20,7 +20,7 @@ Last updated: 2026-12-15
 | Scope Outline Writer | `scope-outline-writer.html` | v14 |
 | CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v6 |
+| Sales Photos | `sales-photos.html` | v7 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-15** — **Sales Photos v6 → v7: clear confirmation and a Done button**, per Byron ("it isn't obvious that everything gets submitted or saved"). A green **Saved** box appears when uploads finish ("Saved — 3 photos added to ADAMS · They're in Sales Pictures now") and when a note posts ("Saved — note posted to ADAMS's Messages"). While uploading, the status says to keep the page open. A **Done** button at the bottom checks nothing is left half-way (still uploading: wait; failed uploads: Retry, or tap Done again to leave them out; an unposted note: Post or clear it), then shows an **All saved** screen listing what this visit added, with *Add more to this project* and *Pick another project*.
 
 - **2026-12-15** — **Sales Photos v5 → v6**: the **Paste** button said "Nothing copied yet" after Voice Memos › Copy Transcript. Voice Memos copies the transcript as formatted text, and the iPhone's plain-text clipboard read comes back empty for that. Paste now reads every format on the clipboard and takes plain text, else formatted text (HTML or RTF) stripped to words. If it still finds no text, it puts the cursor in the box, says to press and hold and tap Paste, and lists the formats it saw.
 
