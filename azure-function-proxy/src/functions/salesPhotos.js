@@ -50,9 +50,10 @@ async function caller(request) {
   const now = Date.now() / 1000;
   if (claims.aud !== CORE_APP || claims.tid !== TENANT || claims.iss !== `https://login.microsoftonline.com/${TENANT}/v2.0`) throw no();
   if (!(claims.exp > now - 60) || (claims.nbf && claims.nbf > now + 300)) throw no();
-  const email = String(claims.preferred_username || claims.email || claims.upn || '').toLowerCase();
-  if (!email) throw no();
-  return { email, name: String(claims.name || '') };
+  // a sign-in address (UPN) is often not the mail address (jwilhite@ signs in, joey@ gets mail): keep every one the token carries
+  const ids = [claims.preferred_username, claims.email, claims.upn].map(v => String(v || '').trim().toLowerCase()).filter((v, i, a) => v && a.indexOf(v) === i);
+  if (!ids.length) throw no();
+  return { email: ids[0], ids, name: String(claims.name || '') };
 }
 
 // ── app-only Graph (same pattern as clientView) ──
@@ -85,9 +86,13 @@ async function gAll(url, headers) { let out = [], next = url, n = 0; while (next
 const cache = {};
 async function cached(key, ms, fn) { const c = cache[key]; if (c && c.at > Date.now() - ms) return c.v; const v = await fn(); cache[key] = { at: Date.now(), v }; return v; }
 const team = () => cached('team', 10 * 60e3, async () => {
-  const rows = await gAll(`${LISTS}/CORE_TeamMembers/items?$expand=fields($select=EmployeeName,WorkEmail)&$select=id,fields&$top=500`);
-  const m = new Map(); rows.forEach(r => { const f = r.fields || {}; const e = String(f.WorkEmail || '').trim().toLowerCase(); if (e) m.set(e, f.EmployeeName || ''); });
-  return m;
+  // the column labeled WorkEmail is internally 'email' (Pipeline v961); it may hold several addresses split by ; or ,
+  const rows = await gAll(`${LISTS}/CORE_TeamMembers/items?$expand=fields($select=Title,EmployeeName,email)&$select=id,fields&$top=999`);
+  const byEmail = new Map(), byName = new Map();
+  rows.forEach(r => { const f = r.fields || {}; const n = f.EmployeeName || f.Title || '';
+    String(f.email || '').toLowerCase().split(/[;,\s]+/).map(x => x.trim()).filter(x => x.includes('@')).forEach(e => byEmail.set(e, n));
+    if (n) byName.set(n.trim().toLowerCase(), n); });
+  return { byEmail, byName };
 });
 const projects = () => cached('projects', 3 * 60e3, async () => {
   const rows = await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=ClientName,Title,ProjectName,Address,PipelineStage,Status,SalesPerson)&$select=id,fields&$top=999`);
@@ -127,8 +132,10 @@ app.http('salesPhotos', {
     try {
       const who = await caller(request);
       const roster = await team();
-      if (!roster.has(who.email)) return out(403, { error: 'not_team' });
-      const teamName = roster.get(who.email) || '';
+      const hit = who.ids.find(e => roster.byEmail.has(e));
+      // same tiers as the Pipeline: an email that matches, else the exact Microsoft display name (the token is already ours)
+      const teamName = hit ? roster.byEmail.get(hit) : roster.byName.get(who.name.trim().toLowerCase());
+      if (teamName === undefined) return out(403, { error: 'not_team', signedInAs: who.ids.join(', ') });
 
       if (op === 'projects' && request.method === 'GET') {
         return out(200, { me: { email: who.email, name: who.name, teamName }, projects: await projects() });
