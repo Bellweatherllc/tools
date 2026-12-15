@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-13
+Last updated: 2026-12-15
 
 ## Live tools
 
@@ -32,7 +32,8 @@ Last updated: 2026-12-13
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v18 |
-| Selections · Design | `selections/design.html` | v113 |
+| Selections · Design | `selections/design.html` | v114 |
+| Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
@@ -57,7 +58,7 @@ Last updated: 2026-12-13
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v40 |
+| BW Tool Index | `bw-tool-index.html` | v41 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -91,6 +92,11 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-15** — **Selections · Design v113 → v114, new +Selection extension v1 (extension 1.0), Tool Index v40 → v41** (Byron).
+  - **+Selection for Chrome and Edge** (`extension/selection/`, Manifest V3). Click its toolbar button or press **Alt S** on a product page: it opens the same small +Selection window on Gather as the bookmark. It asks only for `activeTab` and `scripting` (it reads the page you are on when you click, nothing else, and sends nothing anywhere itself). The page collector is the one the bookmark uses (`gxCollectSrc` in Design, copied verbatim to `collect.js`; a test keeps them equal).
+  - **Install page** `extension/index.html`: download `selection.zip`, unzip, `chrome://extensions` (or `edge://extensions`), Developer mode, Load unpacked, pin it. On the Tool Index under Selections.
+  - **Design v114:** Gather knows the current extension version (`GX_EXT.version`, keep equal to the manifest) and tells someone on an older one "A newer +Selection is out" with a link. The bookmark panel points Chrome and Edge users to the extension. Cancel closes a window the extension opened.
+  - **Design v114, item detail:** the conversation now comes before **Pictures & manuals**, which is folded by default (its heading shows the file count; opening it is remembered while the page is open; dragging files onto the heading opens it).
 - **2026-12-15** — **Selections · Design v112 → v113** (Byron): the client's Mood Boards & Renderings page drops its "Selections for…" header (title, progress and allowance boxes live on the Selection sheet); only the welcome note stays, in a slim band. Pictures in a mood board frame have no box of their own (white drops out against the board); pictures on their own (the room cards) sit on white. On the team's Selection sheet the comment count is red, bold and a size up, with a tinted icon when something is unread.
 - **2026-12-15** — **Selections · Design v111 → v112** (Byron): the team's Selection sheet drops the Low / Medium / High ranges (group rows and the total). Export PDF in the client preview band now exports the client's sheet only, with a pick list: **Include all** (on by default) is the final sign-off; turned off, every selection is listed by room with a tick box (rooms tick whole, Clear empties the list), and the PDF holds just the picked lines with "N selections for your sign-off" in place of the process header and allowance boxes. The Internal export is gone from the preview band; the team's Selection sheet tab has its own **Export PDF** (prints the sheet as shown, with its filter and grouping).
 - **2026-12-15** — **Selections · Design v110 → v111** (Byron): the client's Selection sheet shows over or under as signed, coloured figures (+$460 in rust, −$150 in green, grey "At allowance"); each room total and the sheet total add a bar from a centre line at the allowance (rooms on one scale, the sheet total full length), the option F Byron chose. The landing's summary is smaller so the top of the sheet shows on a laptop: tighter header and masthead (the menu takes one or two lines instead of two tall ones), smaller numerals and round stops, compact allowance boxes, the "going over" rule folded under "How going over your allowance works", the sheet's intro beside the By room | By category switch, and the overall "Decisions made" bar removed from the landing (each round counts its own). Each round names its tier beneath it (Tier I, II, III). The allowance boxes add **Total allowance** (every allowance added up) as the third box; the selections budget from Sales, when set, is the fourth.
