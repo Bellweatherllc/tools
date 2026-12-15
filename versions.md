@@ -29,7 +29,7 @@ Last updated: 2026-12-13
 | Revenue Tracker | `revenue-tracker.html` | v12 |
 | WIP Tracker | `wip-tracker.html` | v32 |
 | **Permits** | | |
-| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
+| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v191 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v16 |
 | Selections · Design | `selections/design.html` | v99 |
@@ -91,6 +91,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-15** — Permit & Zoning Tracker v190 → v191: fixed the Pipeline's "jump straight to this project" link, per Byron — it opened the tracker but landed on the full project list instead of the one clicked. Root cause: when the tracker was rebuilt in v175, the `?project=` deep-link handling from the old tool (keyed to the retired APPS/CORE_Permits model) didn't carry over, even though the Pipeline's hover zone kept linking to the same URL/param the whole time. Restored against the rebuilt tracker's own model — checked once before first paint, matched with `trelloNormName()` (the same normalizer this file already uses elsewhere to reconcile a Pipeline project name against a Trello one), setting `jumpProject` so the board filters straight to it, same as picking it from the header's own Jump picker. No match found just leaves the board unfiltered (a console warning only — not worth a new banner UI for a rare edge case).
 - **2026-12-14** — Project Pipeline v1206 → v1207: added a "↗ Project Hours Analyzer" link to the Comps & Sources popover header, per Byron, for quick access while reviewing the hours estimate behind a Phase I bar. Opens the tool itself, not a specific project — `project-hours-analyzer.html` has no deep-link support to jump straight to one, so that's a separate ask if wanted later.
 - **2026-12-14** — Project Pipeline v1205 → v1206: the Comps & Sources popover (the clock icon on a Phase I bar — "job hours notes," where the estimation rationale behind Phase I hours gets recorded) always opened below the row, per Byron, so near the bottom of the screen its Save button landed past the window edge. It now flips to open above the row when there isn't room below, same check already used for the horizontal edge.
 - **2026-12-14** — Project Pipeline v1204 → v1205: the Weekly Review's Mark Reviewed burden, per Byron — moving a whole project used to leave every phase, tier, crit and milestone it carried with it as its own separate row needing its own separate resolve click, even though they were all just the one drag. Phases/tiers/crits/Pencils Down (Design and Production sections) and DA/CA (Sales section) that share the same nonzero week-delta within a project are now folded into one combined row — "Preliminary Design, Permit Submission, and 3 more moved forward 2 weeks." — with one Mark Reviewed button that resolves all of them in a single baseline save. A lone mover, or anything that also changed status/duration alongside its date (which would get buried in a combined row), still gets its own row exactly as before — only genuinely coordinated, same-shift moves collapse. `_briefFold`'s per-kind logic is unchanged, just extracted into `_applyFoldSpec` so a new `bulk` spec kind can apply several of them in one re-fetch+save instead of one each.
