@@ -20,6 +20,7 @@ Last updated: 2026-12-15
 | Scope Outline Writer | `scope-outline-writer.html` | v14 |
 | CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v10 |
+| Sales Photos | `sales-photos.html` | v1 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -58,7 +59,7 @@ Last updated: 2026-12-15
 | Team Members | `team-members.html` | v40 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v41 |
+| BW Tool Index | `bw-tool-index.html` | v42 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -92,6 +93,11 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-15** — **New: Sales Photos (`sales-photos.html`, v1)**, per Byron: a bare-bones phone page for a salesperson to add photos to a project. **Tool Index v41 → v42** (listed under Pipeline).
+  - **Signing in:** the usual Microsoft sign-in, remembered on the phone.
+  - **Picking a project:** "Last used" first, then **Your projects** (`SalesPerson` matches your `CORE_TeamMembers` name), then other active projects (Lead / DA Signed / CA Signed). Search reaches every project, archived included.
+  - **Adding photos:** one big **Add photos** button opens the phone's photo picker (library or camera, many at once). Each photo uploads at full size, two at a time, with a tile per photo: spinner → ✓, or **Retry** on failure. There's a running "N of M added" line and a count of the project's photos. The page warns before you leave mid-upload.
+  - **Storage:** the project's **Sales Pictures** (`CORE_SalesPictures`, tagged `ProjectId`), the same gallery and upload-then-tag pattern as Projects Manager / Intake & Estimating. Files are named `<Client> <yyyy-mm-dd hhmm> <nn>.jpg` from the photo's date, instead of the phone's `IMG_4417` / `image.jpg`.
 - **2026-12-15** — Permit & Zoning Tracker v190 → v191: fixed the Pipeline's "jump straight to this project" link, per Byron — it opened the tracker but landed on the full project list instead of the one clicked. Root cause: when the tracker was rebuilt in v175, the `?project=` deep-link handling from the old tool (keyed to the retired APPS/CORE_Permits model) didn't carry over, even though the Pipeline's hover zone kept linking to the same URL/param the whole time. Restored against the rebuilt tracker's own model — checked once before first paint, matched with `trelloNormName()` (the same normalizer this file already uses elsewhere to reconcile a Pipeline project name against a Trello one), setting `jumpProject` so the board filters straight to it, same as picking it from the header's own Jump picker. No match found just leaves the board unfiltered (a console warning only — not worth a new banner UI for a rare edge case).
 - **2026-12-15** — **Selections · Design v116 → v117** (Byron): **move a selection to any room.** The detail panel's Room and the Budget tracker's room cell are now menus of every room, plus **New room…** (a box for the name). They were type-ahead boxes that only suggested rooms matching what was already typed, so only the current room showed. Grouped by room, the Selection sheet and the Budget tracker also take a line dragged into another room (it lands where it is dropped). A line's parts go with it; a part moved on its own leaves its group; a moved line goes to the end of its new room.
 - **2026-12-15** — **Selections · Design v115 → v116** (Byron): **parts, like layers.** A selection can be part of another in the same room (saved as `partOf` in its DesignData; no new SharePoint column). One level: a line with parts can't be part of another. Parts are listed right under their line, indented with a fine angled arrow, and the line says "N parts". On the team Selection sheet and the Budget tracker: drag a line by its handle to move it (a line moves with its parts; the sheet can now be reordered when grouped by room or tier too, not only by category); drag right while moving to make it part of the line above; the small → between the handle and the name does the same; the part's angled arrow is its button out (it goes just after its group); Tab / Shift+Tab on a sheet line. Gather's list shows a part's card right after its line's, with the same → and arrow buttons. The client's sheet shows the groups (the arrow only, nothing to click). Gather's "Depends on" links are unchanged.
