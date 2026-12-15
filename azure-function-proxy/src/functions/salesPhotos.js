@@ -13,6 +13,9 @@ const crypto = require('crypto');
 //   CORS is not access control.
 // - Three things only: list projects (name, address, stage, salesperson), count a project's photos, add a photo.
 //   Never reads or returns anything else, never deletes or overwrites (a same-name file is renamed by SharePoint).
+// - Notes (Byron 2026-12-15): a note or a pasted Voice Memos transcript is posted to the project's Messages thread
+//   (CORE_ProjectMessages, the list lib/project-thread.js reads), as the signed-in person, Stage 'phone'. Plain text,
+//   20,000 characters at most. Needs the same write grant on CORE_ProjectMessages.
 // - A photo is what its first bytes say (JPEG, PNG, WebP, HEIC), 30 MB at most, into CORE_SalesPictures, tagged ProjectId.
 // - Writing needs this app's write grant on CORE_SalesPictures (Lists.SelectedOperations.Selected, write role on that
 //   list only). Without it, an upload answers 403 not_allowed.
@@ -145,7 +148,7 @@ app.http('salesPhotos', {
         cache.projects = null;   // a project made in the last few minutes
         if (!ID.test(pid) || !(await projects()).some(p => p.id === pid)) return out(404, { error: 'no_project' });
       }
-      const col = await picCol();
+      const col = op === 'note' ? '' : await picCol();
 
       if (op === 'count' && request.method === 'GET') {
         const rows = await gAll(`${LISTS}/CORE_SalesPictures/items?$filter=fields/${col} eq '${pid}'&$select=id&$top=999`, { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' });
@@ -167,6 +170,16 @@ app.http('salesPhotos', {
         }
         context.log(`salesPhotos: ${who.email} added ${it.name} to project ${pid}`);
         return out(200, { ok: true, name: it.name });
+      }
+      if (op === 'note' && request.method === 'POST') {
+        let body; try { body = await request.json(); } catch (e) { return out(400, { error: 'bad_request' }); }
+        const text = String((body && body.text) || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+        if (!text) return out(400, { error: 'empty' });
+        if (text.length > 20000) return out(413, { error: 'too_long' });
+        const it = await g(`${LISTS}/CORE_ProjectMessages/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: {
+          Title: text.replace(/\s+/g, ' ').slice(0, 80), ProjectId: pid, Body: text, AuthorName: who.name || teamName || who.email, AuthorEmail: who.email, Stage: 'phone' } }) });
+        context.log(`salesPhotos: ${who.email} posted note ${it.id} on project ${pid}`);
+        return out(200, { ok: true });
       }
       return out(400, { error: 'bad_request' });
     } catch (e) {

@@ -20,7 +20,7 @@ Last updated: 2026-12-15
 | Scope Outline Writer | `scope-outline-writer.html` | v14 |
 | CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v3 |
+| Sales Photos | `sales-photos.html` | v4 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-15** — **Sales Photos v3 → v4, `salesPhotos` function: notes and Voice Memos transcripts**, per Byron (no recording in the page). Under Add photos, a **Note or voice memo transcript** box with three short steps (Voice Memos › tap the recording › ••• › Copy Transcript › Paste here › Post to Messages), a **Paste** button (reads the clipboard) and **Post to Messages**. The function's new `note` action posts the text to the project's Messages thread (`CORE_ProjectMessages`, read by lib/project-thread.js) as the signed-in person, Stage `phone`, plain text up to 20,000 characters. If a post fails, the text stays in the box; leaving the page or changing project with unposted text asks first. **Needs:** the function's write grant on `CORE_ProjectMessages` (Lists.SelectedOperations.Selected); until then a post says "Notes aren't switched on yet".
 
 - **2026-12-15** — **Sales Photos v2 → v3, `salesPhotos` function fix**: everyone was told "Your email isn't on Team Members". The function asked for `WorkEmail`, but that column's internal name is `email` (as Pipeline v961 found), so it read blank. It now reads `email` (several addresses split by ; or , allowed), matches any address the sign-in carries (preferred_username, email, upn), then the exact Microsoft display name, as the Pipeline does. If there's still no match, the page shows the address you signed in as.
 
