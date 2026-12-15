@@ -92,22 +92,21 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 </main>
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
-<script src="lib/sherpa-auth.js"></script>
 <script>
 'use strict';
 // SALES PHOTOS — a bare-bones phone page: sign in, pick a project, add photos from the
 // camera roll (or take one). Uploads go to CORE_SalesPictures, tagged with the project's
 // CORE_Projects id — the same library and upload-then-tag pattern as Projects Manager and
 // Intake & Estimating's Sales Pictures card. Photos upload at full size.
-const CORE_VERSION='v1';
+// v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
+// device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
+// salesPhotos Azure Function reads projects and writes the photos with its own access.
+const CORE_VERSION='v2';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
-const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
-const PROJECTS_URL=`${BWC}/lists/CORE_Projects/items?$expand=fields($select=ClientName,Title,ProjectName,Address,PipelineStage,Status,SalesPerson)&$select=id,fields&$top=999`;
-const TEAM_URL=`${BWC}/lists/CORE_TeamMembers/items?$expand=fields($select=EmployeeName,WorkEmail)&$select=id,fields&$top=500`;
-const PICS_URL=`${BWC}/lists/CORE_SalesPictures/items`;
-const PICS_DRIVE_URL=`${BWC}/lists/CORE_SalesPictures/drive`;
-const PICS_COLUMNS_URL=`${BWC}/lists/CORE_SalesPictures/columns`;
+const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
+const AUTH={clientId:'84b37f0e-b149-4089-9bdc-fc654715db23',tenantId:'ff0e3f46-615a-4a22-8a80-4bb83d627785'};   // public ids (lib/sherpa-auth.js)
+const ID_SCOPES=['openid','profile'];
 const ACTIVE=['Lead','DA Signed','CA Signed'];
 const HIDDEN=['Archive','Cancelled','Lost'];
 const LAST_KEY='core-photos-last-project';   // convenience only: which project you used last on this phone
@@ -116,20 +115,38 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 let PROJECTS=[], me={name:'',email:'',teamName:''}, current=null;
 
-async function loadProjects(){
-  const d=await SherpaAuth.graph(PROJECTS_URL);
-  PROJECTS=(d.value||[]).map(it=>{ const f=it.fields||{}; return {
-    id:String(it.id), client:f.ClientName||'', title:f.Title||'', name:f.ProjectName||f.ClientName||f.Title||('Project #'+it.id),
-    address:f.Address||'', stage:f.PipelineStage||f.Status||'Lead', sales:f.SalesPerson||'' }; });
+// ── sign-in: identity only ──
+let msalApp=null, account=null;
+async function authInit(){
+  msalApp=new msal.PublicClientApplication({auth:{clientId:AUTH.clientId,authority:'https://login.microsoftonline.com/'+AUTH.tenantId,redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});
+  const r=await msalApp.handleRedirectPromise().catch(e=>{ console.error(e); return null; });
+  account=(r&&r.account)||msalApp.getAllAccounts().find(x=>x.tenantId===AUTH.tenantId)||msalApp.getAllAccounts()[0]||null;
 }
-async function whoAmI(){
-  const a=SherpaAuth.getAccount()||{};
-  me={name:a.name||'',email:(a.username||'').toLowerCase(),teamName:''};
+const signIn=()=>msalApp.loginRedirect({scopes:ID_SCOPES,prompt:'select_account'});
+async function idToken(){
   try{
-    const d=await SherpaAuth.graph(TEAM_URL);
-    const row=(d.value||[]).find(it=>String((it.fields||{}).WorkEmail||'').toLowerCase()===me.email);
-    if(row) me.teamName=row.fields.EmployeeName||'';
-  }catch(e){ /* fall back to the Microsoft name */ }
+    let r=await msalApp.acquireTokenSilent({scopes:ID_SCOPES,account});
+    if(!r.idToken||((r.idTokenClaims||{}).exp||0)*1000<Date.now()+5*60e3) r=await msalApp.acquireTokenSilent({scopes:ID_SCOPES,account,forceRefresh:true});
+    return r.idToken;
+  }catch(e){
+    if(e instanceof msal.InteractionRequiredAuthError){ signIn(); throw new Error('Signing in again…'); }
+    throw e;
+  }
+}
+const ERR={sign_in:'Your sign-in ran out — reload the page.',not_team:'Your email isn’t on Team Members — ask Byron to add you.',
+  not_allowed:'Photo uploads aren’t switched on yet — ask Byron.',not_configured:'Photo uploads aren’t set up yet — ask Byron.',
+  no_project:'That project wasn’t found.',too_big:'That photo is over 30 MB.',not_a_picture:'That file isn’t a photo this page can take (JPEG, PNG, HEIC, WebP).'};
+async function api(op,params,opts){
+  const q=new URLSearchParams({op,...(params||{})});
+  const r=await fetch(FN+'?'+q,{...(opts||{}),headers:{...((opts||{}).headers||{}),Authorization:'Bearer '+await idToken()}});
+  let j={}; try{ j=await r.json(); }catch(e){}
+  if(!r.ok) throw Object.assign(new Error(ERR[j.error]||('Server error '+r.status)),{status:r.status,code:j.error});
+  return j;
+}
+async function loadProjects(){
+  const d=await api('projects');
+  PROJECTS=d.projects||[];
+  me={name:(d.me||{}).name||'',email:(d.me||{}).email||'',teamName:(d.me||{}).teamName||''};
 }
 const isMine=p=>{ const s=p.sales.trim().toLowerCase(); return !!s&&[me.teamName,me.name].some(n=>n&&n.trim().toLowerCase()===s); };
 const label=p=>p.client||p.name;
@@ -179,24 +196,13 @@ function choose(id){
 }
 
 // ── 2. Add photos ──
-let _drive=null, _fields=null;
-async function driveId(){ if(!_drive) _drive=(await SherpaAuth.graph(PICS_DRIVE_URL+'?$select=id')).id; return _drive; }
-async function picFields(){   // same runtime column discovery as Projects Manager / I&E
-  if(_fields) return _fields;
-  const d=await SherpaAuth.graph(PICS_COLUMNS_URL+'?$select=name');
-  const names=(d.value||[]).map(c=>c.name);
-  const pid=names.find(n=>/^project.?id$/i.test(n))||names.find(n=>/project/i.test(n)&&/id/i.test(n));
-  if(!pid) throw new Error('Sales Pictures has no ProjectId column — ask Byron');
-  _fields={pid}; return _fields;
-}
 async function refreshCount(){
   const p=current; if(!p) return;
   $('count').textContent='';
   try{
-    const {pid}=await picFields();
-    const d=await SherpaAuth.graph(`${PICS_URL}?$filter=fields/${pid} eq '${p.id}'&$select=id&$top=999`,{headers:{'Prefer':'HonorNonIndexedQueriesWarningMayFailRandomly'}});
+    const d=await api('count',{project:p.id});
     if(current!==p) return;
-    const n=(d.value||[]).length;
+    const n=d.count||0;
     $('count').textContent=n?`${n} photo${n===1?'':'s'} on this project so far`:'No photos on this project yet';
   }catch(e){ /* the count is a nicety */ }
 }
@@ -232,13 +238,7 @@ function pump(){
 }
 async function upload(j){
   try{
-    const drive=await driveId(), {pid}=await picFields();
-    const it=await SherpaAuth.graph(`https://graph.microsoft.com/v1.0/drives/${drive}/root:/${encodeURIComponent(j.name)}:/content?@microsoft.graph.conflictBehavior=rename`,
-      {method:'PUT',body:j.file,headers:{'Content-Type':j.file.type||'application/octet-stream'}});
-    for(let a=0;;a++){   // the new file's list item can take a moment to exist
-      try{ await SherpaAuth.graph(`https://graph.microsoft.com/v1.0/drives/${drive}/items/${it.id}/listItem/fields`,{method:'PATCH',body:JSON.stringify({[pid]:String(j.p.id)})}); break; }
-      catch(e){ if(a<3&&[404,409,423].includes(e.status)){ await new Promise(r=>setTimeout(r,800*(a+1))); continue; } throw e; }
-    }
+    await api('upload',{project:j.p.id,name:j.name},{method:'POST',body:j.file,headers:{'Content-Type':j.file.type||'application/octet-stream'}});
     j.state='done'; j.tile.className='tile done'; j.tile.innerHTML='<div class="ov"><i aria-label="Added">✓</i></div>';
   }catch(e){
     j.state='fail'; j.err=e.message||String(e);
@@ -257,18 +257,18 @@ function summary(){
 window.addEventListener('beforeunload',e=>{ if(busy()){ e.preventDefault(); e.returnValue=''; } });
 
 async function main(){
-  try{ await SherpaAuth.init(); }catch(e){ $('gateMsg').textContent='Sign-in couldn’t start — '+(e.message||e); return; }
-  if(!SherpaAuth.isSignedIn()){
+  try{ await authInit(); }catch(e){ $('gateMsg').textContent='Sign-in couldn’t start — '+(e.message||e); return; }
+  if(!account){
     $('signInBtn').addEventListener('click',()=>{
       $('signInBtn').disabled=true; $('gateMsg').textContent='Signing in…';
-      SherpaAuth.signIn().catch(e=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+e.message; });
+      signIn().catch(e=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+e.message; });
     });
     return;
   }
   $('gate').style.display='none';
-  $('signOutBtn').style.display=''; $('signOutBtn').addEventListener('click',()=>SherpaAuth.signOut());
+  $('signOutBtn').style.display=''; $('signOutBtn').addEventListener('click',()=>msalApp.logoutRedirect({account}));
   $('pickView').style.display=''; $('plist').innerHTML='<div class="pempty">Loading projects…</div>';
-  try{ await Promise.all([loadProjects(),whoAmI()]); }
+  try{ await loadProjects(); }
   catch(e){ $('plist').innerHTML=`<div class="pempty">Couldn’t load projects — ${esc(e.message||e)}</div>`; return; }
   const qp=new URLSearchParams(location.search).get('project');
   if(qp&&PROJECTS.some(p=>p.id===qp)) choose(qp); else renderList();
