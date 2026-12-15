@@ -23,6 +23,15 @@ const { app } = require('@azure/functions');
 // - Prices (Byron, 2026-12-03): settings.clientPrice 'none' means no money leaves here: option prices (PriceCents, eachCents), selection
 //   totals, allowance amounts and the prices in meeting recaps are removed. 'delta' (over/under only) and 'full' send prices as before.
 //
+// - Comments (designer feedback step 9, 2026-12-14): only Audience Client comments on selections the client can see, never Internal
+//   notes, never removed ones, and no email addresses. The client may post (op 'comment') and edit a client post for 10 minutes
+//   (op 'edit'); nothing else is written. Writes need this app's write grant on CORE_SelectionComments (Lists.SelectedOperations.Selected,
+//   write role on that list only). Without it, a post answers 403 not_allowed and the page says comments aren't open yet.
+// - Pictures on comments (Byron, 2026-12-14): a client post may carry up to 6 pictures (JPEG, PNG or WebP, 5 MB each; the page shrinks
+//   them first). They go to the CORE_SelectionCommentFiles library under the job's folder, tagged Job and CommentId, and the comment's
+//   Files column lists them. Pictures leave here only as fresh thumbnail links, and only on comments the client may see. Writing them
+//   needs the same write grant on CORE_SelectionCommentFiles.
+//
 // App settings (Function App > Configuration), never in code:
 //   CLIENT_VIEW_TENANT_ID, CLIENT_VIEW_CLIENT_ID, CLIENT_VIEW_CLIENT_SECRET
 
@@ -60,6 +69,48 @@ async function g(url) {
   if (!r.ok) throw Object.assign(new Error('graph ' + r.status), { status: r.status === 404 ? 404 : 502 });
   return r.json();
 }
+/* a failed write keeps Graph's own status and error code (e.g. 400 invalidRequest) for the log and a short reference for the page */
+async function gErr(r) { const t = await Promise.resolve().then(() => r.text()).catch(() => ''); let c = ''; try { c = JSON.parse(t).error.code || ''; } catch (_) {}
+  return Object.assign(new Error('graph ' + r.status + ' ' + c + ' ' + t.slice(0, 300)), { status: r.status === 403 || r.status === 401 ? 403 : r.status === 404 ? 404 : 502, ref: r.status + (c ? '-' + String(c).replace(/[^A-Za-z0-9]/g, '').slice(0, 40) : '') }); }
+async function gw(url, method, body) {
+  const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + await appToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw await gErr(r);
+  return r.status === 204 ? {} : r.json();
+}
+const CM_SEL = 'Job,SelectionLookupId,PostedBy,PostedAt,Body,CommentSource,Audience,PostedByRole,ReplyToId,Files,EditedAt,RemovedAt';
+const EDIT_MS = 10 * 60 * 1000;
+/* The project's ClientName ("Jane & John Smith", "Smith, Jane and John", "Jane Smith / John Doe") as one entry per person, so the
+   client taps their name instead of typing it (Byron, 2026-12-14). A first name alone takes the shared last name. At most four. */
+function clientNames(raw) {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim(); if (!s) return [];
+  const c = s.split(',');
+  const sep = /\s*(?:&|\+|\/|;|,|\band\b)\s*/i;
+  if (c.length === 2 && !/\s/.test(c[0].trim()) && c[1].trim() && c[1].split(sep).every(x => !/\s/.test(x.trim()))) s = c[1].trim() + ' ' + c[0].trim();   // "Smith, Jane and John"
+  const parts = s.split(sep).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return [s.slice(0, 80)];
+  const w = parts[parts.length - 1].split(' '), sur = w.length > 1 ? w[w.length - 1] : '';
+  return [...new Set(parts.map(x => (x.includes(' ') || !sur ? x : x + ' ' + sur).slice(0, 80)))].slice(0, 4);
+}
+const projectOf = async job => (await gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=JobCode,ClientName)&$top=999`).catch(() => []))
+  .find(r => String(r.fields.JobCode || '').trim().toUpperCase() === job.trim().toUpperCase());
+const PIC_LIB = `${LISTS}/CORE_SelectionCommentFiles/drive`;
+/* pictures are written and read by the library's drive id (/drives/{id}/root:/folder/file:/content): a second ':/path:' inside the
+   path-addressed site (sites/host:/sites/BWCore:/...) isn't one Graph reliably parses */
+let _picDrive = null;
+const picDrive = async () => _picDrive || (_picDrive = `${GRAPH}/drives/${(await g(`${PIC_LIB}?$select=id`)).id}`);
+const filesOf = f => { const a = parseJ(f.Files); return (Array.isArray(a) ? a : []).filter(x => x && /^[A-Za-z0-9!_-]{1,120}$/.test(String(x.i || ''))).slice(0, 6).map(x => ({ id: String(x.i), name: String(x.n || 'picture').slice(0, 120) })); };
+const cmOut = r => { const f = r.fields || {}; return { id: String(r.id), sel: String(f.SelectionLookupId), by: f.PostedBy || '', at: f.PostedAt || '', body: f.Body || '',
+  role: f.PostedByRole || '', src: f.CommentSource || 'BuilderTrend', reply: f.ReplyToId || null, edited: f.EditedAt || null, files: filesOf(f) }; };
+async function gput(url, buf, type) {
+  const r = await fetch(url, { method: 'PUT', headers: { Authorization: 'Bearer ' + await appToken(), 'Content-Type': type }, body: buf });
+  if (!r.ok) throw await gErr(r);
+  return r.json();
+}
+/* a picture is what its first bytes say it is, whatever the page claims */
+const picType = b => b.length > 12 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF ? 'image/jpeg' : b.length > 12 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG' ? 'image/png'
+  : b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : null;
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const clientCm = f => f && f.Audience === 'Client' && !f.RemovedAt;
 async function gAll(url) { let out = [], next = url, n = 0; while (next && n++ < 20) { const j = await g(next); out = out.concat(j.value || []); next = j['@odata.nextLink'] || null; } return out; }
 const enc = v => encodeURIComponent(String(v).replace(/'/g, "''"));
 const byJob = (list, job, sel) => gAll(`${LISTS}/${list}/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=${sel})&$top=999`);
@@ -77,7 +128,7 @@ function budgetOf(S, C, A, rule) {
   const pj = x => { try { const v = JSON.parse(x || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
   const alw = new Map(A.map(a => [String(a.id), a])), chBy = new Map();
   for (const c of C) { if (c.fields.ChoiceStatus === 'Removed') continue; const k = String(c.fields.SelectionLookupId); if (!chBy.has(k)) chBy.set(k, []); chBy.get(k).push(c); }
-  const t = { allow: 0, n: 0, apprN: 0, apprSpend: 0, apprDiff: 0, openN: 0, openAllow: 0, pricedOpenN: 0, unpricedN: 0, lo: 0, hi: 0 };
+  const t = { allow: 0, n: 0, apprN: 0, apprAllow: 0, apprSpend: 0, apprDiff: 0, openN: 0, openAllow: 0, pricedOpenN: 0, unpricedN: 0, lo: 0, hi: 0 };
   for (const s of S) {
     const f = s.fields, dd = pj(f.DesignData); if (f.DesignStatus === 'removed' || (dd.allowanceType && dd.allowanceType !== 'amount')) continue;
     const live = chBy.get(String(s.id)) || [], key = c => c.fields.DesignKey || ('sp-' + c.id), sel = live.filter(c => c.fields.ChoiceStatus === 'Selected');
@@ -87,7 +138,7 @@ function budgetOf(S, C, A, rule) {
     const price = ch && ch.fields.PriceCents != null ? [ch].concat(also).reduce((x, c) => x + (Number(c.fields.PriceCents) || 0), 0) : null;
     t.n++; t.allow += a;
     // approved as on Sales: a chosen option with a price
-    if ((ds === 'selected' || ds === 'decided') && price != null && price > 0) { t.apprN++; t.apprSpend += price; t.apprDiff += price - a; t.lo += price - a; t.hi += price - a; continue; }
+    if ((ds === 'selected' || ds === 'decided') && price != null && price > 0) { t.apprN++; t.apprAllow += a; t.apprSpend += price; t.apprDiff += price - a; t.lo += price - a; t.hi += price - a; continue; }
     t.openN++; t.openAllow += a;
     const ps = live.map(c => Number(c.fields.PriceCents)).filter(p => Number.isFinite(p) && p > 0).sort((x, y) => x - y);
     if (ps.length) { t.pricedOpenN++; t.lo += ps[0] - a; t.hi += ps[ps.length - 1] - a; } else t.unpricedN++;
@@ -109,6 +160,65 @@ function safeDesc(d) {
 }
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
+/* The client's two writes. The selection must be one the client can see; a reply must answer a client-facing comment on this job. */
+async function cmWrite(op, body, job, headers, context) {
+  const bad = e => ({ status: 400, headers, jsonBody: { error: e } });
+  const text = String(body.body || '').trim();
+  const pics = op === 'comment' && Array.isArray(body.pics) ? body.pics : [];
+  if (pics.length > 6) return bad('too_many_pictures');
+  const bufs = [];
+  for (const p of pics) { const b = Buffer.from(String((p && p.data) || ''), 'base64'), t = picType(b); if (!t || b.length > 5 * 1024 * 1024) return bad('bad_picture'); bufs.push({ b, t }); }
+  if ((!text && !bufs.length) || text.length > 4000) return bad('bad_body');
+  try {
+    if (op === 'edit') {
+      const id = String(body.id || ''); if (!/^\d{1,12}$/.test(id)) return bad('bad_id');
+      const it = await g(`${LISTS}/CORE_SelectionComments/items/${id}?$expand=fields($select=${CM_SEL})`);
+      const f = it.fields || {};
+      if (f.Job !== job || !clientCm(f) || f.PostedByRole !== 'Client' || f.CommentSource !== 'CORE') return { status: 404, headers, jsonBody: { error: 'not_found' } };
+      if (!(Date.now() - new Date(f.PostedAt).getTime() < EDIT_MS)) return { status: 409, headers, jsonBody: { error: 'too_late' } };
+      const at = new Date().toISOString();
+      await gw(`${LISTS}/CORE_SelectionComments/items/${id}/fields`, 'PATCH', { Body: text, EditedAt: at });
+      return { status: 200, headers, jsonBody: { ok: true, row: cmOut({ id, fields: { ...f, Body: text, EditedAt: at } }) } };
+    }
+    const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) return bad('no_name');
+    const pr = await projectOf(job), names = clientNames(pr && pr.fields.ClientName);
+    if (names.length && !names.includes(name)) return bad('bad_name');   // with names on the project, the post is under one of them
+    const selId = String(body.sel || ''); if (!/^\d{1,12}$/.test(selId)) return bad('bad_sel');
+    const [S, D] = await Promise.all([byJob('CORE_Selections', job, 'Job,Location,DesignStatus,DesignData'), byJob('CORE_SelectionDesignDocs', job, SEL.D)]);
+    const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
+    const hidden = new Set((parseJ(setRow && setRow.fields.Data).hiddenRooms || []).map(String));
+    const s = S.find(x => String(x.id) === selId);
+    if (!s || s.fields.DesignStatus === 'removed' || parseJ(s.fields.DesignData).clientHidden || hidden.has(roomKey(s.fields.Location || 'Unassigned'))) return { status: 404, headers, jsonBody: { error: 'not_found' } };
+    let reply = null;
+    if (body.reply != null && body.reply !== '') {
+      reply = String(body.reply); if (!/^\d{1,12}$/.test(reply)) return bad('bad_reply');
+      const q = await g(`${LISTS}/CORE_SelectionComments/items/${reply}?$expand=fields($select=${CM_SEL})`).catch(() => null);
+      if (!q || !q.fields || q.fields.Job !== job || !clientCm(q.fields)) return bad('bad_reply');
+    }
+    const at = new Date().toISOString(), stamp = at.replace(/[^0-9]/g, '').slice(0, 14), folder = String(job).replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 60) || 'job';
+    const files = [];
+    for (let i = 0; i < bufs.length; i++) try {
+      const fname = `${stamp}-client-${i + 1}.${EXT[bufs[i].t]}`;
+      const it = await gput(`${await picDrive()}/root:/${encodeURIComponent(folder)}/${fname}:/content?@microsoft.graph.conflictBehavior=rename`, bufs[i].b, bufs[i].t);
+      files.push({ i: String(it.id), n: fname });
+    } catch (e) { e.step = 'picture'; throw e; }
+    const fields = { Title: (name + ' (client)').slice(0, 255), Job: job, SelectionLookupId: selId, PostedBy: name, PostedAt: at, Body: text,
+      CommentSource: 'CORE', Audience: 'Client', PostedByRole: 'Client', PostedByEmail: '' };
+    if (reply) fields.ReplyToId = reply;
+    if (files.length) fields.Files = JSON.stringify(files);
+    const r = await gw(`${LISTS}/CORE_SelectionComments/items`, 'POST', { fields }).catch(e => { e.step = 'save'; throw e; });
+    for (const f of files) await gw(`${await picDrive()}/items/${f.i}/listItem/fields`, 'PATCH', { Job: job, CommentId: String(r.id) }).catch(() => {});   // tags help a person find them; the comment works without
+    context.log(`clientView: ${job} comment`);
+    return { status: 200, headers, jsonBody: { ok: true, row: cmOut({ id: r.id, fields }) } };
+  } catch (e) {
+    context.error('clientView comment failed:', e.step || '', e.message);
+    if (e.status === 403) return { status: 403, headers, jsonBody: { error: 'not_allowed' } };
+    if (e.status === 404) return { status: 404, headers, jsonBody: { error: (body.pics || []).length ? 'pictures_not_ready' : 'not_found' } };
+    return { status: 502, headers, jsonBody: { error: 'unavailable', ref: [e.step, e.ref].filter(Boolean).join('-') || undefined } };
+  }
+}
+
 app.http('clientView', {
   methods: ['POST'],
   authLevel: 'anonymous', // the link code in the body is the access check (below); CORS only limits which pages may call
@@ -123,12 +233,15 @@ app.http('clientView', {
       const link = row && parseJ(row.fields.Data);
       if (!link || !link.job || link.active === false) return { status: 404, headers, jsonBody: { error: 'not_found' } };
       const job = String(link.job);
-      const [S, C, A, D, P, F, CFG] = await Promise.all([
+      const op = String(body.op || '');
+      if (op === 'comment' || op === 'edit') return await cmWrite(op, body, job, headers, context);
+      const [S, C, A, D, P, F, CFG, CM] = await Promise.all([
         byJob('CORE_Selections', job, SEL.S), byJob('CORE_SelectionChoices', job, SEL.C), byJob('CORE_SelectionAllowances', job, SEL.A),
         byJob('CORE_SelectionDesignDocs', job, SEL.D),
-        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address)&$top=999`).catch(() => []),
+        gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,GanttData,DesignerName,PMName,Address,ClientName)&$top=999`).catch(() => []),
         gAll(`${LISTS}/CORE_SelectionFiles/items?$filter=fields/Job eq '${enc(job)}'&$expand=fields($select=Job,SelectionLookupId,ChoiceLookupId,Kind,FileLeafRef),driveItem($select=id,name)&$top=999`).catch(() => []),
         byJob('CORE_SelectionDesignDocs', '_config', SEL.D).catch(() => []),
+        byJob('CORE_SelectionComments', job, CM_SEL).catch(() => []),   // before Selections Setup v17: no Audience column, so none sent
       ]);
       const setRow = D.find(d => d.fields.Collection === 'portal' && d.fields.DocId === 'settings');
       const settings = parseJ(setRow && setRow.fields.Data);
@@ -187,10 +300,20 @@ app.http('clientView', {
       }
       const ruleRow = CFG.find(r => r.fields && r.fields.Collection === 'config' && r.fields.DocId === 'overageRule');
       const budget = noMoney ? null : budgetOf(S, C, A, cleanRule(ruleRow ? parseJ(ruleRow.fields.Data) : RULE0));
-      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget } };
+      // Design v103 (designer feedback step 7, D5): the selections budget from Sales, the one team-only setting the client's budget shows
+      if (budget && Number(settings.targetBudgetCents) > 0) budget.total = Math.round(Number(settings.targetBudgetCents));
+      const clients = pr ? clientNames(pr.fields.ClientName) : [];   // the people who may post: the client's own names, nothing else
+      const M = CM.filter(r => clientCm(r.fields) && selIds.has(String(r.fields.SelectionLookupId))).map(cmOut);
+      // comment pictures: fresh thumbnail links (small and large), at most 60 a load
+      let nPic = 0;
+      await pool(M.flatMap(m => m.files).filter(() => nPic++ < 60), 4, async f => { try { const t = await g(`${await picDrive()}/items/${f.id}/thumbnails?$select=c400x400,c1600x1600`); const s = t.value && t.value[0] || {};
+        f.thumb = (s.c400x400 && s.c400x400.url) || ''; f.big = (s.c1600x1600 && s.c1600x1600.url) || f.thumb; } catch (e) { f.thumb = ''; f.big = ''; } });
+      return { status: 200, headers, jsonBody: { job, S: sels, C: choices, A: allows, D: docs, project, contacts, files, cover, wide, budget, M, clients } };
     } catch (e) {
       context.error('clientView failed:', e.message);
       return { status: e.status === 503 ? 503 : 502, headers, jsonBody: { error: e.status === 503 ? 'not_configured' : 'unavailable' } };
     }
   },
 });
+
+module.exports = { clientNames };
