@@ -57,6 +57,18 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 .tile.fail button{border:1.5px solid #fff;background:none;color:#fff;border-radius:8px;padding:6px 10px;font:600 12px 'TT Norms Pro',sans-serif}
 .spin{width:22px;height:22px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.note{margin-top:22px;border-top:1px solid var(--linen);padding-top:18px}
+.note textarea{width:100%;min-height:120px;padding:12px 14px;border:1.5px solid var(--linen);border-radius:12px;font:16px/1.45 'TT Norms Pro',-apple-system,sans-serif;background:var(--marble);resize:vertical}
+.note textarea:focus{outline:none;border-color:var(--navy)}
+.note .row{display:flex;gap:10px;margin-top:10px}
+.note .row button{flex:1;min-height:48px;border-radius:12px;font:600 15px 'TT Norms Pro',sans-serif}
+#pasteBtn{border:1.5px solid var(--linen);background:var(--marble);color:var(--navy)}
+#postBtn{border:none;background:var(--navy);color:#fff}
+#postBtn:disabled{opacity:.45}
+.note .how{font-size:13px;color:var(--slate);line-height:1.5;margin:0 2px 8px}
+.note ol.how{padding-left:20px}
+.note ol.how li{margin:2px 0}
+.note .how.small{font-size:12px;margin-bottom:10px}
 .hint{font-size:12.5px;color:var(--slate);text-align:center;margin-top:16px;line-height:1.5}
 </style>
 </head>
@@ -88,6 +100,18 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
     <div class="grid" id="grid"></div>
     <div class="count" id="count"></div>
     <p class="hint">Photos go to this project's Sales Pictures, the same gallery Projects Manager and Intake &amp; Estimating show. Full size, nothing shrunk.</p>
+    <div class="note">
+      <label class="lbl" for="noteIn">Note or voice memo transcript</label>
+      <ol class="how">
+        <li>In <b>Voice Memos</b>, tap the recording.</li>
+        <li>Tap <b>•••</b> › <b>Copy Transcript</b>.</li>
+        <li>Come back here, tap <b>Paste</b>, then <b>Post to Messages</b>.</li>
+      </ol>
+      <p class="how small">No “Copy Transcript”? It needs iOS 18 or later.</p>
+      <textarea id="noteIn" placeholder="Paste a transcript or type a note…"></textarea>
+      <div class="row"><button type="button" id="pasteBtn">Paste</button><button type="button" id="postBtn" disabled>Post to Messages</button></div>
+      <div class="status" id="noteStatus" aria-live="polite"></div>
+    </div>
   </section>
 </main>
 
@@ -101,7 +125,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 // v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
 // device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
 // salesPhotos Azure Function reads projects and writes the photos with its own access.
-const CORE_VERSION='v3';
+const CORE_VERSION='v4';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
@@ -178,6 +202,7 @@ $('q').addEventListener('input',renderList);
 $('plist').addEventListener('click',e=>{ const b=e.target.closest('.pitem'); if(b) choose(b.dataset.id); });
 $('changeBtn').addEventListener('click',()=>{
   if(busy()&&!confirm('Photos are still uploading. Leave them to finish and change project?')) return;
+  if($('noteIn').value.trim()&&!confirm('Your note hasn’t been posted. Change project anyway? (The text stays in the box.)')) return;
   showPick();
 });
 function showPick(){
@@ -191,7 +216,7 @@ function choose(id){
   history.replaceState(null,'',location.pathname+'?project='+encodeURIComponent(p.id));
   $('cName').textContent=label(p); $('cSub').textContent=sub(p)||'—';
   $('pickView').style.display='none'; $('addView').style.display='';
-  $('grid').innerHTML=''; setStatus(''); window.scrollTo(0,0);
+  $('grid').innerHTML=''; setStatus(''); noteSt(''); window.scrollTo(0,0);
   refreshCount();
 }
 
@@ -254,7 +279,31 @@ function summary(){
   else if(fail) setStatus(`${done} added · ${fail} didn’t upload — tap Retry. ${mine.find(j=>j.state==='fail').err}`,true);
   else { setStatus(`✓ ${done} photo${done===1?'':'s'} added to ${label(current)}`); refreshCount(); }
 }
-window.addEventListener('beforeunload',e=>{ if(busy()){ e.preventDefault(); e.returnValue=''; } });
+// ── 3. A note or a Voice Memos transcript → the project's Messages thread (lib/project-thread.js reads it) ──
+const NOTE_ERR={not_allowed:'Notes aren’t switched on yet — ask Byron.',too_long:'That’s over 20,000 characters — split it in two.'};
+const noteSt=(t,err)=>{ $('noteStatus').textContent=t; $('noteStatus').className='status'+(err?' err':''); };
+const notePosting=()=>$('postBtn').dataset.busy==='1';
+$('noteIn').addEventListener('input',()=>{ $('postBtn').disabled=!$('noteIn').value.trim()||notePosting(); noteSt(''); });
+if(!(navigator.clipboard&&navigator.clipboard.readText)) $('pasteBtn').style.display='none';
+$('pasteBtn').addEventListener('click',async()=>{
+  try{
+    const t=(await navigator.clipboard.readText()).trim();
+    if(!t){ noteSt('Nothing copied yet. In Voice Memos tap ••• › Copy Transcript first.',true); return; }
+    const ta=$('noteIn'); ta.value=ta.value.trim()?ta.value.replace(/\s*$/,'\n\n')+t:t;
+    ta.dispatchEvent(new Event('input'));
+  }catch(e){ noteSt('Couldn’t read the clipboard — press and hold in the box, then Paste.',true); }
+});
+$('postBtn').addEventListener('click',async()=>{
+  const p=current, text=$('noteIn').value.trim(); if(!p||!text||notePosting()) return;
+  $('postBtn').dataset.busy='1'; $('postBtn').disabled=true; $('postBtn').textContent='Posting…'; noteSt('');
+  try{
+    await api('note',{project:p.id},{method:'POST',body:JSON.stringify({text}),headers:{'Content-Type':'application/json'}});
+    if(current===p) $('noteIn').value='';
+    noteSt(`✓ Posted to ${label(p)}’s Messages`);
+  }catch(e){ noteSt('Didn’t post — '+(NOTE_ERR[e.code]||e.message)+' Your text is still here.',true); }
+  finally{ $('postBtn').dataset.busy=''; $('postBtn').textContent='Post to Messages'; $('postBtn').disabled=!$('noteIn').value.trim(); }
+});
+window.addEventListener('beforeunload',e=>{ if(busy()||$('noteIn').value.trim()){ e.preventDefault(); e.returnValue=''; } });
 
 async function main(){
   try{ await authInit(); }catch(e){ $('gateMsg').textContent='Sign-in couldn’t start — '+(e.message||e); return; }
