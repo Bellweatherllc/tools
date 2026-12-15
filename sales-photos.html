@@ -82,6 +82,20 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 .note ol.how li{margin:2px 0}
 .note .how.small{font-size:12px;margin-bottom:10px}
 .hint{font-size:12.5px;color:var(--slate);text-align:center;margin-top:16px;line-height:1.5}
+.saved{display:flex;gap:10px;align-items:flex-start;background:#e6f2ec;border:1.5px solid #bcdccb;color:#1f5e41;border-radius:12px;padding:12px 14px;margin:14px 0 4px;font-size:15px;font-weight:600;line-height:1.35}
+.saved[hidden]{display:none}
+.saved i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px}
+.saved small{display:block;font-weight:400;font-size:13px;color:#3d7a5c;margin-top:2px}
+#doneBtn{display:block;width:100%;min-height:54px;margin-top:26px;border:1.5px solid var(--navy);background:var(--marble);color:var(--navy);border-radius:14px;font:600 17px 'TT Norms Pro',sans-serif}
+.donecard{background:var(--marble);border-radius:16px;padding:28px 20px;text-align:center}
+.donecard .big-check{width:64px;height:64px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:34px;margin:0 auto 14px}
+.donecard h2{font:500 24px 'Swear Text',serif;margin:0 0 6px}
+.donecard ul{list-style:none;padding:0;margin:14px 0 6px;font-size:16px;line-height:1.7}
+.donecard p{font-size:13px;color:var(--slate);margin:6px 0 0;line-height:1.5}
+.donecard .row{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+.donecard .row button{min-height:52px;border-radius:12px;font:600 16px 'TT Norms Pro',sans-serif}
+#againBtn{border:none;background:var(--navy);color:#fff}
+#otherBtn{border:1.5px solid var(--linen);background:var(--marble);color:var(--navy)}
 </style>
 </head>
 <body>
@@ -108,6 +122,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
     <div class="chosen"><div><b id="cName"></b><span id="cSub"></span></div><button type="button" id="changeBtn">Change</button></div>
     <button class="big" id="addBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>Add photos or video</button>
     <input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
+    <div class="saved" id="savedPics" role="status" hidden></div>
     <div class="status" id="status" aria-live="polite"></div>
     <div class="grid" id="grid"></div>
     <div class="count" id="count"></div>
@@ -123,7 +138,20 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
       <p class="how small">No “Copy Transcript”? It needs iOS 18 or later.</p>
       <textarea id="noteIn" placeholder="Paste a transcript or type a note…"></textarea>
       <div class="row"><button type="button" id="pasteBtn">Paste</button><button type="button" id="postBtn" disabled>Post to Messages</button></div>
+      <div class="saved" id="savedNote" role="status" hidden></div>
       <div class="status" id="noteStatus" aria-live="polite"></div>
+    </div>
+    <button type="button" id="doneBtn">Done</button>
+    <div class="status" id="doneStatus" aria-live="polite"></div>
+  </section>
+  <section id="doneView" style="display:none">
+    <div class="donecard">
+      <div class="big-check" aria-hidden="true">✓</div>
+      <h2>All saved</h2>
+      <div id="doneProject" class="how"></div>
+      <ul id="doneList"></ul>
+      <p>Everything is in SharePoint now. You can close this page.</p>
+      <div class="row"><button type="button" id="againBtn">Add more to this project</button><button type="button" id="otherBtn">Pick another project</button></div>
     </div>
   </section>
 </main>
@@ -138,7 +166,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 // v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
 // device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
 // salesPhotos Azure Function reads projects and writes the photos with its own access.
-const CORE_VERSION='v6';
+const CORE_VERSION='v7';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
@@ -220,11 +248,16 @@ $('changeBtn').addEventListener('click',()=>{
 });
 function showPick(){
   current=null; history.replaceState(null,'',location.pathname);
-  $('addView').style.display='none'; $('pickView').style.display='';
+  $('addView').style.display='none'; $('doneView').style.display='none'; $('pickView').style.display='';
   $('q').value=''; renderList(); window.scrollTo(0,0);
 }
+/* what this visit saved, for the green confirmations and the Done summary */
+let TALLY={pics:0,vids:0,notes:0};
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function saved(el,html){ const b=$(el); b.innerHTML='<i aria-hidden="true">✓</i><div>'+html+'</div>'; b.hidden=false; }
 function choose(id){
   const p=PROJECTS.find(x=>x.id===id); if(!p) return;
+  TALLY={pics:0,vids:0,notes:0}; $('savedPics').hidden=true; $('savedNote').hidden=true; $('doneStatus').textContent=''; $('doneView').style.display='none'; $('doneBtn').dataset.warned='';
   current=p; localStorage.setItem(LAST_KEY,p.id);
   history.replaceState(null,'',location.pathname+'?project='+encodeURIComponent(p.id));
   $('cName').textContent=label(p); $('cSub').textContent=sub(p)||'—';
@@ -289,7 +322,7 @@ async function upload(j){
   try{
     if(j.video) await uploadVideo(j);
     else await api('upload',{project:j.p.id,name:j.name},{method:'POST',body:j.file,headers:{'Content-Type':j.file.type||'application/octet-stream'}});
-    j.state='done'; j.tile.remove(); if(j.url) URL.revokeObjectURL(j.url);   // it now shows in the gallery below
+    j.state='done'; if(current===j.p){ if(j.video) TALLY.vids++; else TALLY.pics++; } j.tile.remove(); if(j.url) URL.revokeObjectURL(j.url);   // it now shows in the gallery below
   }catch(e){
     j.state='fail'; j.err=e.message||String(e);
     j.tile.className='tile fail'; j.tile.innerHTML='<div class="ov"><button type="button">Retry</button></div>';
@@ -300,9 +333,13 @@ function summary(){
   const mine=jobs.filter(j=>current&&j.p.id===current.id);
   if(!mine.length) return;
   const done=mine.filter(j=>j.state==='done').length, fail=mine.filter(j=>j.state==='fail').length, left=mine.length-done-fail;
-  if(left) setStatus(`Uploading… ${done} of ${mine.length} added`);
+  if(left){ setStatus(`Uploading… ${done} of ${mine.length} added — keep this page open`); $('savedPics').hidden=true; }
   else if(fail) setStatus(`${done} added · ${fail} didn’t upload — tap Retry. ${mine.find(j=>j.state==='fail').err}`,true);
-  else setStatus(`✓ ${done} added to ${label(current)}`);
+  else{
+    setStatus('');
+    const parts=[TALLY.pics&&plural(TALLY.pics,'photo'),TALLY.vids&&plural(TALLY.vids,'video')].filter(Boolean).join(' and ')||plural(done,'file');
+    saved('savedPics',`Saved — ${parts} added to ${esc(label(current))}<small>They’re in Sales Pictures now, below.</small>`);
+  }
   if(mine.some(j=>j.state==='done'&&!j.shown)){ mine.forEach(j=>{ if(j.state==='done') j.shown=true; }); loadGallery(); }
 }
 
@@ -375,7 +412,7 @@ $('gallery').addEventListener('click',async e=>{
 const NOTE_ERR={not_allowed:'Notes aren’t switched on yet — ask Byron.',too_long:'That’s over 20,000 characters — split it in two.'};
 const noteSt=(t,err)=>{ $('noteStatus').textContent=t; $('noteStatus').className='status'+(err?' err':''); };
 const notePosting=()=>$('postBtn').dataset.busy==='1';
-$('noteIn').addEventListener('input',()=>{ $('postBtn').disabled=!$('noteIn').value.trim()||notePosting(); noteSt(''); });
+$('noteIn').addEventListener('input',()=>{ $('postBtn').disabled=!$('noteIn').value.trim()||notePosting(); noteSt(''); if($('noteIn').value.trim()) $('savedNote').hidden=true; });
 if(!(navigator.clipboard&&(navigator.clipboard.read||navigator.clipboard.readText))) $('pasteBtn').style.display='none';
 /* v6: Voice Memos copies the transcript as formatted text, which readText() on iPhone returns as empty —
    so read every format on the clipboard and take plain text, else formatted (HTML/RTF) text stripped to words */
@@ -417,10 +454,26 @@ $('postBtn').addEventListener('click',async()=>{
   try{
     await api('note',{project:p.id},{method:'POST',body:JSON.stringify({text}),headers:{'Content-Type':'application/json'}});
     if(current===p) $('noteIn').value='';
-    noteSt(`✓ Posted to ${label(p)}’s Messages`);
+    if(current===p){ TALLY.notes++; noteSt(''); saved('savedNote',`Saved — note posted to ${esc(label(p))}’s Messages<small>The team sees it in Intake &amp; Estimating. Paste another anytime.</small>`); }
   }catch(e){ noteSt('Didn’t post — '+(NOTE_ERR[e.code]||e.message)+' Your text is still here.',true); }
   finally{ $('postBtn').dataset.busy=''; $('postBtn').textContent='Post to Messages'; $('postBtn').disabled=!$('noteIn').value.trim(); }
 });
+// ── Done: make sure nothing is left half-way, then show what was saved ──
+$('doneBtn').addEventListener('click',()=>{
+  const p=current; if(!p) return;
+  const mine=jobs.filter(j=>j.p===p), up=mine.filter(j=>j.state==='wait'||j.state==='up').length, fail=mine.filter(j=>j.state==='fail').length;
+  const st=t=>{ $('doneStatus').textContent=t; $('doneStatus').className='status err'; };
+  if(up) return st(`Still uploading ${plural(up,'file')} — wait for ${up===1?'it':'them'} to finish.`);
+  if(fail&&$('doneBtn').dataset.warned!=='fail'){ $('doneBtn').dataset.warned='fail'; return st(`${plural(fail,'file')} didn’t upload — tap Retry on ${fail===1?'it':'them'}, or tap Done again to leave ${fail===1?'it':'them'} out.`); }
+  if($('noteIn').value.trim()){ $('noteIn').focus(); return st('Your note isn’t posted yet — tap Post to Messages, or clear the box.'); }
+  $('doneBtn').dataset.warned=''; $('doneStatus').textContent='';
+  const lines=[TALLY.pics&&plural(TALLY.pics,'photo')+' added',TALLY.vids&&plural(TALLY.vids,'video')+' added',TALLY.notes&&plural(TALLY.notes,'note')+' posted to Messages'].filter(Boolean);
+  $('doneProject').textContent=label(p);
+  $('doneList').innerHTML=lines.length?lines.map(l=>`<li>✓ ${esc(l)}</li>`).join(''):'<li>Nothing new this time.</li>';
+  $('addView').style.display='none'; $('doneView').style.display=''; window.scrollTo(0,0);
+});
+$('againBtn').addEventListener('click',()=>{ if(current) choose(current.id); });
+$('otherBtn').addEventListener('click',showPick);
 window.addEventListener('beforeunload',e=>{ if(busy()||$('noteIn').value.trim()){ e.preventDefault(); e.returnValue=''; } });
 
 async function main(){
