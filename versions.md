@@ -20,7 +20,7 @@ Last updated: 2026-12-15
 | Scope Outline Writer | `scope-outline-writer.html` | v14 |
 | CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v2 |
+| Sales Photos | `sales-photos.html` | v3 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-15** — **Sales Photos v2 → v3, `salesPhotos` function fix**: everyone was told "Your email isn't on Team Members". The function asked for `WorkEmail`, but that column's internal name is `email` (as Pipeline v961 found), so it read blank. It now reads `email` (several addresses split by ; or , allowed), matches any address the sign-in carries (preferred_username, email, upn), then the exact Microsoft display name, as the Pipeline does. If there's still no match, the page shows the address you signed in as.
 
 - **2026-12-15** — **Sales Photos v1 → v2 and new Azure Function `salesPhotos`**, per Byron (option A): phones not enrolled in company device management were stopped at Microsoft's "Set up your device to get access" because the page asked for SharePoint access. **v2** signs in with Microsoft for identity only (openid/profile, no file or site access) and sends the ID token to **`salesPhotos`**, which lists projects, counts a project's photos, and adds a photo to `CORE_SalesPictures` tagged ProjectId, using the clientView app registration's app-only access (`CLIENT_VIEW_*` settings). The function checks the token's signature against Microsoft's keys, our tenant, the CORE app as audience and expiry, then that the email is on `CORE_TeamMembers`; it takes JPEG, PNG, HEIC or WebP (by first bytes), 30 MB at most, never overwrites. **Needs:** the app's write role on `CORE_SalesPictures` (Lists.SelectedOperations.Selected); until then an upload says "Photo uploads aren't switched on yet". Files added this way show the app, not the person, as Created By (the function logs who added each). If the company's Conditional Access policy covers every app, the identity-only sign-in can still be blocked.
 
