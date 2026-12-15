@@ -54,6 +54,18 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 .tile.done .ov{background:none;align-items:flex-start;justify-content:flex-end;padding:5px}
 .tile.done .ov i{width:22px;height:22px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;border:2px solid #fff}
 .tile.fail .ov{background:rgba(185,68,68,.75)}
+.tile.vid{background-color:#282828}
+.tile.vid::after{content:'▶';position:absolute;left:6px;bottom:4px;color:#fff;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
+.tile.g{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:box-shadow .15s}
+.tile.g .del{position:absolute;top:0;right:0;width:36px;height:36px;border:none;background:none;padding:0;display:flex;align-items:flex-start;justify-content:flex-end}
+.tile.g .del::before{content:'×';display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:5px;border-radius:50%;background:rgba(40,40,40,.7);color:#fff;font-size:17px;line-height:1}
+.tile.g .del{font-size:0}
+.tile.g .ask{position:absolute;inset:0;background:rgba(40,40,40,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#fff;font-size:13px;font-weight:600}
+.tile.g .ask button{min-width:70px;padding:5px 8px;border-radius:7px;border:1.5px solid #fff;background:none;color:#fff;font:600 12px 'TT Norms Pro',sans-serif}
+.tile.g .ask button[data-a="yes"]{background:var(--red);border-color:var(--red)}
+.tile.g.lift{z-index:5;box-shadow:0 8px 22px rgba(0,0,0,.35);transform-origin:center;opacity:.92}
+#gallery.dragging{touch-action:none}
+.tile .ov b{font-size:14px}
 .tile.fail button{border:1.5px solid #fff;background:none;color:#fff;border-radius:8px;padding:6px 10px;font:600 12px 'TT Norms Pro',sans-serif}
 .spin{width:22px;height:22px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -94,12 +106,13 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
   <!-- 2. add photos to it -->
   <section id="addView" style="display:none">
     <div class="chosen"><div><b id="cName"></b><span id="cSub"></span></div><button type="button" id="changeBtn">Change</button></div>
-    <button class="big" id="addBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>Add photos</button>
-    <input type="file" id="fileIn" accept="image/*" multiple hidden>
+    <button class="big" id="addBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>Add photos or video</button>
+    <input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
     <div class="status" id="status" aria-live="polite"></div>
     <div class="grid" id="grid"></div>
     <div class="count" id="count"></div>
-    <p class="hint">Photos go to this project's Sales Pictures, the same gallery Projects Manager and Intake &amp; Estimating show. Full size, nothing shrunk.</p>
+    <div class="grid" id="gallery"></div>
+    <p class="hint">Photos and video go to this project's Sales Pictures, the same gallery Projects Manager and Intake &amp; Estimating show. Full size, nothing shrunk.</p>
     <div class="note">
       <label class="lbl" for="noteIn">Note or voice memo transcript</label>
       <ol class="how">
@@ -125,7 +138,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 // v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
 // device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
 // salesPhotos Azure Function reads projects and writes the photos with its own access.
-const CORE_VERSION='v4';
+const CORE_VERSION='v5';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
@@ -217,40 +230,31 @@ function choose(id){
   $('cName').textContent=label(p); $('cSub').textContent=sub(p)||'—';
   $('pickView').style.display='none'; $('addView').style.display='';
   $('grid').innerHTML=''; setStatus(''); noteSt(''); window.scrollTo(0,0);
-  refreshCount();
+  $('gallery').innerHTML=''; $('count').textContent='Loading…'; GAL=[]; loadGallery();
 }
 
-// ── 2. Add photos ──
-async function refreshCount(){
-  const p=current; if(!p) return;
-  $('count').textContent='';
-  try{
-    const d=await api('count',{project:p.id});
-    if(current!==p) return;
-    const n=d.count||0;
-    $('count').textContent=n?`${n} photo${n===1?'':'s'} on this project so far`:'No photos on this project yet';
-  }catch(e){ /* the count is a nicety */ }
-}
+// ── 2. Add photos and video ──
 function setStatus(t,err){ $('status').textContent=t; $('status').className='status'+(err?' err':''); }
 $('addBtn').addEventListener('click',()=>$('fileIn').click());
 $('fileIn').addEventListener('change',()=>{ const fs=[...$('fileIn').files]; $('fileIn').value=''; if(fs.length&&current) queue(current,fs); });
 
 const jobs=[]; let running=0, seq=0; const PARALLEL=2;
 const busy=()=>jobs.some(j=>j.state==='wait'||j.state==='up');
+const isVideo=f=>/^video\//.test(f.type)||/\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name);
 function pad(n){ return String(n).padStart(2,'0'); }
 function fileName(p,file,i){   // "ADAMS 2026-12-15 0931 03.jpg": readable in SharePoint, unlike the phone's IMG_4417 / image.jpg
   const d=new Date(file.lastModified||Date.now());
-  const ext=((file.name.match(/\.([A-Za-z0-9]{2,5})$/)||[])[1]||(file.type.split('/')[1]||'jpg')).toLowerCase().replace('jpeg','jpg');
+  const ext=((file.name.match(/\.([A-Za-z0-9]{2,5})$/)||[])[1]||(file.type.split('/')[1]||'jpg')).toLowerCase().replace('jpeg','jpg').replace('quicktime','mov');
   const base=String(label(p)).replace(/[\\/:*?"<>|#%]+/g,'-').trim().slice(0,60)||'Project';
   return `${base} ${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())} ${pad(i)}.${ext}`;
 }
 function queue(p,files){
-  files.filter(f=>/^image\//.test(f.type)||/\.(heic|heif|jpe?g|png)$/i.test(f.name)).forEach((file,k)=>{
-    const tile=document.createElement('div'); tile.className='tile';
-    const url=URL.createObjectURL(file); tile.style.backgroundImage=`url("${url}")`;
+  files.filter(f=>/^image\//.test(f.type)||isVideo(f)||/\.(heic|heif|jpe?g|png)$/i.test(f.name)).forEach(file=>{
+    const tile=document.createElement('div'); tile.className='tile'+(isVideo(file)?' vid':'');
+    const url=isVideo(file)?'':URL.createObjectURL(file); if(url) tile.style.backgroundImage=`url("${url}")`;
     tile.innerHTML='<div class="ov"><div class="spin" aria-label="Waiting"></div></div>';
     $('grid').prepend(tile);
-    jobs.push({p,file,tile,url,name:fileName(p,file,++seq),state:'wait'});
+    jobs.push({p,file,tile,url,video:isVideo(file),name:fileName(p,file,++seq),state:'wait'});
   });
   pump();
 }
@@ -261,14 +265,35 @@ function pump(){
   }
   summary();
 }
+/* video: the function hands out a one-time SharePoint upload link; the phone sends the file there in pieces */
+async function uploadVideo(j){
+  const f=j.file, size=f.size, CH=320*1024*16;   // 5 MB pieces (Graph wants multiples of 320 KB)
+  const {uploadUrl}=await api('start',{project:j.p.id,name:j.name,size:String(size)},{method:'POST'});
+  let item=null;
+  for(let a=0;a<size;a+=CH){
+    const b=Math.min(size,a+CH);
+    for(let t=0;;t++){
+      try{
+        const r=await fetch(uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${a}-${b-1}/${size}`},body:f.slice(a,b)});
+        if(r.status===200||r.status===201){ item=await r.json(); break; }
+        if(r.status===202) break;
+        throw new Error('Upload stopped ('+r.status+')');
+      }catch(e){ if(t<3){ await new Promise(r=>setTimeout(r,1500*(t+1))); continue; } throw e; }
+    }
+    const ov=j.tile.querySelector('.ov'); if(ov) ov.innerHTML=`<b>${Math.round(b/size*100)}%</b>`;
+  }
+  if(!item||!item.id) throw new Error('Upload didn’t finish');
+  await api('tag',{project:j.p.id,item:item.id},{method:'POST'});
+}
 async function upload(j){
   try{
-    await api('upload',{project:j.p.id,name:j.name},{method:'POST',body:j.file,headers:{'Content-Type':j.file.type||'application/octet-stream'}});
-    j.state='done'; j.tile.className='tile done'; j.tile.innerHTML='<div class="ov"><i aria-label="Added">✓</i></div>';
+    if(j.video) await uploadVideo(j);
+    else await api('upload',{project:j.p.id,name:j.name},{method:'POST',body:j.file,headers:{'Content-Type':j.file.type||'application/octet-stream'}});
+    j.state='done'; j.tile.remove(); if(j.url) URL.revokeObjectURL(j.url);   // it now shows in the gallery below
   }catch(e){
     j.state='fail'; j.err=e.message||String(e);
     j.tile.className='tile fail'; j.tile.innerHTML='<div class="ov"><button type="button">Retry</button></div>';
-    j.tile.querySelector('button').addEventListener('click',()=>{ j.state='wait'; j.tile.className='tile'; j.tile.innerHTML='<div class="ov"><div class="spin"></div></div>'; pump(); });
+    j.tile.querySelector('button').addEventListener('click',()=>{ j.state='wait'; j.tile.className='tile'+(j.video?' vid':''); j.tile.innerHTML='<div class="ov"><div class="spin"></div></div>'; pump(); });
   }
 }
 function summary(){
@@ -277,8 +302,75 @@ function summary(){
   const done=mine.filter(j=>j.state==='done').length, fail=mine.filter(j=>j.state==='fail').length, left=mine.length-done-fail;
   if(left) setStatus(`Uploading… ${done} of ${mine.length} added`);
   else if(fail) setStatus(`${done} added · ${fail} didn’t upload — tap Retry. ${mine.find(j=>j.state==='fail').err}`,true);
-  else { setStatus(`✓ ${done} photo${done===1?'':'s'} added to ${label(current)}`); refreshCount(); }
+  else setStatus(`✓ ${done} added to ${label(current)}`);
+  if(mine.some(j=>j.state==='done'&&!j.shown)){ mine.forEach(j=>{ if(j.state==='done') j.shown=true; }); loadGallery(); }
 }
+
+// ── Gallery: everything on this project — × to delete, press and hold to drag into order ──
+let GAL=[], galCanSort=false, galSeq=0;
+const ERR_GAL={gone:'That one was already removed.',no_sort:'Reordering isn’t set up on Sales Pictures yet — ask Byron.',changed:'Someone else changed this project’s photos — showing the latest.'};
+async function loadGallery(){
+  const p=current, my=++galSeq; if(!p) return;
+  try{
+    const d=await api('list',{project:p.id});
+    if(current!==p||my!==galSeq) return;
+    GAL=d.items||[]; galCanSort=!!d.canReorder; renderGallery();
+  }catch(e){ if(current===p) $('count').textContent='Couldn’t load this project’s photos — '+e.message; }
+}
+function renderGallery(){
+  const n=GAL.length;
+  $('count').textContent=n?`${n} on this project`+(n>1&&galCanSort?' · press and hold to drag into order':''):'Nothing on this project yet';
+  $('gallery').innerHTML=GAL.map(it=>`<div class="tile g${it.video?' vid':''}" data-id="${esc(it.id)}"${it.thumb?` style="background-image:url('${esc(it.thumb)}')"`:''}>`+
+    `<button type="button" class="del" data-a="del" aria-label="Delete ${esc(it.name)}">×</button></div>`).join('');
+}
+$('gallery').addEventListener('click',async e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const tile=b.closest('.tile'), id=tile.dataset.id, p=current;
+  if(b.dataset.a==='del'){
+    tile.insertAdjacentHTML('beforeend','<div class="ask"><span>Delete?</span><button type="button" data-a="yes">Delete</button><button type="button" data-a="no">Keep</button></div>');
+  }else if(b.dataset.a==='no'){ tile.querySelector('.ask').remove(); }
+  else if(b.dataset.a==='yes'){
+    tile.querySelector('.ask').innerHTML='<div class="spin"></div>';
+    try{ await api('delete',{project:p.id,item:id},{method:'POST'}); GAL=GAL.filter(x=>x.id!==id); if(current===p) renderGallery(); }
+    catch(e){ setStatus('Didn’t delete — '+(ERR_GAL[e.code]||e.message),true); loadGallery(); }
+  }
+});
+/* drag: press and hold ~0.35 s (a quick swipe still scrolls the page), then slide the tile to its new place */
+(function(){
+  const g=$('gallery'); let hold=null, drag=null;
+  const end=()=>{ clearTimeout(hold); hold=null; };
+  g.addEventListener('pointerdown',e=>{
+    const t=e.target.closest('.tile.g'); if(!t||e.target.closest('button')||!galCanSort||GAL.length<2) return;
+    const x0=e.clientX,y0=e.clientY;
+    hold=setTimeout(()=>{ hold=null; drag={t,id:t.dataset.id,x0,y0}; t.classList.add('lift'); g.classList.add('dragging'); if(navigator.vibrate) navigator.vibrate(10); },350);
+    const mv=ev=>{ if(hold&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>8) end(); };
+    g.addEventListener('pointermove',mv); const up=()=>{ end(); g.removeEventListener('pointermove',mv); window.removeEventListener('pointerup',up); }; window.addEventListener('pointerup',up);
+  });
+  g.addEventListener('contextmenu',e=>{ if(e.target.closest('.tile.g')) e.preventDefault(); });
+  g.addEventListener('touchmove',e=>{ if(drag) e.preventDefault(); },{passive:false});
+  window.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    drag.t.style.transform=`translate(${e.clientX-drag.x0}px,${e.clientY-drag.y0}px)`;
+    drag.t.style.visibility='hidden'; const under=document.elementFromPoint(e.clientX,e.clientY); drag.t.style.visibility='';
+    const o=under&&under.closest('.tile.g');
+    if(o&&o!==drag.t){
+      const r1=drag.t.getBoundingClientRect(), kids=[...g.children], before=kids.indexOf(o)<kids.indexOf(drag.t);
+      g.insertBefore(drag.t,before?o:o.nextSibling);
+      const r2=drag.t.getBoundingClientRect(); drag.x0+=r2.left-r1.left; drag.y0+=r2.top-r1.top;
+      drag.t.style.transform=`translate(${e.clientX-drag.x0}px,${e.clientY-drag.y0}px)`;
+    }
+  });
+  const drop=async()=>{
+    if(!drag) return;
+    const d=drag; drag=null; d.t.classList.remove('lift'); d.t.style.transform=''; g.classList.remove('dragging');
+    const ids=[...g.children].map(t=>t.dataset.id), before=GAL.map(x=>x.id);
+    if(ids.join()===before.join()) return;
+    const p=current; GAL=ids.map(id=>GAL.find(x=>x.id===id));
+    try{ await api('order',{project:p.id},{method:'POST',body:JSON.stringify({ids}),headers:{'Content-Type':'application/json'}}); }
+    catch(e){ setStatus('Order didn’t save — '+(ERR_GAL[e.code]||e.message),true); loadGallery(); }
+  };
+  window.addEventListener('pointerup',drop); window.addEventListener('pointercancel',drop);
+})();
 // ── 3. A note or a Voice Memos transcript → the project's Messages thread (lib/project-thread.js reads it) ──
 const NOTE_ERR={not_allowed:'Notes aren’t switched on yet — ask Byron.',too_long:'That’s over 20,000 characters — split it in two.'};
 const noteSt=(t,err)=>{ $('noteStatus').textContent=t; $('noteStatus').className='status'+(err?' err':''); };

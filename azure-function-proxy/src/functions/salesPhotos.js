@@ -16,6 +16,12 @@ const crypto = require('crypto');
 // - Notes (Byron 2026-12-15): a note or a pasted Voice Memos transcript is posted to the project's Messages thread
 //   (CORE_ProjectMessages, the list lib/project-thread.js reads), as the signed-in person, Stage 'phone'. Plain text,
 //   20,000 characters at most. Needs the same write grant on CORE_ProjectMessages.
+// - Gallery (Byron 2026-12-15): list a project's photos and videos with fresh thumbnail links, delete one (SharePoint keeps
+//   it in the site Recycle Bin), and reorder them (SortOrder 0,1,2…, the column Projects Manager reads). Each checks the
+//   item's ProjectId is the project asked for, so nothing on another project can be touched.
+// - Video: too big to pass through here, so 'start' makes a Graph upload session and hands the phone its one-time upload
+//   link (the phone PUTs straight to SharePoint, no token); 'tag' then sets ProjectId on that new file, only if it's a video
+//   under 3 hours old with no project yet.
 // - A photo is what its first bytes say (JPEG, PNG, WebP, HEIC), 30 MB at most, into CORE_SalesPictures, tagged ProjectId.
 // - Writing needs this app's write grant on CORE_SalesPictures (Lists.SelectedOperations.Selected, write role on that
 //   list only). Without it, an upload answers 403 not_allowed.
@@ -102,12 +108,18 @@ const projects = () => cached('projects', 3 * 60e3, async () => {
   return rows.map(it => { const f = it.fields || {}; return { id: String(it.id), client: f.ClientName || '', title: f.Title || '', name: f.ProjectName || f.ClientName || f.Title || ('Project #' + it.id),
     address: f.Address || '', stage: f.PipelineStage || f.Status || 'Lead', sales: f.SalesPerson || '' }; });
 });
-const picCol = () => cached('piccol', 60 * 60e3, async () => {   // same runtime column discovery as Projects Manager / I&E
+const picCols = () => cached('piccol', 60 * 60e3, async () => {   // same runtime column discovery as Projects Manager / I&E
   const names = ((await g(`${LISTS}/CORE_SalesPictures/columns?$select=name`)).value || []).map(c => c.name);
   const pid = names.find(n => /^project.?id$/i.test(n)) || names.find(n => /project/i.test(n) && /id/i.test(n));
   if (!pid) throw Object.assign(new Error('Sales Pictures has no ProjectId column'), { status: 500 });
-  return pid;
+  return { pid, sort: names.find(n => /^sort.?order$/i.test(n)) || null };
 });
+const VIDEO_EXT = /^(mov|mp4|m4v|3gp|webm)$/i;
+async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
+async function projectItems(pid, cols) {
+  return gAll(`${LISTS}/CORE_SalesPictures/items?$filter=fields/${cols.pid} eq '${pid}'&$select=id,createdDateTime&$expand=fields($select=${cols.pid}${cols.sort ? ',' + cols.sort : ''}),driveItem($select=id,name,file,video)&$top=999`,
+    { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' });
+}
 const picDrive = () => cached('drive', 24 * 3600e3, async () => `${GRAPH}/drives/${(await g(`${LISTS}/CORE_SalesPictures/drive?$select=id`)).id}`);
 
 /* a picture is what its first bytes say it is, whatever the phone claims */
@@ -148,7 +160,8 @@ app.http('salesPhotos', {
         cache.projects = null;   // a project made in the last few minutes
         if (!ID.test(pid) || !(await projects()).some(p => p.id === pid)) return out(404, { error: 'no_project' });
       }
-      const col = op === 'note' ? '' : await picCol();
+      const cols = op === 'note' ? null : await picCols();
+      const col = cols && cols.pid;
 
       if (op === 'count' && request.method === 'GET') {
         const rows = await gAll(`${LISTS}/CORE_SalesPictures/items?$filter=fields/${col} eq '${pid}'&$select=id&$top=999`, { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' });
@@ -170,6 +183,63 @@ app.http('salesPhotos', {
         }
         context.log(`salesPhotos: ${who.email} added ${it.name} to project ${pid}`);
         return out(200, { ok: true, name: it.name });
+      }
+      if (op === 'list' && request.method === 'GET') {
+        const rows = await projectItems(pid, cols);
+        const drive = await picDrive();
+        const list = await pool(rows, 6, async r => {
+          const d = r.driveItem || {}, f = r.fields || {};
+          const video = !!d.video || /^video\//.test((d.file || {}).mimeType || '') || VIDEO_EXT.test((String(d.name || '').match(/\.([^.]+)$/) || [])[1] || '');
+          let thumb = null; try { const t = await g(`${drive}/items/${d.id}/thumbnails?$select=medium`); thumb = (((t.value || [])[0] || {}).medium || {}).url || null; } catch (e) {}
+          const so = cols.sort ? Number(f[cols.sort]) : NaN;
+          return { id: String(r.id), name: d.name || '', video, thumb, sort: Number.isFinite(so) ? so : null, at: r.createdDateTime || '' };
+        });
+        list.sort((a, b) => ((a.sort == null) - (b.sort == null)) || (a.sort - b.sort) || String(a.at).localeCompare(String(b.at)));
+        return out(200, { items: list, canReorder: !!cols.sort });
+      }
+      if (op === 'delete' && request.method === 'POST') {
+        const id = String(request.query.get('item') || '');
+        if (!ID.test(id)) return out(400, { error: 'bad_request' });
+        let it; try { it = await g(`${LISTS}/CORE_SalesPictures/items/${id}?$select=id&$expand=fields($select=${col})`); } catch (e) { if (e.status === 404) return out(404, { error: 'gone' }); throw e; }
+        if (String((it.fields || {})[col] || '') !== pid) return out(404, { error: 'gone' });
+        await g(`${LISTS}/CORE_SalesPictures/items/${id}`, { method: 'DELETE' });
+        context.log(`salesPhotos: ${who.email} deleted item ${id} from project ${pid}`);
+        return out(200, { ok: true });
+      }
+      if (op === 'order' && request.method === 'POST') {
+        if (!cols.sort) return out(409, { error: 'no_sort' });
+        let body; try { body = await request.json(); } catch (e) { return out(400, { error: 'bad_request' }); }
+        const ids = Array.isArray(body && body.ids) ? body.ids.map(String) : [];
+        const mine = new Set((await projectItems(pid, cols)).map(r => String(r.id)));
+        if (!ids.length || ids.length > 999 || new Set(ids).size !== ids.length || ids.some(x => !mine.has(x))) return out(409, { error: 'changed' });
+        await pool(ids.map((x, i) => [x, i]), 4, ([x, i]) => g(`${LISTS}/CORE_SalesPictures/items/${x}/fields`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [cols.sort]: i }) }));
+        return out(200, { ok: true });
+      }
+      if (op === 'start' && request.method === 'POST') {
+        const ext = ((String(request.query.get('name') || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1] || '').toLowerCase();
+        if (!VIDEO_EXT.test(ext)) return out(415, { error: 'not_a_video' });
+        const size = Number(request.query.get('size') || 0);
+        if (!(size > 0) || size > 4 * 1024 ** 3) return out(413, { error: 'too_big' });
+        const name = safeName(request.query.get('name'), ext);
+        const s2 = await g(`${await picDrive()}/root:/${encodeURIComponent(name)}:/createUploadSession`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'rename' } }) });
+        return out(200, { uploadUrl: s2.uploadUrl });
+      }
+      if (op === 'tag' && request.method === 'POST') {
+        const id = String(request.query.get('item') || '');
+        if (!/^[A-Za-z0-9!_-]{1,120}$/.test(id)) return out(400, { error: 'bad_request' });
+        const drive = await picDrive();
+        let d; try { d = await g(`${drive}/items/${id}?$select=id,name,createdDateTime&$expand=listItem($select=id;$expand=fields($select=${col}))`); } catch (e) { if (e.status === 404) return out(404, { error: 'gone' }); throw e; }
+        const ext = ((String(d.name || '').match(/\.([^.]+)$/) || [])[1] || '');
+        const have = String((((d.listItem || {}).fields) || {})[col] || '');
+        if (have === pid) return out(200, { ok: true });
+        if (have || !VIDEO_EXT.test(ext) || !(Date.now() - new Date(d.createdDateTime).getTime() < 3 * 3600e3)) return out(409, { error: 'not_yours' });
+        for (let a = 0; ; a++) {
+          try { await g(`${drive}/items/${id}/listItem/fields`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [col]: pid }) }); break; }
+          catch (e) { if (a < 3 && [404, 409, 423].includes(e.status)) { await new Promise(r => setTimeout(r, 800 * (a + 1))); continue; } throw e; }
+        }
+        context.log(`salesPhotos: ${who.email} added video ${d.name} to project ${pid}`);
+        return out(200, { ok: true });
       }
       if (op === 'note' && request.method === 'POST') {
         let body; try { body = await request.json(); } catch (e) { return out(400, { error: 'bad_request' }); }
