@@ -1773,7 +1773,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v116';
+const CORE_VERSION = 'v117';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -2741,6 +2741,16 @@ function ptSaveOrder(sec, mode) {
     its.forEach((it, i) => { const v = Math.round((base + i * 0.001) * 1e6) / 1e6; if (num(it.order) !== v) upd("items/" + it.id, { order: v }).catch(() => {}); }); }
   else its.forEach((it, i) => { const v = (i + 1) * 10; if (num(it.sheetPos) !== v) upd("items/" + it.id, { sheetPos: v }).catch(() => {}); });
 }
+/* v117 (Byron, 2026-12-15): move a selection to any room. Its parts go with it; a part moved on its own leaves its group. It goes to the
+   end of the new room (room order); the room menu lists every room, plus New room…. */
+async function moveToRoom(id, room, at) {
+  const it = byId(id); room = String(room || "").trim(); if (!it || !room || room === (it.Location || "")) return;
+  const kids = partOf(it) ? [] : partsOf(it), base = at ?? nextOrder(room);
+  await Promise.all([upd("items/" + id, Object.assign({ Location: room, order: base }, partOf(it) ? { partOf: "" } : {})).catch(() => {}),
+    ...kids.map((k, i) => upd("items/" + k.id, { Location: room, order: Math.round((base + (i + 1) * 0.001) * 1e6) / 1e6 }).catch(() => {}))]);
+}
+const roomMenu = (cur, attrs) => { const rs = rooms().concat(cur && !rooms().includes(cur) ? [cur] : []);
+  return `<select ${attrs}>${cur ? "" : `<option value="" selected>Choose a room</option>`}${rs.map(r => `<option value="${esc(r)}"${r === cur ? " selected" : ""}>${esc(r)}</option>`).join("")}<option value="__new">New room…</option></select>`; };
 /* the room's lines in `order`, parts after their line */
 const ptRoomSeq = room => nestList(S.items.filter(i => ptRoom(i) === room).sort((a, b) => (num(a.order) || 0) - (num(b.order) || 0))).map(e => e.it.id);
 async function ptIn(id, on) {
@@ -3521,7 +3531,7 @@ function trackerHtml() {
       const it = e.it, amt = isDollar(it) && num(it.AllowanceCents) ? fmtNum(dollars(it.AllowanceCents)) : "";
       h += `<tr class="trow${e.kid ? " pt-kid" : ""}" data-id="${esc(it.id)}" data-g="${esc(String(g.key))}">
         <td class="pt-td has-dh"><span class="dh" draggable="true" data-drag="${esc(it.id)}" data-tip="Drag to move" data-tip-d="Drag right to make it part of the line above" aria-hidden="true">⠿</span>${ptCtl(e)}<div class="t-cellwrap">${!lk ? `<button class="trk-x" type="button" data-act="trk-del" data-id="${esc(it.id)}" data-confirm="Delete?" data-tip="Delete this line" aria-label="Delete ${esc(it.Title || "line")}">\u00d7</button>` : ""}${(it.Title || "") === "New selection" || S.focusNew === it.id ? `<input class="cell" data-cell="title" value="${esc(it.Title === "New selection" ? "" : it.Title)}" placeholder="Name this selection" aria-label="Selection name">` : `<button class="t-open" type="button" data-act="open" data-id="${esc(it.id)}" data-tip="Open details">${esc(it.Title || "Untitled")}</button>`}</div></td>
-        <td>${byCat ? `<input class="cell muted-cell" data-cell="room" list="trkRooms" value="${esc(it.Location || "")}" aria-label="Room">`
+        <td>${byCat ? roomMenu(it.Location || "", `class="cell muted-cell" data-cell="room" aria-label="Room for ${esc(it.Title || "selection")}"`)
           : `<select class="cell muted-cell" data-cell="division" aria-label="Category">${DIVS.map((n, i) => `<option value="${i + 1}" ${divNum(it.Category) === i + 1 ? "selected" : ""}>${String(i + 1).padStart(2, "0")} ${esc(n)}</option>`).join("")}</select>`}</td>
         <td><input class="cell num" data-cell="qty" inputmode="decimal" value="${esc(fmtNum(it.qty))}" ${lk ? "disabled" : ""} aria-label="Quantity"></td>
         <td><div class="cell-money">${amt ? "<span>$</span>" : "<span></span>"}<input class="cell num" data-cell="allowance" inputmode="decimal" value="${esc(amt)}" placeholder="\u2014" ${lk ? "disabled" : ""} aria-label="Allowance for ${esc(it.Title || "selection")}" data-tip="${isDollar(it) ? "" : esc(allowText(it))}"></div></td></tr>`;
@@ -3554,7 +3564,8 @@ async function saveCell(el) {
   const f = el.dataset.cell; let v = el.value;
   const data = {}, changes = [];
   if (f === "title") { v = v.trim() || "Untitled"; if (v === it.Title) return; data.Title = v; }
-  else if (f === "room") { v = v.trim(); if (v === (it.Location || "")) return; data.Location = v; data.order = nextOrder(v); }
+  else if (f === "room") { if (v === "__new") { const inp = document.createElement("input"); inp.className = "cell muted-cell"; inp.dataset.cell = "room"; inp.placeholder = "New room name"; inp.setAttribute("aria-label", "New room name"); el.replaceWith(inp); inp.focus(); return; }
+    v = v.trim(); if (!v || v === (it.Location || "")) return; await moveToRoom(it.id, v); S.trkPending = true; flushTracker(); return; }
   else if (f === "division") { v = divNum(v); if (v === divNum(it.Category)) return; data.Category = v; }
   else if (f === "qty") { v = parseNum(v); if (v === num(it.qty)) { el.value = fmtNum(v); return; } data.qty = v; changes.push(`Quantity changed from ${it.qty ?? "none"} to ${v ?? "none"}`); }
   else if (f === "allowance") {
@@ -3793,13 +3804,12 @@ function teamDrawerHtml(it) {
   const st = statusOf(it);
   const c = chosen(it);
   const note = (S.internal[it.id] || {}).note || "";
-  const roomOpts = rooms().map(r => `<option value="${esc(r)}">`).join("");
   let h = `<div class="d-in"><div class="d-head"><div><div class="d-kicker">${esc(it.Location || "No room")}, ${divCode(it.Category)} ${esc(divName(it.Category))}</div><h2>${esc(it.Title || "Untitled")}</h2><div style="margin-top:6px"><span class="pill ${st}">${STATUS_LABEL[st]}</span>${st === "open" ? ` <button class="btn small quiet" data-act="set-considering" data-on="1" data-tip="The client is weighing these choices. Considering selections go on the next meeting\u2019s agenda.">Mark considering</button>` : st === "considering" ? ` <button class="btn small quiet" data-act="set-considering" data-on="">Back to Choices ready</button>` : ""}</div></div><button class="btn quiet" data-act="close-drawer" aria-label="Close">Close</button></div><div class="d-body">`;
 
   // Details
   h += `<section class="d-sec"><h3>Budget details</h3>${isLocked() ? `<p class="muted" style="font-size:13px;margin:-4px 0 12px">Quantity and allowance are locked. Unlock them on the Budget tracker to make changes.</p>` : ""}
     <div class="grid2"><div class="field"><label class="f" for="f-title">Selection</label><input class="input" id="f-title" value="${esc(it.Title || "")}"></div>
-    <div class="field"><label class="f" for="f-room">Room</label><input class="input" id="f-room" list="roomlist" value="${esc(it.Location || "")}"><datalist id="roomlist">${roomOpts}</datalist></div></div>
+    <div class="field"><label class="f" for="f-room">Room</label>${roomMenu(it.Location || "", `class="input" id="f-room"`)}<input class="input" id="f-room-new" placeholder="New room name" aria-label="New room name" hidden style="margin-top:6px"></div></div>
     <div class="grid2"><div class="field"><label class="f" for="f-div">Category</label><select class="input" id="f-div">${DIVS.map((n, i) => `<option value="${i + 1}" ${divNum(it.Category) === i + 1 ? "selected" : ""}>${String(i + 1).padStart(2, "0")} ${esc(n)}</option>`).join("")}</select></div>
     <div class="field"><label class="f" for="f-tier">Selection tier</label><select class="input" id="f-tier">${tierOptions(it, true)}</select></div></div>
     <div class="grid2"><div class="field"><label class="f" for="f-qty">Quantity <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="f-qty" inputmode="decimal" value="${esc(it.qty ?? "")}" ${isLocked() ? "disabled" : ""}></div>
@@ -4130,7 +4140,7 @@ async function saveDetails() {
   const atype = (document.querySelector('#drawer input[name="f-atype"]:checked') || {}).value || it.allowanceType || "amount";
   const data = {
     Title: $("#f-title").value.trim() || "Untitled",
-    Location: $("#f-room").value.trim(),
+    Location: ($("#f-room").value === "__new" ? $("#f-room-new").value : $("#f-room").value).trim() || it.Location || "",
     Category: divNum($("#f-div").value),
     tier: tierToStore(it, num($("#f-tier").value)),
     qty: num($("#f-qty").value),
@@ -4151,6 +4161,8 @@ async function saveDetails() {
     const hist = (it.history || []).concat(changes.map(text => ({ at: nowIso(), by: S.myId, text, reason }))).slice(-40);
     data.history = hist;
   }
+  if (data.Location && data.Location !== (it.Location || "")) await moveToRoom(it.id, data.Location);   // v117: with its parts, to the end of that room
+  delete data.Location;
   try { await upd("items/" + it.id, data); S.drawerDirty = false; toast("Details saved."); renderDrawer(); } catch (_) {}
 }
 
@@ -6887,7 +6899,8 @@ document.addEventListener("dragstart", e => {
   const h = e.target.closest && e.target.closest(".dh[data-drag]"); if (!h) return;
   const tr = h.closest("tr[data-g]"), tb = tr && tr.closest("table"), it = byId(h.dataset.drag); if (!tr || !it) return;
   const kid = tr.classList.contains("pt-kid"), rows = ptRows(tb, tr.dataset.g).map(x => x.dataset.id);
-  S.sheetDrag = { id: it.id, g: tr.dataset.g, x0: e.clientX, trk: tb.classList.contains("trk"), block: kid ? [it.id] : [it.id, ...partsOf(it).map(k => k.id).filter(k => rows.includes(k))] };
+  const mode = tb.classList.contains("trk") ? S.group : S.sheetGroup;   // v117: grouped by room, a line can be dropped in another room
+  S.sheetDrag = { id: it.id, g: tr.dataset.g, mode, x0: e.clientX, trk: tb.classList.contains("trk"), block: kid ? [it.id] : [it.id, ...partsOf(it).map(k => k.id).filter(k => rows.includes(k))] };
   tr.classList.add("dragging");
   try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", it.id); e.dataTransfer.setDragImage(tr, 20, 20); } catch (_) {}
 });
@@ -6895,26 +6908,29 @@ document.addEventListener("dragover", e => {
   const d = S.sheetDrag; if (!d) return;
   const tr = e.target.closest && e.target.closest("tr[data-g][data-id]");
   document.querySelectorAll("tr.drop-above,tr.drop-below").forEach(x => x.classList.remove("drop-above", "drop-below", "drop-in"));
-  if (!tr || tr.dataset.g !== d.g || d.block.includes(tr.dataset.id)) { d.t = null; return; }
+  if (!tr || (tr.dataset.g !== d.g && d.mode !== "room") || d.block.includes(tr.dataset.id) || !tr.closest("table").contains(document.querySelector(`tr[data-id="${CSS.escape(d.id)}"]`))) { d.t = null; return; }
+  const g2 = tr.dataset.g;
   e.preventDefault();
-  const rows = ptRows(tr.closest("table"), d.g).filter(x => !d.block.includes(x.dataset.id)), k = rows.indexOf(tr), b = tr.getBoundingClientRect(), up = e.clientY < b.top + b.height / 2;
+  const rows = ptRows(tr.closest("table"), g2).filter(x => !d.block.includes(x.dataset.id)), k = rows.indexOf(tr), b = tr.getBoundingClientRect(), up = e.clientY < b.top + b.height / 2;
   const above = up ? rows[k - 1] : tr, below = up ? tr : rows[k + 1], me = byId(d.id), aIt = above && byId(above.dataset.id);
   const want = e.clientX - d.x0 > 28 || (!!partOf(me) && e.clientX - d.x0 > -28), nextKid = !!(below && below.classList.contains("pt-kid"));
   const cand = aIt ? (partOf(aIt) || aIt) : null;
-  const parent = d.block.length === 1 && cand && cand !== me && ptRoom(cand) === ptRoom(me) && (want || nextKid) ? cand : null;
-  d.t = { after: above ? above.dataset.id : null, parent };
+  const parent = d.block.length === 1 && cand && cand !== me && (d.mode === "room" || ptRoom(cand) === ptRoom(me)) && (want || nextKid) ? cand : null;
+  d.t = { after: above ? above.dataset.id : null, parent, g: g2 };
   tr.classList.add(up ? "drop-above" : "drop-below"); if (parent) tr.classList.add("drop-in");
 });
 document.addEventListener("drop", e => {
   const d = S.sheetDrag; if (!d || !d.t) return;
   e.preventDefault();
   const tb = document.querySelector(`tr[data-id="${CSS.escape(d.id)}"]`).closest("table");
-  const ids = ptRows(tb, d.g).map(x => x.dataset.id).filter(id => !d.block.includes(id));
-  ids.splice(d.t.after ? ids.indexOf(d.t.after) + 1 : 0, 0, ...d.block);
-  const me = byId(d.id), np = d.t.parent ? d.t.parent.id : "";
-  if ((partOf(me) ? me.partOf : "") !== np) upd("items/" + d.id, { partOf: np }).catch(() => {});
-  ptSaveOrder(ids, d.trk ? S.group : S.sheetGroup);
-  S.sheetDrag = null; renderContent();
+  const ids = ptRows(tb, d.t.g).map(x => x.dataset.id).filter(id => !d.block.includes(id));
+  const me = byId(d.id), np = d.t.parent ? d.t.parent.id : "", other = d.t.g !== d.g, t = d.t;
+  S.sheetDrag = null;
+  (async () => {
+    if (other) { const base = Math.min(...ids.map(id => num((byId(id) || {}).order) || 0)); await moveToRoom(d.id, t.g, base); }   // keeps the room where it is
+    ids.splice(t.after ? ids.indexOf(t.after) + 1 : 0, 0, ...d.block);
+    if ((partOf(byId(d.id)) ? byId(d.id).partOf : "") !== np) await upd("items/" + d.id, { partOf: np }).catch(() => {});
+    ptSaveOrder(ids, d.mode); renderContent(); })();
 });
 document.addEventListener("dragend", () => {
   if (!S.sheetDrag) return; S.sheetDrag = null;
@@ -6929,6 +6945,7 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("pointercancel", endDrag);
 document.addEventListener("change", e => { const t = e.target; if (t.matches && t.matches(".cell[data-cell]")) saveCell(t); }, true);
+document.addEventListener("change", e => { if (e.target.id !== "f-room") return; const n = $("#f-room-new"); if (n) { n.hidden = e.target.value !== "__new"; if (!n.hidden) n.focus(); } });
 document.addEventListener("change", e => { const t = e.target; if (!(t.matches && t.matches("[data-mbtitle]")) || !S.mbRoom) return; const v = t.value.trim(); saveBoard(S.mbRoom, ((S.boards[roomKey(S.mbRoom)] || {}).pieces) || {}, v === S.mbRoom ? "" : v); }, true);
 document.addEventListener("change", async e => {
   const t = e.target; if (!(t.matches && t.matches("[data-target]"))) return;

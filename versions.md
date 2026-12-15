@@ -32,7 +32,7 @@ Last updated: 2026-12-15
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v190 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v18 |
-| Selections · Design | `selections/design.html` | v116 |
+| Selections · Design | `selections/design.html` | v117 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v42 |
@@ -92,6 +92,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-15** — **Selections · Design v116 → v117** (Byron): **move a selection to any room.** The detail panel's Room and the Budget tracker's room cell are now menus of every room, plus **New room…** (a box for the name). They were type-ahead boxes that only suggested rooms matching what was already typed, so only the current room showed. Grouped by room, the Selection sheet and the Budget tracker also take a line dragged into another room (it lands where it is dropped). A line's parts go with it; a part moved on its own leaves its group; a moved line goes to the end of its new room.
 - **2026-12-15** — **Selections · Design v115 → v116** (Byron): **parts, like layers.** A selection can be part of another in the same room (saved as `partOf` in its DesignData; no new SharePoint column). One level: a line with parts can't be part of another. Parts are listed right under their line, indented with a fine angled arrow, and the line says "N parts". On the team Selection sheet and the Budget tracker: drag a line by its handle to move it (a line moves with its parts; the sheet can now be reordered when grouped by room or tier too, not only by category); drag right while moving to make it part of the line above; the small → between the handle and the name does the same; the part's angled arrow is its button out (it goes just after its group); Tab / Shift+Tab on a sheet line. Gather's list shows a part's card right after its line's, with the same → and arrow buttons. The client's sheet shows the groups (the arrow only, nothing to click). Gather's "Depends on" links are unchanged.
 - **2026-12-15** — **Selections · Design v114 → v115** (Byron): status without pills on the team screens (option C2). Each line on the team Selection sheet and each selection in Gather's list carries its status colour as a thin rule on its left edge; the status word (Approved / Pending / Outstanding, and the drawer's Selected / Decided / Choices ready) is bold small capitals in a thin square outline of its colour, with no fill and no rounding. Tags (Find elsewhere, Finalize, Recommended) are small underlined words, not chips. The client page is unchanged (plain words). The client tab "Mood Boards & Renderings" is now **Room boards**.
 - **2026-12-15** — **Selections · Design v113 → v114, new +Selection extension v1 (extension 1.0), Tool Index v40 → v41** (Byron).
