@@ -20,7 +20,7 @@ Last updated: 2026-12-15
 | Scope Outline Writer | `scope-outline-writer.html` | v14 |
 | CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v5 |
+| Sales Photos | `sales-photos.html` | v6 |
 | Scout Board | `scout-board.html` | v15 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v85 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-15** — **Sales Photos v5 → v6**: the **Paste** button said "Nothing copied yet" after Voice Memos › Copy Transcript. Voice Memos copies the transcript as formatted text, and the iPhone's plain-text clipboard read comes back empty for that. Paste now reads every format on the clipboard and takes plain text, else formatted text (HTML or RTF) stripped to words. If it still finds no text, it puts the cursor in the box, says to press and hold and tap Paste, and lists the formats it saw.
 
 - **2026-12-15** — **Sales Photos v4 → v5, `salesPhotos` function: video, delete, reorder**, per Byron. **Add photos or video** takes video too (same `CORE_SalesPictures` library, as Projects Manager does). Videos are too big to pass through the function: its new `start` action makes a Graph upload session and the phone sends the file straight to SharePoint in 5 MB pieces (no token on that link), then `tag` sets ProjectId — only on a video under 3 hours old with no project yet. Below the button, a **gallery of everything on the project** (fresh thumbnails from the function's `list` action; videos marked ▶): **×** asks "Delete? Delete / Keep" (function `delete`, which checks the item belongs to that project; SharePoint keeps it in the site Recycle Bin), and **press and hold, then drag** to reorder (function `order` writes `SortOrder` 0,1,2…, the column Projects Manager and Intake & Estimating sort by; a quick swipe still scrolls). Upload tiles disappear into the gallery once added; failed ones keep Retry.
 

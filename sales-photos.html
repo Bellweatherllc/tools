@@ -138,7 +138,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 // v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
 // device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
 // salesPhotos Azure Function reads projects and writes the photos with its own access.
-const CORE_VERSION='v5';
+const CORE_VERSION='v6';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
@@ -376,14 +376,40 @@ const NOTE_ERR={not_allowed:'Notes aren’t switched on yet — ask Byron.',too_
 const noteSt=(t,err)=>{ $('noteStatus').textContent=t; $('noteStatus').className='status'+(err?' err':''); };
 const notePosting=()=>$('postBtn').dataset.busy==='1';
 $('noteIn').addEventListener('input',()=>{ $('postBtn').disabled=!$('noteIn').value.trim()||notePosting(); noteSt(''); });
-if(!(navigator.clipboard&&navigator.clipboard.readText)) $('pasteBtn').style.display='none';
+if(!(navigator.clipboard&&(navigator.clipboard.read||navigator.clipboard.readText))) $('pasteBtn').style.display='none';
+/* v6: Voice Memos copies the transcript as formatted text, which readText() on iPhone returns as empty —
+   so read every format on the clipboard and take plain text, else formatted (HTML/RTF) text stripped to words */
+const htmlText=h=>{ const d=new DOMParser().parseFromString(h,'text/html'); d.querySelectorAll('br').forEach(b=>b.replaceWith('\n')); d.querySelectorAll('p,div,li').forEach(b=>b.append('\n')); return d.body.textContent||''; };
+const rtfText=r=>r.replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^{}]*\}|\\'[0-9a-f]{2}|\\[a-z]+-?\d* ?|[{}]/gi,'');
+async function clipText(){
+  const seen=[];
+  if(navigator.clipboard.read){
+    try{
+      for(const item of await navigator.clipboard.read()){
+        seen.push(...item.types);
+        for(const [type,conv] of [['text/plain',x=>x],['text/html',htmlText],['text/rtf',rtfText],['text/uri-list',x=>x]]){
+          if(!item.types.includes(type)) continue;
+          const t=conv(await (await item.getType(type)).text()).replace(/\r\n?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+          if(t) return {t,seen};
+        }
+      }
+    }catch(e){ if(e&&e.name==='NotAllowedError') throw e; }
+  }
+  if(navigator.clipboard.readText){ const t=((await navigator.clipboard.readText())||'').trim(); if(t) return {t,seen}; }
+  return {t:'',seen};
+}
 $('pasteBtn').addEventListener('click',async()=>{
+  const ta=$('noteIn');
   try{
-    const t=(await navigator.clipboard.readText()).trim();
-    if(!t){ noteSt('Nothing copied yet. In Voice Memos tap ••• › Copy Transcript first.',true); return; }
-    const ta=$('noteIn'); ta.value=ta.value.trim()?ta.value.replace(/\s*$/,'\n\n')+t:t;
+    const {t,seen}=await clipText();
+    if(!t){
+      ta.focus();
+      noteSt('The Paste button couldn’t read that — press and hold in the box and tap Paste instead.'+(seen.length?' (Copied as: '+[...new Set(seen)].join(', ')+')':''),true);
+      return;
+    }
+    ta.value=ta.value.trim()?ta.value.replace(/\s*$/,'\n\n')+t:t;
     ta.dispatchEvent(new Event('input'));
-  }catch(e){ noteSt('Couldn’t read the clipboard — press and hold in the box, then Paste.',true); }
+  }catch(e){ ta.focus(); noteSt('Couldn’t read the clipboard — press and hold in the box and tap Paste instead.',true); }
 });
 $('postBtn').addEventListener('click',async()=>{
   const p=current, text=$('noteIn').value.trim(); if(!p||!text||notePosting()) return;
