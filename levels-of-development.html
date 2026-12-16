@@ -392,7 +392,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v99</span>
+      <span class="header-version">v100</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -1761,7 +1761,13 @@ async function renderSalesPictures(proj){
 }
 async function deleteSalesPicture(proj, listItemId){
   try{
-    await graphFetch(`${SP_CONFIG.salesPicturesUrl}/${listItemId}`, {method:'DELETE'});
+    // graphFetch() always sends a plain GET — its second argument is extra
+    // headers, not fetch options, so {method:'DELETE'} here was silently
+    // ignored: the GET succeeded, nothing was actually deleted, and the
+    // re-render below just redrew the same unchanged picture back in —
+    // exactly the "flashes but doesn't remove it" Byron saw. graphDelete()
+    // is the real DELETE call.
+    await graphDelete(`${SP_CONFIG.salesPicturesUrl}/${listItemId}`);
   } catch(e){
     showToast('Delete failed — ' + (e.message || e));
   }
@@ -1777,8 +1783,12 @@ async function reorderSalesPicture(proj, items, fromIdx, toIdx){
   const [moved] = reordered.splice(fromIdx, 1);
   reordered.splice(toIdx, 0, moved);
   try{
+    // Same graphFetch()-isn't-a-generic-fetch-wrapper bug as deleteSalesPicture
+    // had: {method:'PATCH', body:...} was silently ignored (extra headers only),
+    // so every reorder was actually a no-op GET. graphPatch() does the real
+    // PATCH, and takes a plain object — it JSON.stringifies internally.
     await Promise.all(reordered.map((it, i) =>
-      graphFetch(`${SP_CONFIG.salesPicturesUrl}/${it.id}/fields`, {method:'PATCH', body:JSON.stringify({[sort]: i})})
+      graphPatch(`${SP_CONFIG.salesPicturesUrl}/${it.id}/fields`, {[sort]: i})
     ));
   } catch(e){
     showToast('Reorder failed — ' + (e.message || e));
