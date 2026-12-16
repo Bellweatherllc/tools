@@ -381,6 +381,12 @@
   .needs-label-hint{font-size:11px;color:#8a5a00;}
   .rte-linkbar{display:flex;gap:6px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--border);background:#fff;font-size:12px;color:var(--ink-secondary);}
   .rte-linkbar[hidden], .needs-label-hint[hidden]{display:none;}
+  .drag-handle{flex:0 0 auto;cursor:grab;color:var(--ink-muted);font-size:13px;letter-spacing:-2px;line-height:1;padding:3px 4px;border-radius:4px;user-select:none;}
+  .drag-handle:hover{color:var(--navy);background:var(--glass);}
+  .handbook-ss-header .drag-handle{margin-top:1px;}
+  .handbook-ss.dragging, .handbook-sop-row.dragging{opacity:.45;}
+  .handbook-ss.drop-before, .handbook-sop-row.drop-before{box-shadow:inset 0 3px 0 0 var(--navy);}
+  .handbook-ss.drop-after, .handbook-sop-row.drop-after{box-shadow:inset 0 -3px 0 0 var(--navy);}
   .rte-linkbar input{flex:1;font-family:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;}
   .rte-linkbar button{font-family:inherit;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:6px;cursor:pointer;border:1px solid #cfe3ee;background:var(--glass);color:var(--navy);}
   .rte-linkbar button.cancel{background:none;border-color:transparent;color:var(--ink-muted);}
@@ -663,6 +669,7 @@
     <p>FBA admins can turn on the <strong>Admin</strong> switch. Changes save immediately to SharePoint. Admins are set in the Team Members tool (Access tab, <strong>FBA Matrix</strong> column).</p>
     <ul>
       <li>Add, edit or remove Significant Steps and SOPs on the Handbook tab.</li>
+      <li>Drag the <strong>⋮⋮</strong> handle to put Significant Steps (within a Core Process) and SOPs (within a Significant Step) in process order. The order shows on every tab. Dragging is off while View by seat, View by status or search is in use.</li>
       <li>Use <strong>Move to Focus →</strong> on any Significant Step in the Handbook to put it on the Focus tab; click <strong>In Focus ✓</strong> to take it off.</li>
       <li>Set Documented, Last Reviewed, Cadence, Responsible seats, document links (use <strong>+ Add link</strong> for more than one) and a <strong>Simple SOP Description</strong> on each SOP. If the description is the whole SOP, switch on <strong>“A Simple SOP Description is all that’s required”</strong>: the SOP counts as Documented, the link fields hide, and everyone sees a “Simple SOP Only” flag.</li>
       <li>Manage the master list of seats on the <strong>Seats</strong> tab. Renaming a seat updates it everywhere; a seat can only be deleted once nothing is assigned to it.</li>
@@ -681,7 +688,7 @@
 // can tell which build they're looking at (e.g. after a GitHub Pages re-upload).
 // This script tag runs after #version-tag already exists in the DOM, so no need
 // to wait for DOMContentLoaded (which may have already fired by this point anyway).
-const CORE_VERSION = 14;
+const CORE_VERSION = 15;
 document.getElementById("version-tag").textContent = "v" + CORE_VERSION;
 
 const STATUS_LABEL = {good:"FBA Achieved", warning:"In Progress", critical:"Not Started"};
@@ -999,8 +1006,9 @@ function renderHandbookSopRow(step, sop){
   const cadenceSelect = `<select data-cadence="${key}" ${dis}>${CADENCE_OPTIONS.map(c => `<option value="${c.days}" ${c.days===sop.cadenceDays?"selected":""}>${c.label}</option>`).join("")}</select>`;
 
   return `
-    <div class="handbook-sop-row admin">
+    <div class="handbook-sop-row admin" data-sopkey="${key}">
       <div class="handbook-sop-main">
+        ${dragHandleHtml(`data-dragsop=""`)}
         <label class="doc-check" ${sop.simpleOnly ? `data-tip="Set by Simple SOP" data-tip-d="Turn off the Simple SOP switch to change this."` : ""}><input type="checkbox" data-doc="${key}" ${sop.doc ? "checked" : ""} ${sop.simpleOnly ? "disabled" : dis}> Documented</label>
         <span class="sop-name-slot">${nameHtml}${sop.simpleOnly ? SIMPLE_FLAG : ""}${linkHtml ? " " + linkHtml : ""}</span>
         <span class="review-tag ${status}">${REVIEW_LABEL[status]}</span>
@@ -1275,12 +1283,13 @@ function renderHandbook(){
     steps.forEach(step => {
       const ssWrap = document.createElement("div");
       ssWrap.className = "handbook-ss";
+      ssWrap.dataset.stepid = step.id;
       if (openSSteps.has(step.id) || (searchQuery && matchesSearch(step))) ssWrap.classList.add("open");
       const status = fbaStatus(step);
       const ssHeader = document.createElement("div");
       ssHeader.className = "handbook-ss-header";
       const dash = `<span style="color:var(--ink-muted);">—</span>`;
-      ssHeader.innerHTML = `<span class="caret">▶</span>
+      ssHeader.innerHTML = `${dragHandleHtml(`data-dragstep="${step.id}"`)}<span class="caret">▶</span>
         <div class="hb-wrap">
           <div class="ss-title">${hl(escapeHtml(step.name))}</div>
           <div class="hb-row">
@@ -1321,6 +1330,7 @@ function renderHandbook(){
   topBtn.style.visibility = cps.length ? "visible" : "hidden";
   topBtn.textContent = cps.length && cps.every(cp => openCPs.has(cp)) ? "Collapse All" : "Expand All";
   if (adminMode) wireHandbookAdminControls();
+  wireReorder();
   document.querySelectorAll("#handbook-groups [data-focusstep]").forEach(btn => {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation(); // don't toggle the Significant Step open/closed
@@ -2170,6 +2180,100 @@ async function graphWrite(method, url, body){
 
 function reassignStepIds(){ STEPS.forEach((s, i) => { s.id = i; }); }
 
+// ---------------- ordering (SortOrder on both lists) ----------------
+// Numbered items first, by SortOrder; unnumbered ones after, in creation order. A group that has
+// never been dragged has no numbers, so it keeps its original creation order.
+function byOrder(a, b){
+  const an = a.sortOrder == null, bn = b.sortOrder == null;
+  if (an !== bn) return an ? 1 : -1;
+  if (!an && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+  return (+a.realId) - (+b.realId);
+}
+function sortSops(step){ step.sops.sort(byOrder); }
+// Re-sorts STEPS (Core Process, then SortOrder) and renumbers ids, keeping open Significant Steps open.
+function resortSteps(){
+  const openReal = new Set(STEPS.filter(st => openSSteps.has(st.id)).map(st => st.realId));
+  STEPS.sort((a, b) => (CP_ORDER.indexOf(a.cp) - CP_ORDER.indexOf(b.cp)) || byOrder(a, b));
+  reassignStepIds();
+  openSSteps = new Set(STEPS.filter(st => openReal.has(st.realId)).map(st => st.id));
+}
+function canReorder(){ return adminMode && WRITE_ENABLED && !filtersActive() && !searchQuery; }
+function dragHandleHtml(attr){
+  return canReorder() ? `<span class="drag-handle" draggable="true" ${attr} aria-label="Drag to reorder" data-tip="Drag to reorder">⋮⋮</span>` : "";
+}
+// Numbers a group 10, 20, 30… in its new order and saves only the items whose number changed.
+async function saveOrder(kind, items, parentStep){
+  const prev = items.map(o => o.sortOrder);
+  items.forEach((o, i) => { o.sortOrder = (i + 1) * 10; });
+  const changed = items.filter((o, i) => prev[i] !== o.sortOrder);
+  const resort = () => { if (kind === "step") resortSteps(); else sortSops(parentStep); };
+  resort(); renderAll(); renderHandbook();
+  try {
+    const listId = kind === "step" ? STEPS_LIST_ID : SOPS_LIST_ID;
+    await Promise.all(changed.map(o => graphWrite("PATCH", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${listId}/items/${o.realId}/fields`, { SortOrder: o.sortOrder })));
+  } catch (err) {
+    items.forEach((o, i) => { o.sortOrder = prev[i]; });
+    resort(); renderAll(); renderHandbook();
+    toast("error", `Couldn't save the new order: ${err.message}`);
+  }
+}
+let dragState = null;
+function wireReorder(){
+  const root = document.getElementById("handbook-groups");
+  if (root.dataset.reorderWired) return;
+  root.dataset.reorderWired = "1";
+  const clearMarks = () => root.querySelectorAll(".drop-before,.drop-after").forEach(el => el.classList.remove("drop-before", "drop-after"));
+  root.addEventListener("click", (e) => { if (e.target.closest(".drag-handle")) e.stopPropagation(); }, true);
+  root.addEventListener("dragstart", (e) => {
+    const h = e.target.closest && e.target.closest(".drag-handle");
+    if (!h || !canReorder()) return;
+    const kind = h.dataset.dragstep !== undefined ? "step" : "sop";
+    const el = h.closest(kind === "step" ? ".handbook-ss" : ".handbook-sop-row");
+    dragState = { kind, el, container: el.parentElement, target: null, before: false };
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "reorder");
+    try { e.dataTransfer.setDragImage(el, 24, 16); } catch (_) {}
+    el.classList.add("dragging");
+  });
+  root.addEventListener("dragover", (e) => {
+    if (!dragState) return;
+    const sel = dragState.kind === "step" ? ".handbook-ss" : ".handbook-sop-row";
+    const over = e.target.closest && e.target.closest(sel);
+    if (!over || over.parentElement !== dragState.container) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const r = over.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    clearMarks();
+    if (over !== dragState.el) over.classList.add(before ? "drop-before" : "drop-after");
+    dragState.target = over; dragState.before = before;
+  });
+  root.addEventListener("drop", (e) => {
+    if (!dragState) return;
+    e.preventDefault();
+    const { kind, el, container, target, before } = dragState;
+    clearMarks(); el.classList.remove("dragging"); dragState = null;
+    if (!target || target === el) return;
+    const sel = kind === "step" ? ".handbook-ss" : ".handbook-sop-row";
+    const els = [...container.children].filter(c => c.matches(sel)).filter(c => c !== el);
+    let idx = els.indexOf(target) + (before ? 0 : 1);
+    els.splice(idx, 0, el);
+    if (kind === "step") {
+      const items = els.map(c => STEPS[+c.dataset.stepid]);
+      if (items.some(x => !x)) return;
+      saveOrder("step", items);
+    } else {
+      const found = els.map(c => findStepAndSop(c.dataset.sopkey));
+      if (found.some(f => !f.sop)) return;
+      saveOrder("sop", found.map(f => f.sop), found[0].step);
+    }
+  });
+  root.addEventListener("dragend", () => {
+    if (!dragState) return;
+    clearMarks(); dragState.el.classList.remove("dragging"); dragState = null;
+  });
+}
+
 const STEP_FIELD_TO_GRAPH = { acct: "Accountable", purpose: "Purpose", isFocus: "IsFocus", name: "Title", cp: "CoreProcess" };
 
 async function updateStepField(step, field, value){
@@ -2180,10 +2284,15 @@ async function updateStepField(step, field, value){
   // page while this one is still in flight — always reflects the latest value instead of a
   // stale pre-write one. See the race-condition note near wireHandbookAdminControls().
   step[field] = value;
+  const body = { [graphField]: value };
+  // Moving to another Core Process drops its place in line, so it lands at the bottom of the new group.
+  const prevOrder = step.sortOrder;
+  if (field === "cp" && value !== prev) { step.sortOrder = null; body.SortOrder = null; resortSteps(); }
   try {
-    await graphWrite("PATCH", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${STEPS_LIST_ID}/items/${step.realId}/fields`, { [graphField]: value });
+    await graphWrite("PATCH", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${STEPS_LIST_ID}/items/${step.realId}/fields`, body);
   } catch (err) {
     step[field] = prev;
+    if (field === "cp") { step.sortOrder = prevOrder; resortSteps(); }
     throw err;
   }
 }
@@ -2192,9 +2301,9 @@ async function createSignificantStep(cp, name){
   const item = await graphWrite("POST", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${STEPS_LIST_ID}/items`, {
     fields: { Title: name, CoreProcess: cp, IsFocus: false, Accountable: "", Purpose: "" },
   });
-  const step = { realId: item.id, cp, name, isFocus: false, acct: "", purpose: "", sops: [] };
+  const step = { realId: item.id, cp, name, isFocus: false, acct: "", purpose: "", sops: [], sortOrder: null };
   STEPS.push(step);
-  reassignStepIds();
+  resortSteps();
   return step;
 }
 
@@ -2273,7 +2382,7 @@ async function createSop(step, name){
   const item = await graphWrite("POST", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${SOPS_LIST_ID}/items`, {
     fields: { Title: name, SignificantStepLookupId: step.realId, Documented: false, Cadence: "Quarterly" },
   });
-  const sop = { realId: item.id, name, doc: false, lastReviewed: null, cadenceDays: 90, detailHtml: "", links: [], simpleOnly: false, noReview: false, resps: [] };
+  const sop = { realId: item.id, name, doc: false, lastReviewed: null, cadenceDays: 90, detailHtml: "", links: [], simpleOnly: false, noReview: false, resps: [], sortOrder: null };
   step.sops.push(sop);
   return sop;
 }
@@ -2322,6 +2431,7 @@ async function loadDataFromGraph(token){
       isFocus: !!f.IsFocus,
       acct: f.Accountable || "",
       purpose: f.Purpose || "",
+      sortOrder: f.SortOrder != null ? +f.SortOrder : null,
       sops: [],
     };
   });
@@ -2343,6 +2453,7 @@ async function loadDataFromGraph(token){
       // DocLinks (JSON list) first; then DocURL/DocLabel; then the legacy LinkURL hyperlink (read-only).
       links: parseDocLinks(f),
       simpleOnly: !!f.SimpleOnly,
+      sortOrder: f.SortOrder != null ? +f.SortOrder : null,
       resps: parseResps(f.Responsible),
       noReview: !!f.NoRecurringReview,
     });
@@ -2355,7 +2466,10 @@ async function loadDataFromGraph(token){
   // not just alphabetical. Array.sort is a stable sort in all modern JS engines, so returning
   // 0 for same-CP items keeps their existing relative order (ascending by creation/item ID).
   const allSteps = Object.values(byRealId);
-  allSteps.sort((a, b) => CP_ORDER.indexOf(a.cp) - CP_ORDER.indexOf(b.cp));
+  // SortOrder (set by dragging in Admin) decides order within a Core Process; never-dragged
+  // groups fall back to creation order.
+  allSteps.forEach(sortSops);
+  allSteps.sort((a, b) => (CP_ORDER.indexOf(a.cp) - CP_ORDER.indexOf(b.cp)) || byOrder(a, b));
   allSteps.forEach((s, i) => { s.id = i; });
 
   STEPS = allSteps;

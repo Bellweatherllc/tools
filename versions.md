@@ -51,7 +51,7 @@ Last updated: 2026-12-15
 | People Analyzer | `people-analyzer.html` | v28 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v8 |
-| FBA Matrix | `fba-matrix.html` | v14 |
+| FBA Matrix | `fba-matrix.html` | v15 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-15** — **FBA Matrix v14 → v15: drag to reorder**, per Joey ("flow like a process"). New `SortOrder` number column on both `FBA-Significant Steps` and `FBA-SOPs`. In Admin › Handbook, a ⋮⋮ handle drags Significant Steps within their Core Process and SOPs within their Significant Step; dropping numbers that group 10, 20, 30… and saves only the rows whose number changed (rolled back with a message if a save fails). Order shows on FBA, Focus and Handbook. Unnumbered rows sort after numbered ones in creation order, so groups never dragged keep their old order and new items land at the bottom. Changing a Significant Step's Core Process clears its SortOrder (bottom of the new group). Dragging is off while View by seat, View by status or search is in use.
 
 - **2026-12-15** — **FBA Matrix v13 → v14 and Team Members v40 → v41**, per Joey. **Admins now come from Team Members:** new `FBARole` column (admin/member) on `CORE_TeamMembers`; Byron Wolfe, Joey Wilhite, Melissa Sakers and Ryan Stiffney set to admin. The FBA Matrix reads it after sign-in (matching any address the sign-in carries against `email`, `;`/`,`-separated allowed, Active rows only); if the list or column can't be read it falls back to the old built-in pair (Joey, Melissa). Team Members' `TOOL_REGISTRY` gains `FBARole` so the Access tab names it "FBA Matrix". Viewing is unchanged (anyone signed in). **View by status** next to View by seat on FBA, Focus and Handbook: All / Overdue / Due Soon / Due Soon or Overdue; it stacks with the seat filter and opens what matches. **Handbook links show their labels** (paperclip + label, cut short with the full text on hover); an unlabeled link reads "Open Document", and admins also see an ADD LABEL tag (even with Admin off); in Admin, an unlabeled link's label box is outlined amber with "Add a label". FBA/Focus tabs stay paperclip-only. The description editor's **Link** button now opens an inline "Link to …" box instead of a browser prompt (Enter adds, Esc cancels).
 
