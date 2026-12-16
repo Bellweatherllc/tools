@@ -384,7 +384,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v96</span>
+      <span class="header-version">v97</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -1067,7 +1067,14 @@ async function fetchCurrentUser() {
       return cands.some(x=>ids.includes(x));
     }) || rows.find(f=>{ const n=String(f.EmployeeName||f.Title||'').trim().toLowerCase(); return n && n===me; });
     if(hit){
-      currentUser.name = hit.Title || hit.EmployeeName || currentUser.name;
+      // EmployeeName, not Title first — Title is SharePoint's built-in field and
+      // is left blank by team-members.html, which writes the person's actual
+      // name to EmployeeName. Preferring Title here let currentUser.name
+      // silently diverge from the name a prior session saved as AssessorName,
+      // which made checkForExistingAssessment's name-match lookup miss an
+      // existing row and show a blank form for a project someone had already
+      // submitted (reported for Caleb/FAVA).
+      currentUser.name = hit.EmployeeName || hit.Title || currentUser.name;
       currentUser.dept = hit.Department || hit.Role || hit.Title2 || '';
       // Real access control, not the adminMode checkbox (that's just a view toggle
       // anyone can flip) — same CORE_TeamMembers.PipelineRole check the Selections
@@ -2060,7 +2067,13 @@ async function checkForExistingAssessment(projectId){
     applyScoresToForm(scores, item.fields.OpenNotes || '');
     const when = item.fields.SubmittedDate ? new Date(item.fields.SubmittedDate).toLocaleString() : '';
     setAutosaveStatus('saved', currentRowIsSubmitted ? `Showing your submission${when ? ' from ' + when : ''}` : `Draft restored${when ? ' from ' + when : ''}`);
-  } catch(e) { /* no record, or couldn't check — either way, start from a blank form */ }
+  } catch(e) {
+    // A real failure here (vs. simply no prior record, handled by the !item
+    // return above) used to fail silently and look identical to a genuinely
+    // blank form — exactly what made Caleb's FAVA assessment look unfilled
+    // even though his submission was still on record. Now it says so.
+    showToast('Could not check for an existing assessment — ' + e.message);
+  }
 }
 
 // ══════════════════════════════════════════════════ SUBMIT ═════

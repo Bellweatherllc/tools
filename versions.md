@@ -13,7 +13,7 @@ Last updated: 2026-12-15
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1209 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v96 |
+| Levels of Development | `levels-of-development.html` | v97 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
 | DA Writer | `da-writer.html` | v19 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-16** — Levels of Development v96 → v97: fixed a bug reported for Caleb on FAVA — he showed up correctly as a respondent, but reopening the project (or filling it out again) showed a blank form instead of his actual submission. Root cause: `fetchCurrentUser()` set `currentUser.name` from CORE_TeamMembers' `Title` field ahead of `EmployeeName`, but `Title` is left blank by team-members.html (which writes the real name to `EmployeeName`, the field everything else in this file already keys off). If `currentUser.name` ever resolved differently between sessions, it would no longer match the `AssessorName` a prior session had saved, so `checkForExistingAssessment`'s lookup missed the existing row entirely — correct respondent list (reads whatever `AssessorName` is on file), blank form (can't find a row matching today's resolved name). Swapped the priority to `EmployeeName` first. Also: `checkForExistingAssessment`'s catch block was completely silent, so a real lookup failure looked identical to "nothing here yet" — it now shows a toast. Caleb's actual original answers are still in PB_Assessments under whatever `AssessorName` his first session saved; not recovered automatically, needs a manual look.
 - **2026-12-16** — Project Pipeline v1208 → v1209: removed a dead call to `buildOvStrip()` in `buildProjTimeline()`, surfaced by the new `scripts/check-script.sh` delivery check (v1208's eslint no-undef addition). `buildOvStrip` never existed in this file — the per-row `ovTimeoff` time-off overlay it belonged to was dead code, since no call site ever passed `ovTimeoff` anything but `undefined`/`null`, and the real time-off overlay (the `.timeoff-overlay-cap` + `appendTimeoffStrips()`/`renderTimeoffOverlay()` system, rendered once per person group, not per project row) already does this job. Removed the unreachable block; `ovTimeoff` stays an accepted-but-unused parameter for call-site compat, same as `grpNudgeY` already was.
 
 - **2026-12-16** — Project Pipeline v1207 → v1208: fixed "Folder scan failed — openB is not defined" on the Scope Outline (and other Doc Linker) recovery popover, per Byron. Real scoping bug in `_dlRecoveryUI()`: the Browse button (`openB`) was declared `const` inside an `if(!_noFolder)` block, then referenced again just outside it (`pasteB`'s style, reusing `openB.style.cssText`) — out of scope the moment that block closed, throwing on every non-Trello type (so, every real case: Scope Outline, Matterport, etc.), caught by the surrounding try/catch and misreported as a scan failure. Both buttons used the identical style string anyway, so it's hoisted once now instead of referenced cross-scope. The recovery UI (Browse folder / Paste link) now actually renders when no file is found, instead of this error.
