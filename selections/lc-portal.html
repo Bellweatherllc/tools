@@ -99,6 +99,7 @@ header.top .brand em{color:var(--muted)}
 .brand em{color:var(--muted)}
 .rdrop{border:1.5px dashed var(--line-2);border-radius:12px;padding:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin:0 0 22px}
 .rdrop.on{border-color:var(--ink);background:var(--wash)}
+html.embed #bwtb,html.embed header.top,html.embed #main>.spk-head,html.embed #lcTabs{display:none!important}html.embed main.wrap{padding-top:14px}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .rcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:1px solid var(--line-2);border-radius:12px;background:var(--paper);padding:10px;cursor:pointer;font:inherit;color:inherit}
 .rcard:hover{border-color:var(--ink)}
@@ -885,7 +886,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v46';
+const CORE_VERSION = 'v47';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1565,8 +1566,13 @@ let JOBS={};
 const ROUGH="Rough-In (Before Walls Close)";
 let rawItems=[], checks={}, items=[], db=null, assets=null, pendingPhotos=[], attachFor=null, user=null, canWrite=true, canEditSel=false, ready=false, loadError=null;
 let attnF=-1; let receipts=[], rcptOpen=null, downloads=null, showAllAttn=false, sampler=null, rcptBusy=false, rfiles=null, rreader=null;
-const qJob=new URLSearchParams(location.search).get("job");   // ?job= from the screen menu on Sales or Design
-let view=qJob?"overview":["home","overview","receive","pull","receipts","calendar","trades"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
+const qJob=new URLSearchParams(location.search).get("job");
+/* v47 (Byron, 2026-12-16): receipts-only mode, shown inside the Design screen's receipt panel (design.html frames
+   lc-portal.html?job=…&embed=receipts). The same receipt tool, not a copy: no top bar, no tabs, the Receipts view only. Design hands it
+   dropped files with postMessage (same origin only); it says when it is ready to take them. */
+const EMBED=new URLSearchParams(location.search).get("embed")==="receipts"&&window.parent!==window;
+if(EMBED)document.documentElement.classList.add("embed");   // ?job= from the screen menu on Sales or Design
+let view=EMBED?"receipts":qJob?"overview":["home","overview","receive","pull","receipts","calendar","trades"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
 let job=(()=>{if(qJob)return qJob;try{return localStorage.getItem("bw-job")||""}catch(e){return ""}})(), query="", filter="all", jobsReady=false, showArchived=false, lastKeys=[],
  collapsed=new Set((()=>{try{return JSON.parse(localStorage.getItem("bw-collapsed")||"[]")}catch(e){return[]}})()),
  groupBy=(()=>{try{const g=localStorage.getItem("bw-group")||"cat";return g==="status"?"storage":g}catch(e){return "cat"}})();
@@ -3220,7 +3226,7 @@ document.addEventListener("paste",async e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="taskNew"){e.preventDefault();addTask(e.target.dataset.taskjob);return}
   if(e.key==="Escape"&&!e.target.classList.contains("inl"))closeSheet();
   if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("dd[data-inline]")){e.preventDefault();startInline(e.target)}});
-window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["home","overview","receive","pull","receipts","calendar","trades"].includes(h)){view=h;render()}});
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(EMBED)return;if(["home","overview","receive","pull","receipts","calendar","trades"].includes(h)){view=h;render()}});
 
 /* ── projects: the shared picker (lib/selections-projects.js), the same on Sales, Design and LC (2026-11-30) ──
    The title on the desk opens the lists: All projects, My projects (every project whose team in Projects Manager names you),
@@ -3511,6 +3517,12 @@ document.addEventListener("click",async e=>{
   }catch(err){ sv.disabled=false; toast("Didn't save – try again"); }
 });
 
+/* v47: receipts-only mode talks to the Design screen that frames it */
+let embedSaid=false;
+function embedReady(){ if(!EMBED||embedSaid||!rfiles||!db||!job||!JOBS[job]) return; embedSaid=true; try{ parent.postMessage({type:"bw-rcpt-ready",job},location.origin); }catch(e){} }
+window.addEventListener("message",e=>{ if(!EMBED||e.origin!==location.origin||e.source!==window.parent) return; const d=e.data||{};
+  if(d.type==="bw-rcpt-files"&&Array.isArray(d.files)&&d.files.length){ if(!canEditSel){toast("You can't add receipts here");return} addReceiptFiles(d.files); }
+  if(d.type==="bw-rcpt-pick"){ const b=document.querySelector("#rdrop [data-addrcpt]"); if(b) b.click(); } });
 /* receipt pictures: <img data-rf="fileId"> gets its address from the receipt file adapter (an object URL from SharePoint, or /_blob/ in the artifact) */
 new MutationObserver(()=>{ if(!rfiles) return; document.querySelectorAll("img[data-rf]:not([data-rfd])").forEach(im=>{ im.dataset.rfd="1"; Promise.resolve(rfiles.url(im.dataset.rf)).then(u=>{ if(u) im.src=u; }).catch(()=>{}); }); }).observe(document.body,{childList:true,subtree:true});
 render();
@@ -3531,7 +3543,7 @@ render();
   if(user){const c=await user.can("data.write");canWrite=c!==false;canEditSel=await user.canEdit().catch(()=>false)}
   db.collection("jobs").limit(200).onSnapshot(snap=>{
     const J={};snap.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)).forEach(d=>{if(d&&d.name)J[d.name]=d});JOBS=J;jobsReady=true;
-    if(!JOBS[job])job=Object.keys(JOBS).find(n=>n.toUpperCase()===String(job).toUpperCase())||Object.keys(JOBS).find(n=>!JOBS[n].archived)||Object.keys(JOBS)[0]||"";if(isArch(job))showArchived=true;render();
+    if(!JOBS[job])job=Object.keys(JOBS).find(n=>n.toUpperCase()===String(job).toUpperCase())||Object.keys(JOBS).find(n=>!JOBS[n].archived)||Object.keys(JOBS)[0]||"";if(isArch(job))showArchived=true;render();embedReady();
   },()=>{});
   db.collection("trades").limit(1000).onSnapshot(snap=>{ TRADE_DIR={}; snap.docs.forEach(d=>{ TRADE_DIR[d.id]=d.data(); }); if(view==="trades") render(); },()=>{});
   startPicker();
@@ -3541,7 +3553,7 @@ render();
   },err=>{loadError=(err&&err.message)||"Connection lost.";render()});
   db.collection("trips").limit(1000).onSnapshot(snap=>{trips=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="pull")render()},()=>{});
   db.collection("tasks").limit(1000).onSnapshot(snap=>{const typing=document.activeElement&&document.activeElement.id==="taskNew"?document.activeElement.value:null;tasks=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="overview"){render();if(typing!==null){const n=$("#taskNew");if(n){n.value=typing;n.focus()}}}},()=>{});
-  db.collection("receipts").limit(1000).onSnapshot(snap=>{receipts=snap.docs.map(d=>({id:d.id,...d.data()}));render();if(rcptOpen&&sheetMode==="receipt"){}},()=>{});
+  db.collection("receipts").limit(1000).onSnapshot(snap=>{receipts=snap.docs.map(d=>({id:d.id,...d.data()}));render();embedReady();if(rcptOpen&&sheetMode==="receipt"){}},()=>{});
   db.collection("checkins").limit(1000).onSnapshot(snap=>{
     checks={};snap.docs.forEach(d=>{checks[d.id]=d.data()});gotChecks=true;merge();render();
   },()=>{});

@@ -33,10 +33,10 @@ Last updated: 2026-12-15
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v191 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v18 |
-| Selections · Design | `selections/design.html` | v117 |
+| Selections · Design | `selections/design.html` | v118 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v46 |
+| Selections · LC | `selections/lc-portal.html` | v47 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-16** — Selections · Design v117 → v118 and LC v46 → v47, per Byron: receipts on the Design screen, as one shared tool. A round receipt target (LC's) sits at the end of Design's tabs; clicking it, or dropping files on it, opens a side panel that frames `lc-portal.html?job=<job>&embed=receipts`. LC's new receipts-only mode hides its top bar, project header and tabs and shows only Receipts; Design hands it dropped files with `postMessage` (same origin only) once LC says it is ready. Uploading, reading, matching, the tax and shipping split and the review are LC's own code, so a change to receipts on LC applies to both. Also on Design: `window.spJobName()` exposes the open project's job code to the page code; it fixes a latent error in the PDF export title when a project has no name (`JOB` was out of scope there).
 - **2026-12-16** — Selections · LC v45 → v46, per Byron: on the Overview's Timeline, a stage with no date drew its dot below the line. It carried the class `empty`, which is also the page's empty-state class (40px top padding). Renamed to `nodate`; every dot now sits on the line.
 - **2026-12-16** — Selections · LC v44 → v45, per Byron: the Overview's item list takes the design of the Design screen's Schedules. Each category is a "… Schedule" card with its rooms as sub-heads and a table of Item, Selection, Manufacturer, Model or SKU, Finish, Size, Qty and Install notes (plus Spec sheet), from the chosen option: Design's approval first, else BuilderTrend's Selected choice; the details come from the choice's DesignData (now in LC's `$select` for `CORE_SelectionChoices`). LC keeps its own last column, Where it is, with the status menus (Not ordered ▾, bay ▾, On site ▾) and dates; search, Sort, Show, More and bulk select unchanged. Other sorts (room, current location, timeline) show one table per group. Wide tables scroll inside their card on a phone.
 - **2026-12-16** — Levels of Development v99 → v100: fixed v99's delete/reorder shipping broken — both called `graphFetch(url, {method:'DELETE'/'PATCH', body:...})`, but `graphFetch`'s second argument is extra headers, not fetch options, so the method/body were silently dropped and every call was actually a harmless GET. Delete looked like it "flashed but didn't remove the image" (the GET succeeded, nothing was deleted, and the re-render just redrew the same picture); reorder would have had the same silent no-op problem. Switched to the real `graphDelete()`/`graphPatch()` helpers this file already has.
