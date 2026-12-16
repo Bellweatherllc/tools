@@ -36,7 +36,7 @@ Last updated: 2026-12-15
 | Selections · Design | `selections/design.html` | v117 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v43 |
+| Selections · LC | `selections/lc-portal.html` | v44 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-16** — Selections · LC v43 → v44: v43 undone, per Byron (it misread the request). The Overview's Timeline is back exactly as in v42.
 - **2026-12-16** — Selections · LC v42 → v43, per Byron: the Overview's Timeline takes the design of the Design screen's rounds header (the client's Selection sheet). A "Next:" line (the next stage, its start date, how soon, how many of its items are still to come), then one stop per stage on a line: name in small capitals, "Started" or "Starts" with the date, and "X of Y in hand" (received, on site, installed, owner or electrician supplied). A stage that has started gets a ✓, the next one is ringed, later ones are grey, undated ones dashed with "Set date". A started stage with items still not in hand shows its date in red. Clicking a stage still sets its date; Edit schedule unchanged. Counts are live, nothing stored.
 - **2026-12-16** — Levels of Development v98 → v99: per Byron, Sales Pictures' gallery (`CORE_SalesPictures`, same library/data as Projects Manager) gained Admin-only **delete** and **reorder** (drag-and-drop plus ‹ › fallback buttons), ported directly from `core-projects-manager.html`'s v77 implementation (`deleteSalesPicture`/`reorderSalesPicture`, same functions by the same names, same `SortOrder` field). Upload stays Projects Manager-only — not requested here. Manual gets a new Sales Pictures section under Part II.
 - **2026-12-16** — Levels of Development v97 → v98: found the actual mechanism behind Caleb's FAVA row (v97's name-mismatch fix addressed a real but separate bug) — his PB_Assessments row had every dimension's score null alongside real-looking open notes, which is the signature of `checkForExistingAssessment()`'s known race: it sets `currentDraftId = null` immediately, then awaits a Graph fetch before restoring the real row's id. Any autosave firing in that window — the 25s heartbeat, or a debounced save from typing/clicking right after reopening the project — saw no `currentDraftId` and POSTed a brand-new row, duplicating whatever record the lookup was about to find; `checkForExistingAssessment`'s own `$top=1` query (no `$orderby`) then had no guarantee of returning the real scored row over the empty duplicate. `autosaveDraft()` now skips entirely while `_checkingExistingAssessment` is true, closing the window. Byron, please check PB_Assessments for a second row with Title=115 (FAVA's project id) and AssessorName "Caleb Munson" that actually has real scores — that'd be his genuine submission, separate from the null one already found.
