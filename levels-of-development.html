@@ -384,7 +384,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v97</span>
+      <span class="header-version">v98</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -2016,6 +2016,16 @@ function scheduleAutosave(){
 async function autosaveDraft(){
   const projectId = document.getElementById('assess-project').value;
   if(!projectId || projectId === MOCK_PROJECT_ID || !currentUser.name) return;
+  // checkForExistingAssessment() is mid-lookup for this same project — currentDraftId
+  // is null right now not because there's no prior record, but because it hasn't
+  // finished checking yet. An autosave firing in that gap (the 25s heartbeat, or a
+  // debounced save from typing/clicking right after reopening the project) would
+  // see no currentDraftId and POST a brand-new row, duplicating whatever record
+  // the lookup is about to find and restore — exactly how Caleb ended up with an
+  // all-null-scores row shadowing his real FAVA submission. Skip this tick; the
+  // lookup finishing will restore the real row, and the next debounce/heartbeat
+  // tick will save against it correctly.
+  if(_checkingExistingAssessment) return;
   const scores = scrapeFormScores();
   const openNotes = document.getElementById('open-notes').value.trim();
   if(!formHasAnyInput(scores, openNotes)) return; // don't create an empty draft row
@@ -2048,12 +2058,14 @@ async function autosaveDraft(){
 // assessment they already submitted (reopening never shows a blank form when
 // there's something on record — autosave then keeps it current either way,
 // same as any other draft).
+let _checkingExistingAssessment = false;
 async function checkForExistingAssessment(projectId){
   currentDraftId = null;
   currentRowIsSubmitted = false;
   clearTimeout(autosaveTimer);
   updateSubmitClearLabels();
   if(!projectId || projectId === MOCK_PROJECT_ID || !currentUser.name) return;
+  _checkingExistingAssessment = true;
   try {
     const url = `${SP_CONFIG.assessmentsUrl}?$expand=fields&$select=id,fields&$filter=fields/ProjectId eq '${projectId}' and fields/AssessorName eq '${encodeURIComponent(currentUser.name)}'&$top=1`;
     const data = await graphFetch(url, {'Prefer':'HonorNonIndexedQueriesWarningMayFailRandomly'});
@@ -2073,6 +2085,8 @@ async function checkForExistingAssessment(projectId){
     // blank form — exactly what made Caleb's FAVA assessment look unfilled
     // even though his submission was still on record. Now it says so.
     showToast('Could not check for an existing assessment — ' + e.message);
+  } finally {
+    _checkingExistingAssessment = false;
   }
 }
 
