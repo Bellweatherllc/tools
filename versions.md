@@ -13,7 +13,7 @@ Last updated: 2026-12-15
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1209 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v99 |
+| Levels of Development | `levels-of-development.html` | v100 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
 | DA Writer | `da-writer.html` | v19 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-16** — Levels of Development v99 → v100: fixed v99's delete/reorder shipping broken — both called `graphFetch(url, {method:'DELETE'/'PATCH', body:...})`, but `graphFetch`'s second argument is extra headers, not fetch options, so the method/body were silently dropped and every call was actually a harmless GET. Delete looked like it "flashed but didn't remove the image" (the GET succeeded, nothing was deleted, and the re-render just redrew the same picture); reorder would have had the same silent no-op problem. Switched to the real `graphDelete()`/`graphPatch()` helpers this file already has.
 - **2026-12-16** — Selections · LC v43 → v44: v43 undone, per Byron (it misread the request). The Overview's Timeline is back exactly as in v42.
 - **2026-12-16** — Selections · LC v42 → v43, per Byron: the Overview's Timeline takes the design of the Design screen's rounds header (the client's Selection sheet). A "Next:" line (the next stage, its start date, how soon, how many of its items are still to come), then one stop per stage on a line: name in small capitals, "Started" or "Starts" with the date, and "X of Y in hand" (received, on site, installed, owner or electrician supplied). A stage that has started gets a ✓, the next one is ringed, later ones are grey, undated ones dashed with "Set date". A started stage with items still not in hand shows its date in red. Clicking a stage still sets its date; Edit schedule unchanged. Counts are live, nothing stored.
 - **2026-12-16** — Levels of Development v98 → v99: per Byron, Sales Pictures' gallery (`CORE_SalesPictures`, same library/data as Projects Manager) gained Admin-only **delete** and **reorder** (drag-and-drop plus ‹ › fallback buttons), ported directly from `core-projects-manager.html`'s v77 implementation (`deleteSalesPicture`/`reorderSalesPicture`, same functions by the same names, same `SortOrder` field). Upload stays Projects Manager-only — not requested here. Manual gets a new Sales Pictures section under Part II.
