@@ -824,6 +824,8 @@ nav.views>button:first-child{margin-left:0}
 .taskdone{font-size:13px;margin-top:4px}
 @media (max-width:760px){.taskadd{flex-wrap:wrap}.taskadd #taskNew{flex-basis:100%;font-size:16px}.taskadd #taskDue{flex:1}}
 .ledger.single{border-top:0;display:block;margin-bottom:16px}
+.sheetbar{margin:8px 0 0}.sheetbar .sheethead{margin:0;font-size:17px;font-weight:600}.sheetbar .sp{flex:1}
+#selSheet{padding-bottom:40px}.selsheet{display:block;width:100%;min-height:320px;border:0;background:transparent}
 .ledger.single .job.dash{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;padding:0;border:0;margin-bottom:16px}
 .dcell{border:1px solid var(--line-2);border-radius:12px;background:var(--paper);padding:16px 18px}
 .dcell>h4{font-family:var(--serif);font-size:18px;font-weight:500;margin:0 0 8px;color:var(--ink)}
@@ -866,6 +868,7 @@ nav.views>button:first-child{margin-left:0}
 </header>
 
 <main class="wrap" id="main"><p class="status-line">Loading selections…</p></main>
+<div class="wrap" id="selSheet" hidden></div>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div>
@@ -886,7 +889,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v47';
+const CORE_VERSION = 'v48';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1120,8 +1123,8 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
   }
   async function jobsView(){ const js=await allJobs(); return js.map(j=>[String(j.name).toLowerCase().replace(/[^a-z0-9]+/g,'-'),{...(jobExtra.get(j.name)||{}),...cpView(j.name),name:j.name,archived:j.archived,createdAt:j.createdAt}]); }
   function emit(which){ for(const c of which||['items','checkins','trips','receipts']){ if(c==='jobs'){ jobsView().then(r=>subs.jobs.forEach(f=>f(snap(r)))); continue; } const r=views[c](); subs[c].forEach(f=>f(snap(r))); } }
-  function loadJob(job){
-    if(!job||job==='All'||cache.has(job)) return Promise.resolve();
+  function loadJob(job,force){
+    if(!job||job==='All'||(!force&&cache.has(job))) return Promise.resolve();
     if(pipeOnly.has(job)){ cache.set(job,build(job,[],[],[],[],[])); emit(); return Promise.resolve(); }
     if(inflight.has(job)) return inflight.get(job);
     const p=(async()=>{
@@ -1141,6 +1144,7 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
     const js=await loadJobs();
     for(const j of js) if(!j.archived&&j.name!==except){ try{ await loadJob(j.name); }catch(e){ console.warn('Selections: could not load',j.name,e); } }
   }
+  window.spReloadJob=job=>{ if(job&&job!=='All'&&!inflight.has(job)) loadJob(job,true).catch(()=>{}); };   // v48: after an edit on the embedded Selection sheet
   window.spEnsureJob=job=>{ if(job==='All') loadActive(); else loadJob(job).catch(e=>itemsErr&&itemsErr(e)); };
   let started=null;
   function startItems(){
@@ -1659,6 +1663,8 @@ function normLoc(v){
   if(/^stokley$/i.test(v))return "Stokley";
   return v;
 }
+/* the "Where it is" cell: status button (Not ordered ▾, bay ▾, On site ▾) and dates. Also LC's column on the embedded Selection sheet (v48). */
+const stHtml=r=>`<div class="stack">${state(r)==="need"&&canEditSel?`<button class="tag t-need tagbtn" data-markord="${r.id}" data-tip="Mark as ordered">Not ordered ▾</button>`:(state(r)==="site"&&canWrite)?`<button class="tag t-site tagbtn" data-quickloc="${r.id}" data-tip="Move it back to the warehouse">On site ▾</button>`:(state(r)==="recv"&&r.OnHandLocation&&canWrite&&!(r.condition&&r.condition!=="OK"))?`<button class="tag t-recv tagbtn" data-quickloc="${r.id}" data-tip="Change current location">${esc(r.OnHandLocation)} ▾</button>`:tag(state(r),r)}${["ret","gone"].includes(state(r))||!canEditSel?"":""}</div><div class="where">${whereText(r)}</div>`;
 function whereText(r){
   const s=state(r), dmg=r.condition&&r.condition!=="OK";
   if(s==="done")return r.installedAt?"Installed "+fmtDate(r.installedAt):"Installed";
@@ -1825,6 +1831,7 @@ function renderNav(){document.querySelectorAll("nav.views button").forEach(b=>{i
 
 function lcHead(){ return (SPK()?SelProjects.projectHeadHtml(job,PN(job),{back:{attrs:'data-home'},after:calIcon()}):`<div class="spk-head spk-phead"><div class="spk-row1"><h1 class="spk-pname">${esc(PN(job))}</h1>${calIcon()}</div></div>`)+`<div class="lc-tabs" id="lcTabs"></div>`; }
 function render(){
+  queueMicrotask(selSheetSync);
   { const tr=document.querySelector(".top-row"), home=document.querySelector("header.top .wrap"); if(tr&&home&&!home.contains(tr)) home.prepend(tr); }   // park the tab row before the page is redrawn
   renderNav(); renderJobs();
   const m=$("#main");
@@ -1853,6 +1860,35 @@ function render(){
   const s=$("#q"); if(s){s.value=query;}
 }
 
+/* v48 (Byron, 2026-12-16): one project's Overview list is the Design screen's Selection sheet, the same page (design.html?embed=sheet), so room
+   moves, parts, grouping and drag are Design's own code and every change to it shows here. It sits outside #main so a redraw never reloads it.
+   LC sends its "Where it is" column per item; a click there or on a row comes back here and opens LC's own panels. */
+const SS={ready:false,sent:"",job:null};
+function selSheetSync(){
+  const host=$("#selSheet"); if(!host) return;
+  const on=!EMBED&&!loadError&&ready&&jobsReady&&view==="overview"&&!!job&&job!=="All"&&!!JOBS[job]&&items.some(i=>i.Job===job);
+  host.hidden=!on; if(!on) return;
+  if(SS.job!==job||!host.querySelector("iframe")){ SS.job=job; SS.ready=false; SS.sent="";
+    host.innerHTML=`<iframe class="selsheet" title="Selection sheet" src="design.html?job=${encodeURIComponent(job)}&embed=sheet"></iframe>`; }
+  selSheetSend();
+}
+function selSheetSend(){
+  const f=document.querySelector("#selSheet iframe"); if(!SS.ready||!f||!f.contentWindow) return;
+  const rows={}; for(const r of items) if(r.Job===job) rows[r.id]=stHtml(r);
+  const k=JSON.stringify(rows); if(k===SS.sent) return; SS.sent=k;
+  f.contentWindow.postMessage({type:"bw-sheet-lc",rows},location.origin);
+}
+window.addEventListener("message",e=>{
+  const f=document.querySelector("#selSheet iframe"); if(EMBED||e.origin!==location.origin||!f||e.source!==f.contentWindow) return;
+  const d=e.data||{};
+  if(d.type==="bw-sheet-ready"){SS.ready=true;SS.sent="";selSheetSend()}
+  else if(d.type==="bw-sheet-h"&&d.h>0) f.style.height=Math.min(Math.round(d.h),40000)+"px";
+  else if(d.type==="bw-sheet-changed"){ if(window.spReloadJob) window.spReloadJob(job); }
+  else if(d.type==="bw-sheet-act"&&typeof d.id==="string"&&byId(d.id)){
+    const act=d.act; if(act==="markord"&&!canEditSel) return; if(act==="quickloc"&&!canWrite) return; if(!["markord","quickloc","detail"].includes(act)) return;
+    const b=document.createElement("button"); b.type="button"; b.hidden=true; b.dataset[act]=d.id; document.body.appendChild(b); b.click(); b.remove();
+    setTimeout(()=>{ const sh=$("#sheet"); if(sh&&sh.classList.contains("open")&&!sh.contains(document.activeElement)){ if(!sh.hasAttribute("tabindex")) sh.setAttribute("tabindex","-1"); sh.focus({preventScroll:true}); } },80); }   // keys (Escape) reach LC's panel, not the frame
+});
 function overview(){
   const jobs=job==="All"?Object.keys(JOBS):[job];
   const led=jobs.map(j=>{
@@ -1895,7 +1931,7 @@ function overview(){
       ${r.condition&&r.condition!=="OK"?`<div class="sub swap">${esc(r.condition)}${r.damageNote?": "+esc(r.damageNote):""}</div>`:""}${r.partOf&&byId(r.partOf)?`<div class="sub setline">Goes with <button class="link" data-detail="${r.partOf}">${esc(byId(r.partOf).Title)}</button></div>`:""}${kidsOf(r.id).length?`<div class="sub setline">Set of ${kidsOf(r.id).length+1} · <button class="link" data-detail="${r.id}">see all</button></div>`:""}${filesHtml(r,true)}</td>
       <td>${sp.title||r.type?esc(sp.title||r.type):`<span class="muted">Selection pending</span>`}</td><td>${esc(sp.maker||r.vendor||"")}</td><td>${esc(sp.model||r.sku||"")}</td><td>${esc(sp.finish||r.color||"")}</td><td>${esc(sp.size||"")}</td><td>${esc(r.qty??"")}</td>
       <td>${esc(sp.install||"")}${sp.url?`<div><a href="${esc(sp.url)}" target="_blank" rel="noopener">Spec sheet</a></div>`:""}</td>
-      <td class="sc-st"><div class="stack">${state(r)==="need"&&canEditSel?`<button class="tag t-need tagbtn" data-markord="${r.id}" data-tip="Mark as ordered">Not ordered ▾</button>`:(state(r)==="site"&&canWrite)?`<button class="tag t-site tagbtn" data-quickloc="${r.id}" data-tip="Move it back to the warehouse">On site ▾</button>`:(state(r)==="recv"&&r.OnHandLocation&&canWrite&&!(r.condition&&r.condition!=="OK"))?`<button class="tag t-recv tagbtn" data-quickloc="${r.id}" data-tip="Change current location">${esc(r.OnHandLocation)} ▾</button>`:tag(state(r),r)}${["ret","gone"].includes(state(r))||!canEditSel?"":""}</div><div class="where">${whereText(r)}</div></td></tr>`};
+      <td class="sc-st">${stHtml(r)}</td></tr>`};
   const schedTable=rows=>`<div class="sc-scroll"><table class="lsched"><thead><tr><th class="sc-pic"><span class="sr">Picture</span></th><th>Item</th><th>Selection</th><th>Manufacturer</th><th>Model or SKU</th><th>Finish</th><th>Size</th><th>Qty</th><th>Install notes</th><th>Where it is</th></tr></thead><tbody>${rows.map(rowHtml).join("")}</tbody></table></div>`;
   const byRoom=rows=>{const rs=[...new Set(rows.map(i=>i.Location||"No room set"))].sort((a,b)=>roomRank(a)-roomRank(b)||a.localeCompare(b));
     return rs.map(rm=>`<h5 class="sc-room">${esc(rm)}</h5>${schedTable(rows.filter(i=>(i.Location||"No room set")===rm))}`).join("")};
@@ -1926,6 +1962,11 @@ function overview(){
   lastKeys=groups.map(ck);
   /* LC v38 (Byron, 2026-12-08): no Archive on the Overview. Archiving and bringing back happen in the Admin panel (the Admin switch in
      the top bar, lib/selections-nav.js). */
+  if(job!=="All") return (isArch(job)?`<div class="archbanner">This project is archived. Everything is still here to look back on. An admin can bring it back from the Admin switch in the top bar.</div>`:"")+`<div class="ledger single">${led}</div>
+  <div class="toolbar sheetbar"><h4 class="sheethead">Selection sheet</h4><span class="sp"></span>${canEditSel?`<button class="btn small" data-additem>+ Add item</button>`:""}
+  <div class="more"><button class="btn ghost small" data-more aria-haspopup="menu" aria-expanded="${moreOpen}">More ▾</button>${moreOpen?`<div class="menu" role="menu">
+    <button role="menuitem" data-view="receipts">Receipts</button>
+    <button role="menuitem" data-export>Export to Excel</button></div>`:""}</div></div>`;
   return (isArch(job)?`<div class="archbanner">This project is archived. Everything is still here to look back on. An admin can bring it back from the Admin switch in the top bar.</div>`:"")+`<p class="lede">Green means it's in. Rough-in items sit at the top because they have to arrive before walls close.</p>
   <div class="ledger ${job!=="All"?"single":""}">${led}</div>
   ${roomF?`<div class="roomchip">Showing <b>${esc(roomF)}</b> only <button data-roomclear aria-label="Show all install locations">×</button></div>`:""}
