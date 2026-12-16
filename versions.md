@@ -11,7 +11,7 @@ Last updated: 2026-12-15
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1208 |
+| Project Pipeline | `project-pipeline.html` | v1209 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-16** — Project Pipeline v1208 → v1209: removed a dead call to `buildOvStrip()` in `buildProjTimeline()`, surfaced by the new `scripts/check-script.sh` delivery check (v1208's eslint no-undef addition). `buildOvStrip` never existed in this file — the per-row `ovTimeoff` time-off overlay it belonged to was dead code, since no call site ever passed `ovTimeoff` anything but `undefined`/`null`, and the real time-off overlay (the `.timeoff-overlay-cap` + `appendTimeoffStrips()`/`renderTimeoffOverlay()` system, rendered once per person group, not per project row) already does this job. Removed the unreachable block; `ovTimeoff` stays an accepted-but-unused parameter for call-site compat, same as `grpNudgeY` already was.
 
 - **2026-12-16** — Project Pipeline v1207 → v1208: fixed "Folder scan failed — openB is not defined" on the Scope Outline (and other Doc Linker) recovery popover, per Byron. Real scoping bug in `_dlRecoveryUI()`: the Browse button (`openB`) was declared `const` inside an `if(!_noFolder)` block, then referenced again just outside it (`pasteB`'s style, reusing `openB.style.cssText`) — out of scope the moment that block closed, throwing on every non-Trello type (so, every real case: Scope Outline, Matterport, etc.), caught by the surrounding try/catch and misreported as a scan failure. Both buttons used the identical style string anyway, so it's hoisted once now instead of referenced cross-scope. The recovery UI (Browse folder / Paste link) now actually renders when no file is found, instead of this error.
 
