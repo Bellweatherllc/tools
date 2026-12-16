@@ -61,6 +61,10 @@ Same idea, smaller field. With Admin on, **Target Investment** becomes a single 
 
 There's no required format — write it the way you'd say it out loud. It autosaves the same way Scope of Work does — no Save button here either.
 
+### Sales Pictures
+
+Pictures and video are uploaded from Projects Manager — LOD never uploads, only shows the same gallery. With Admin on, you can **delete** a picture (the × in its corner) and **reorder** them — drag a tile to a new spot, or use the ‹ › arrows that appear on hover. Deleting removes it from the shared library entirely, not just from LOD — Projects Manager and anywhere else that shows these pictures loses it too. With Admin off, the gallery is view-only: click a picture to see it larger.
+
 ### Requesting assessments (Requested Assessors)
 
 Below Address, CA Value, and Target Investment in the setup area, **Requested Assessors** tracks who's been asked to weigh in on a project and gives you a one-click way to actually ask them.

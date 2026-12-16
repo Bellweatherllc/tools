@@ -100,6 +100,14 @@
   .sales-pic-fig{position:relative;}
   .sales-pic-video-badge{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
   .sales-pic-video-badge span{width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;}
+  .sales-pic-del{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--red);color:white;border:2px solid var(--white);font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .sales-pic-del:hover{background:#962e2e;}
+  .sales-pic-reorder{position:absolute;bottom:3px;width:20px;height:20px;border-radius:4px;background:rgba(0,0,0,.55);color:white;border:none;font-size:13px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .sales-pic-reorder:hover{background:rgba(0,0,0,.8);}
+  .sales-pic-reorder-up{left:3px;}
+  .sales-pic-reorder-down{right:3px;}
+  .sales-pic-fig.is-dragging{opacity:.4;}
+  .sales-pic-fig.drag-over{outline:2px dashed var(--navy);outline-offset:3px;}
   .rt-btn{min-width:30px;height:28px;padding:0 8px;border:1.5px solid var(--cloud);background:var(--white);border-radius:5px;font-size:12px;color:var(--navy);cursor:pointer;}
   .rt-btn:hover{background:var(--snow);}
   /* v78: Assess split layout — Scope (left, pinned) vs. ratings/notes/submit
@@ -384,7 +392,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v97</span>
+      <span class="header-version">v99</span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -693,7 +701,7 @@ function toggleAdminMode(){
   renderAssessBlocks();
   const selectedId = document.getElementById('assess-project')?.value;
   const proj = selectedId && spProjects.find(p=>p.id===selectedId);
-  if(proj){ renderScopeOfWork(proj); renderClientProfile(proj); renderTargetInvestment(proj); renderRequestedAssessors(proj); }
+  if(proj){ renderScopeOfWork(proj); renderClientProfile(proj); renderTargetInvestment(proj); renderRequestedAssessors(proj); renderSalesPictures(proj); }
 }
 
 // ══════════════════════════════════════════════════ TABS ═══════
@@ -1651,12 +1659,15 @@ function renderClientProfile(proj){
     : '<p style="color:var(--silver)">Waiting on Client Profile to be completed.</p>';
 }
 
-// Sales Pictures — read-only gallery, uploaded from core-projects-manager.html into
-// the CORE_SalesPictures document library. LOD never uploads or deletes, only
-// displays. Field names (ProjectId-like, optional SortOrder-like) are discovered at
-// runtime rather than hardcoded — see core-projects-manager.html's salesPicturesFields()
-// for why: a column's real internal name can differ from what it was typed as, and
-// naming a nonexistent field in $select/$filter fails the whole request.
+// Sales Pictures — gallery against the same CORE_SalesPictures document library
+// core-projects-manager.html uploads into. LOD still never uploads (that stays in
+// Projects Manager); Admin mode here can delete and reorder, same as Projects
+// Manager's own v77 delete/reorder (deleteSalesPicture/reorderSalesPicture below
+// mirror that file's functions of the same name). Field names (ProjectId-like,
+// optional SortOrder-like) are discovered at runtime rather than hardcoded — see
+// core-projects-manager.html's salesPicturesFields() for why: a column's real
+// internal name can differ from what it was typed as, and naming a nonexistent
+// field in $select/$filter fails the whole request.
 let _salesPicsFields = null;
 async function salesPicturesFields(){
   if(_salesPicsFields) return _salesPicsFields;
@@ -1688,7 +1699,7 @@ async function renderSalesPictures(proj){
     const items = (data.value || []).slice().sort((a,b)=>(sort?(a.fields?.[sort]||0)-(b.fields?.[sort]||0):0));
     empty.style.display = items.length ? 'none' : '';
     if(!items.length) empty.textContent = 'No sales pictures uploaded yet.';
-    for(const it of items){
+    items.forEach((it, idx) => {
       const d = it.driveItem || {};
       const fig = document.createElement('div'); fig.className = 'sales-pic-fig';
       const img = document.createElement('img');
@@ -1700,13 +1711,79 @@ async function renderSalesPictures(proj){
         const badge = document.createElement('div'); badge.className = 'sales-pic-video-badge'; badge.innerHTML = '<span>&#9658;</span>';
         fig.appendChild(badge);
       }
+      if(adminMode){
+        const del = document.createElement('button'); del.className = 'sales-pic-del'; del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label','Delete'); del.setAttribute('data-tip','Delete');
+        del.addEventListener('click', e => { e.stopPropagation(); deleteSalesPicture(proj, it.id); });
+        fig.appendChild(del);
+        if(sort){
+          if(idx > 0){
+            const up = document.createElement('button'); up.className = 'sales-pic-reorder sales-pic-reorder-up'; up.type = 'button'; up.textContent = '‹'; up.setAttribute('aria-label','Move earlier'); up.setAttribute('data-tip','Move earlier');
+            up.addEventListener('click', e => { e.stopPropagation(); reorderSalesPicture(proj, items, idx, idx-1); });
+            fig.appendChild(up);
+          }
+          if(idx < items.length-1){
+            const dn = document.createElement('button'); dn.className = 'sales-pic-reorder sales-pic-reorder-down'; dn.type = 'button'; dn.textContent = '›'; dn.setAttribute('aria-label','Move later'); dn.setAttribute('data-tip','Move later');
+            dn.addEventListener('click', e => { e.stopPropagation(); reorderSalesPicture(proj, items, idx, idx+1); });
+            fig.appendChild(dn);
+          }
+          // Drag and drop as the primary way to reorder — the ‹ › buttons stay as a
+          // precise/keyboard-reachable fallback, since HTML5 drag doesn't work well on
+          // touch devices. Same approach as core-projects-manager.html's v77 gallery.
+          fig.draggable = true;
+          fig.style.cursor = 'grab';
+          fig.addEventListener('dragstart', e => {
+            e.dataTransfer.setData('text/plain', String(idx));
+            e.dataTransfer.effectAllowed = 'move';
+            fig.classList.add('is-dragging');
+          });
+          fig.addEventListener('dragend', () => {
+            fig.classList.remove('is-dragging');
+            grid.querySelectorAll('.sales-pic-fig').forEach(f => f.classList.remove('drag-over'));
+          });
+          fig.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; fig.classList.add('drag-over'); });
+          fig.addEventListener('dragleave', () => fig.classList.remove('drag-over'));
+          fig.addEventListener('drop', e => {
+            e.preventDefault();
+            fig.classList.remove('drag-over');
+            const fromIdx = Number(e.dataTransfer.getData('text/plain'));
+            if(Number.isNaN(fromIdx) || fromIdx === idx) return;
+            reorderSalesPicture(proj, items, fromIdx, idx);
+          });
+        }
+      }
       grid.appendChild(fig);
       salesPicThumbUrl(it.id).then(url => { if(url) img.src = url; }).catch(()=>{});
-    }
+    });
   } catch(e){
     empty.textContent = 'Couldn’t load sales pictures — ' + (e.message || e);
     empty.style.display = '';
   }
+}
+async function deleteSalesPicture(proj, listItemId){
+  try{
+    await graphFetch(`${SP_CONFIG.salesPicturesUrl}/${listItemId}`, {method:'DELETE'});
+  } catch(e){
+    showToast('Delete failed — ' + (e.message || e));
+  }
+  renderSalesPictures(proj);
+}
+// Swaps SortOrder between two positions (1,2,3... reassigned by position — simplest
+// correct behavior, avoids needing gaps or renumbering logic for an occasional
+// reorder). Same approach as core-projects-manager.html's reorderSalesPicture().
+async function reorderSalesPicture(proj, items, fromIdx, toIdx){
+  const {sort} = await salesPicturesFields();
+  if(!sort) return;
+  const reordered = items.slice();
+  const [moved] = reordered.splice(fromIdx, 1);
+  reordered.splice(toIdx, 0, moved);
+  try{
+    await Promise.all(reordered.map((it, i) =>
+      graphFetch(`${SP_CONFIG.salesPicturesUrl}/${it.id}/fields`, {method:'PATCH', body:JSON.stringify({[sort]: i})})
+    ));
+  } catch(e){
+    showToast('Reorder failed — ' + (e.message || e));
+  }
+  renderSalesPictures(proj);
 }
 // Preview lightbox — same pattern as core-projects-manager.html's.
 let _salesPicLightbox = null;
@@ -2016,6 +2093,16 @@ function scheduleAutosave(){
 async function autosaveDraft(){
   const projectId = document.getElementById('assess-project').value;
   if(!projectId || projectId === MOCK_PROJECT_ID || !currentUser.name) return;
+  // checkForExistingAssessment() is mid-lookup for this same project — currentDraftId
+  // is null right now not because there's no prior record, but because it hasn't
+  // finished checking yet. An autosave firing in that gap (the 25s heartbeat, or a
+  // debounced save from typing/clicking right after reopening the project) would
+  // see no currentDraftId and POST a brand-new row, duplicating whatever record
+  // the lookup is about to find and restore — exactly how Caleb ended up with an
+  // all-null-scores row shadowing his real FAVA submission. Skip this tick; the
+  // lookup finishing will restore the real row, and the next debounce/heartbeat
+  // tick will save against it correctly.
+  if(_checkingExistingAssessment) return;
   const scores = scrapeFormScores();
   const openNotes = document.getElementById('open-notes').value.trim();
   if(!formHasAnyInput(scores, openNotes)) return; // don't create an empty draft row
@@ -2048,12 +2135,14 @@ async function autosaveDraft(){
 // assessment they already submitted (reopening never shows a blank form when
 // there's something on record — autosave then keeps it current either way,
 // same as any other draft).
+let _checkingExistingAssessment = false;
 async function checkForExistingAssessment(projectId){
   currentDraftId = null;
   currentRowIsSubmitted = false;
   clearTimeout(autosaveTimer);
   updateSubmitClearLabels();
   if(!projectId || projectId === MOCK_PROJECT_ID || !currentUser.name) return;
+  _checkingExistingAssessment = true;
   try {
     const url = `${SP_CONFIG.assessmentsUrl}?$expand=fields&$select=id,fields&$filter=fields/ProjectId eq '${projectId}' and fields/AssessorName eq '${encodeURIComponent(currentUser.name)}'&$top=1`;
     const data = await graphFetch(url, {'Prefer':'HonorNonIndexedQueriesWarningMayFailRandomly'});
@@ -2073,6 +2162,8 @@ async function checkForExistingAssessment(projectId){
     // blank form — exactly what made Caleb's FAVA assessment look unfilled
     // even though his submission was still on record. Now it says so.
     showToast('Could not check for an existing assessment — ' + e.message);
+  } finally {
+    _checkingExistingAssessment = false;
   }
 }
 
