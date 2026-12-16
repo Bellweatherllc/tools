@@ -36,7 +36,7 @@ Last updated: 2026-12-15
 | Selections · Design | `selections/design.html` | v117 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v44 |
+| Selections · LC | `selections/lc-portal.html` | v45 |
 | Selections · Field Mechanic | `selections/field-view.html` | v42 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v22 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-16** — Selections · LC v44 → v45, per Byron: the Overview's item list takes the design of the Design screen's Schedules. Each category is a "… Schedule" card with its rooms as sub-heads and a table of Item, Selection, Manufacturer, Model or SKU, Finish, Size, Qty and Install notes (plus Spec sheet), from the chosen option: Design's approval first, else BuilderTrend's Selected choice; the details come from the choice's DesignData (now in LC's `$select` for `CORE_SelectionChoices`). LC keeps its own last column, Where it is, with the status menus (Not ordered ▾, bay ▾, On site ▾) and dates; search, Sort, Show, More and bulk select unchanged. Other sorts (room, current location, timeline) show one table per group. Wide tables scroll inside their card on a phone.
 - **2026-12-16** — Selections · LC v43 → v44: v43 undone, per Byron (it misread the request). The Overview's Timeline is back exactly as in v42.
 - **2026-12-16** — Selections · LC v42 → v43, per Byron: the Overview's Timeline takes the design of the Design screen's rounds header (the client's Selection sheet). A "Next:" line (the next stage, its start date, how soon, how many of its items are still to come), then one stop per stage on a line: name in small capitals, "Started" or "Starts" with the date, and "X of Y in hand" (received, on site, installed, owner or electrician supplied). A stage that has started gets a ✓, the next one is ringed, later ones are grey, undated ones dashed with "Set date". A started stage with items still not in hand shows its date in red. Clicking a stage still sets its date; Edit schedule unchanged. Counts are live, nothing stored.
 - **2026-12-16** — Levels of Development v98 → v99: per Byron, Sales Pictures' gallery (`CORE_SalesPictures`, same library/data as Projects Manager) gained Admin-only **delete** and **reorder** (drag-and-drop plus ‹ › fallback buttons), ported directly from `core-projects-manager.html`'s v77 implementation (`deleteSalesPicture`/`reorderSalesPicture`, same functions by the same names, same `SortOrder` field). Upload stays Projects Manager-only — not requested here. Manual gets a new Sales Pictures section under Part II.
