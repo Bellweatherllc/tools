@@ -573,7 +573,7 @@
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <script src="lib/sherpa-auth.js"></script>
   <script>
-  const CORE_VERSION = 'v51';
+  const CORE_VERSION = 'v52';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -1289,12 +1289,12 @@
   document.getElementById('cfOv').addEventListener('click', function(e) { if (e.target === this) closeConfirm(false, true); });
 
   let toastTimer = null;
-  function showToast(msg) {
+  function showToast(msg, ms) {
     const t = document.getElementById('toast');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
   }
 
   function flagField(id, msg) {
@@ -1525,7 +1525,7 @@
   const SP_CACHE = 'bw-tool-index-sp-cache-v1';
   const THUMB_MAX = 45000;   // characters of data URL; well inside a multi-line text column
 
-  const sp = { connected: false, listExists: null, items: {}, roster: [], error: '' };
+  const sp = { connected: false, listExists: null, items: {}, roster: [], error: '', cols: new Set() };
   let pendingThumb;          // undefined = unchanged, '' = removed, data URL = new image
   let pendingFit = null;     // fit being edited in the pop-up
 
@@ -1568,17 +1568,24 @@
       list: { template: 'genericList' },
     }) });
     sp.listExists = true;
-    sp.hasFitCol = true;
-    sp.hasLayoutCol = true;
+    sp.cols = new Set(['Title'].concat(Object.keys(TILE_COLS)));
     document.getElementById('createListBtn').hidden = true;
     setConn('SharePoint', 'on');
   }
 
   // Lists made before v48 have no ThumbFit column: add it the first time a fit is saved
-  async function ensureFitColumn() {
-    if (sp.hasFitCol) return;
-    await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/columns`, { method: 'POST', body: JSON.stringify({ name: 'ThumbFit', text: {} }) });
-    sp.hasFitCol = true;
+  // CORE_ToolTiles columns this page uses. A list made by hand, or by an older
+  // version, may lack some: reads ask only for columns that exist, and a missing
+  // column is created the first time something is saved to it.
+  const NOTE_COL = { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 };
+  const TILE_COLS = { EditorEmail: { text: {} }, Thumbnail: { text: NOTE_COL }, ThumbFit: { text: {} }, Layout: { text: NOTE_COL } };
+
+  async function ensureColumns(names) {
+    for (const name of names) {
+      if (sp.cols.has(name)) continue;
+      await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/columns`, { method: 'POST', body: JSON.stringify(Object.assign({ name }, TILE_COLS[name])) });
+      sp.cols.add(name);
+    }
   }
 
   function safeThumb(d) {
@@ -1591,9 +1598,15 @@
   }
 
   function setConn(label, cls) {
-    document.getElementById('connLabel').textContent = label;
+    const el = document.getElementById('connLabel');
+    el.textContent = label;
+    el.style.cursor = cls === 'bad' ? 'pointer' : '';
     document.getElementById('connDot').className = 'topbar-conn-dot' + (cls ? ' ' + cls : '');
   }
+
+  document.getElementById('connLabel').addEventListener('click', () => {
+    if (sp.error) showToast('SharePoint: ' + sp.error, 9000);
+  });
 
   async function gAll(url) {
     let out = [], next = url;
@@ -1631,9 +1644,8 @@
         gAll(`${LISTS}/${TILE_LIST}/columns?$select=name`)
           .then(cols => {
             sp.listExists = true;
-            sp.hasFitCol = cols.some(c => c.name === 'ThumbFit');
-            sp.hasLayoutCol = cols.some(c => c.name === 'Layout');
-            const sel = 'Title,EditorEmail,Thumbnail' + (sp.hasFitCol ? ',ThumbFit' : '') + (sp.hasLayoutCol ? ',Layout' : '');
+            sp.cols = new Set(cols.map(c => c.name));
+            const sel = ['Title'].concat(Object.keys(TILE_COLS).filter(n => sp.cols.has(n))).join(',');
             return gAll(`${LISTS}/${TILE_LIST}/items?$expand=fields($select=${sel})&$top=999`);
           })
           .catch(e => { if (e && e.status === 404) { sp.listExists = false; return []; } throw e; }),
@@ -1663,8 +1675,8 @@
       render();
     } catch (e) {
       console.error(e);
-      sp.error = (e && (e.status ? 'HTTP ' + e.status : e.message)) || 'unknown error';
-      setConn('SharePoint error', 'bad');
+      sp.error = ((e && e.status ? 'HTTP ' + e.status + ': ' : '') + ((e && e.message) || 'unknown error')).slice(0, 300);
+      setConn('SharePoint error — click for details', 'bad');
     }
   }
 
@@ -1692,7 +1704,7 @@
 
   async function spSaveTile(tileId, editor, thumb, fit) {
     await ensureTileList();
-    if (fit !== undefined) await ensureFitColumn();
+    await ensureColumns(['EditorEmail'].concat(thumb !== undefined ? ['Thumbnail'] : [], fit !== undefined ? ['ThumbFit'] : []));
     const cur = sp.items[tileId];
     const fields = { EditorEmail: editor || '' };
     if (thumb !== undefined) fields.Thumbnail = thumb || '';
@@ -1796,17 +1808,10 @@
     publishTimer = setTimeout(() => publishLayout(false), 600);
   }
 
-  async function ensureLayoutColumn() {
-    if (sp.hasLayoutCol) return;
-    await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/columns`, { method: 'POST', body: JSON.stringify({
-      name: 'Layout', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } }) });
-    sp.hasLayoutCol = true;
-  }
-
   async function publishLayout(announce) {
     try {
       await ensureTileList();
-      await ensureLayoutColumn();
+      await ensureColumns(['Layout']);
       let by = '';
       try { by = ((SherpaAuth.getAccount() || {}).username || '').toLowerCase(); } catch (e) {}
       const data = { v: 1, at: new Date().toISOString(), by, baseUrl: state.baseUrl || '', sections: state.sections,
