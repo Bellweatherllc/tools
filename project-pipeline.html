@@ -3497,7 +3497,7 @@ table.ops-table{width:auto;border-collapse:separate;border-spacing:0;font-varian
     </div>
     <div class="auth-version" id="authVersionBadge"></div>
     <div class="auth-spinner" id="authSpinner"></div>
-    <button class="auth-sign-in" id="authSignInBtn" onclick="doSignIn()">Sign in with Microsoft</button>
+    <button class="auth-sign-in" id="authSignInBtn" onclick="location.reload()">Reload</button>
     <div class="auth-status" id="authStatus"></div>
   </div>
 </div>
@@ -3752,13 +3752,14 @@ table.ops-table{width:auto;border-collapse:separate;border-spacing:0;font-varian
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"></script>
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script>
 // ── v871: the version lives here and nowhere else ───────────────────────────
 // It used to be parsed out of <title>, but the tab now reads "Project Pipeline"
 // with no version in it. Everything downstream — both badges, the console log
 // tag, the snapshot stamp — reads this constant. Bump this one line per release.
-const CORE_VERSION = 'v1210';
+const CORE_VERSION = 'v1211';
 // Stamp the version badges the moment the constant exists — the auth overlay
 // shows before init runs, and the splash must always carry the version (the
 // overlay blocks the topbar when testing locally). Markup badges are empty by
@@ -12439,9 +12440,7 @@ function buildAll(){
   });
 }
 // ════════════════════════════════════════════════  MSAL / AUTH
-const MSAL_CLIENT_ID = '84b37f0e-b149-4089-9bdc-fc654715db23';
-const MSAL_TENANT    = 'ff0e3f46-615a-4a22-8a80-4bb83d627785';
-const SP_SCOPES      = ['https://graph.microsoft.com/Sites.ReadWrite.All','https://graph.microsoft.com/User.Read','https://graph.microsoft.com/Calendars.ReadWrite']; // v1023
+const SP_SCOPES      = ['https://graph.microsoft.com/Sites.ReadWrite.All','https://graph.microsoft.com/Calendars.ReadWrite']; // v1023 Calendars (me/events); v1211 User.Read dropped (unused)
 const BWC_SITE       = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -12494,14 +12493,15 @@ const BWC_SITE       = 'https://graph.microsoft.com/v1.0/sites/bellweather.share
 })();
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const msalApp = new msal.PublicClientApplication({
-  auth:{
-    clientId: MSAL_CLIENT_ID,
-    authority: 'https://login.microsoftonline.com/' + MSAL_TENANT,
-    redirectUri: location.origin + location.pathname
-  },
-  cache:{ cacheLocation:'localStorage', storeAuthStateInCookie:false }
-});
+// v1211: sign-in is the shared lib/sherpa-auth.js — the shared CORE app, one sign-in across every
+// tool, and the shared sign-in screen (SherpaAuth.showGate). msalApp is kept only as a read-only
+// view of that session, so the many msalApp.getActiveAccount()/getAllAccounts() call sites stay as they were.
+const _authReady = SherpaAuth.init();
+const msalApp = {
+  getActiveAccount(){ try{ return SherpaAuth.getAccount(); }catch(_){ return null; } },
+  getAllAccounts(){ const a=msalApp.getActiveAccount(); return a?[a]:[]; },
+  setActiveAccount(){},
+};
 
 // v957: MSAL can leave a stale "interaction in progress" flag in browser storage when
 // a redirect round-trip doesn't return cleanly (e.g. sign-out landing on Microsoft's
@@ -12525,26 +12525,6 @@ function _clearStaleMsalInteraction(){
   return n;
 }
 
-function doSignIn(_isRetry){
-  const btn=document.getElementById('authSignInBtn');
-  const spinner=document.getElementById('authSpinner');
-  if(btn) btn.disabled=true;
-  if(spinner) spinner.style.display='block';
-  setAuthStatus('Signing in…');
-  msalApp.loginRedirect({scopes:SP_SCOPES})
-    .catch(e=>{
-      // Stale flag from a broken earlier round-trip: clear it and retry once.
-      if(!_isRetry&&(e.errorCode==='interaction_in_progress'||String(e.message||'').includes('interaction_in_progress'))){
-        _clearStaleMsalInteraction();
-        doSignIn(true);
-        return;
-      }
-      setAuthStatus('Sign-in failed: '+e.message,true);
-      if(btn) btn.disabled=false;
-      if(spinner) spinner.style.display='none';
-    });
-}
-
 function setAuthStatus(msg,isError){
   const el=document.getElementById('authStatus');
   if(el){ el.textContent=msg; el.style.color=isError?'#f87171':'rgba(255,255,255,.45)'; }
@@ -12556,29 +12536,17 @@ function hideAuthOverlay(){
 
 let graphToken=null; // cached access token — kept fresh by getToken(); used by the synchronous beforeunload flush
 async function getToken(){
-  const acct=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-  if(!acct) throw new Error('No account — sign in first');
+  await _authReady;
   try{
-    const r=await msalApp.acquireTokenSilent({scopes:SP_SCOPES,account:acct});
-    graphToken=r.accessToken;
-    try{ sessionStorage.removeItem('pp-auth-redirects'); }catch(_){} // v839: healthy — reset the loop counter
-    return r.accessToken;
+    // v1211: SherpaAuth acquires silently, with a popup fallback (never a redirect, so no sign-in loop).
+    const t=await SherpaAuth.getToken(SP_SCOPES);
+    graphToken=t;
+    return t;
   }catch(e){
-    console.error('[auth] silent token failed:',e.errorCode||e.name||'',e.message||e);
-    // v839: only interaction-type failures justify a redirect. Redirecting on ANY failure
-    // (network blip, config error, account mismatch) created an infinite sign-in loop.
-    const interactive=(typeof msal!=='undefined'&&msal.InteractionRequiredAuthError&&e instanceof msal.InteractionRequiredAuthError)
-      ||/interaction_required|login_required|consent_required/i.test(e.errorCode||'');
-    let laps=0; try{ laps=parseInt(sessionStorage.getItem('pp-auth-redirects')||'0',10)||0; }catch(_){}
-    if(!interactive||laps>=3){
-      const why=(e.errorCode||e.name||'unknown')+': '+(e.message||'');
-      setAuthStatus((laps>=3?'Sign-in loop stopped after 3 attempts \u2014 ':'Authentication error \u2014 ')+why,true);
-      const ov=document.getElementById('authOverlay'); if(ov) ov.style.display='flex';
-      throw e;
-    }
-    try{ sessionStorage.setItem('pp-auth-redirects',String(laps+1)); }catch(_){}
-    await msalApp.acquireTokenRedirect({scopes:SP_SCOPES,account:acct});
-    throw new Error('Redirecting for token…');
+    console.error('[auth] token failed:',e.errorCode||e.name||'',e.message||e);
+    setAuthStatus('Authentication error \u2014 '+(e.errorCode||e.name||'unknown')+': '+(e.message||''),true);
+    const ov=document.getElementById('authOverlay'); if(ov) ov.style.display='flex';
+    throw e;
   }
 }
 async function graphGet(url){
@@ -14012,30 +13980,19 @@ if(PROD_PANEL_OPEN&&PANEL_ACTIVE_SECTION){ const pp=document.getElementById('pro
 }
 
 // ── On page load: check for existing session ──
-msalApp.handleRedirectPromise().then(resp=>{
-  if(resp&&resp.account) msalApp.setActiveAccount(resp.account);
-  const acct=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-  if(acct){
-    msalApp.setActiveAccount(acct);
+// v1211: SherpaAuth.init() handles the redirect's return (a stale redirect error with a cached
+// account still signs in). Signed out → the shared sign-in screen. #authOverlay now only shows
+// load and token errors, with a Reload button.
+_authReady.then(()=>{
+  if(SherpaAuth.isSignedIn()){
     initFromSharePoint();
   } else {
-    _clearStaleMsalInteraction(); // at the overlay, any interaction flag is stale
-    const ov=document.getElementById('authOverlay'); if(ov) ov.style.display='flex';
+    _clearStaleMsalInteraction(); // at the sign-in screen, any interaction flag is stale
+    SherpaAuth.showGate({ tool:'Project Pipeline', version:CORE_VERSION });
   }
 }).catch(e=>{
-  // handleRedirectPromise can catch stale redirect errors from a previous failed auth
-  // attempt (e.g. when MSAL's own localStorage writes were blocked in an earlier version).
-  // If MSAL already has a valid cached account, proceed normally rather than blocking on sign-in.
-  const acctOnErr=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-  if(acctOnErr){
-    msalApp.setActiveAccount(acctOnErr);
-    console.warn('[auth] handleRedirectPromise caught error but valid account found — proceeding:',e.message);
-    initFromSharePoint();
-  } else {
-    _clearStaleMsalInteraction(); // at the overlay, any interaction flag is stale
-    setAuthStatus('Auth error: '+e.message,true);
-    const ov=document.getElementById('authOverlay'); if(ov) ov.style.display='flex';
-  }
+  setAuthStatus('Auth error: '+e.message,true);
+  const ov=document.getElementById('authOverlay'); if(ov) ov.style.display='flex';
 });
 
 // ════════════════════════════════════════════════  SELECTION
@@ -14125,8 +14082,7 @@ function applyAdminEligibility(){
 }
 function bwSignOut(){
   try{
-    const acct=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-    msalApp.logoutRedirect({account:acct||undefined,postLogoutRedirectUri:location.origin+location.pathname});
+    SherpaAuth.signOut(); // v1211: shared sign-in — signs out of every CORE tool in this browser
   }catch(e){
     console.warn('[auth] sign-out failed, clearing session locally:',e);
     try{ sessionStorage.clear(); }catch(_e){}

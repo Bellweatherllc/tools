@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg?v=6">
 <link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script src="lib/scope-ai.js"></script>
 <style>
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}
@@ -65,8 +66,6 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 .header-right{display:flex;align-items:center;gap:14px;}
 .conn-dot{width:8px;height:8px;border-radius:50%;background:var(--teak);flex-shrink:0;transition:background 0.3s;}
 .conn-label{font-size:11px;font-weight:600;letter-spacing:0.5px;color:var(--teak);white-space:nowrap;transition:color 0.3s;}
-.btn-signin{font-size:11px;padding:5px 14px;color:rgba(255,255,255,0.85);border:1.5px solid rgba(255,255,255,0.3);border-radius:6px;cursor:pointer;font-weight:600;background:none;font-family:'TT Norms Pro',sans-serif;}
-.btn-signin:hover{background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.5);}
 .ver-badge{font-size:10px;font-weight:700;color:#ef4444;letter-spacing:0.5px;}
 
 /* ── ADMIN TOGGLE ── */
@@ -375,18 +374,6 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 </style>
 </head>
 <body>
-
-<!-- ══ AUTH OVERLAY ══ -->
-<div id="auth-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(38,56,96,0.88);z-index:100;display:none;align-items:center;justify-content:center;">
-  <div style="background:var(--marble);border-radius:12px;padding:48px 56px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.3);max-width:400px">
-    <img src="https://bellweatherllc.github.io/tools/logos/HorizontalLogo-B.svg" style="height:28px;margin-bottom:28px;display:block;margin-left:auto;margin-right:auto" alt="Bellweather">
-    <div style="font-family:&#39;Swear Text&#39;,serif;font-size:22px;color:var(--navy);margin-bottom:6px">Projects Manager</div>
-    <div style="font-size:12px;color:var(--slate);margin-bottom:6px">Sign in to access CORE_Projects</div>
-    <div style="font-size:11px;font-weight:700;color:#ef4444;letter-spacing:0.5px;margin-bottom:28px" id="mgrVerSplash"></div>
-    <button onclick="doSignIn()" style="padding:12px 32px;background:var(--navy);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;width:100%;font-family:&#39;TT Norms Pro&#39;,sans-serif">Sign In with Microsoft</button>
-    <div id="signin-error" style="display:none;margin-top:16px;padding:10px;background:var(--red-bg);color:var(--red);border-radius:6px;font-size:12px"></div>
-  </div>
-</div>
 
 <!-- ══ ADMIN STRIP ══ (above header) -->
 <div class="admin-active-strip" id="admin-strip">✎ Admin mode active — field editing enabled</div>
@@ -1044,9 +1031,6 @@ body{font-family:'TT Norms Pro',sans-serif;background:var(--cotton);color:var(--
 
 // ══════════════════════════════════ CONFIG
 const SP_CONFIG = {
-  clientId: '84b37f0e-b149-4089-9bdc-fc654715db23',
-  tenantId: 'ff0e3f46-615a-4a22-8a80-4bb83d627785',
-  redirectUri: 'https://bellweatherllc.github.io/tools/core-projects-manager.html',
   projectsUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Projects/items?$expand=fields&$select=id,fields&$top=500',
   itemBaseUrl: 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Projects/items',
   columnsUrl:  'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Projects/columns',
@@ -1064,9 +1048,8 @@ const SP_CONFIG = {
 // v59 — single version constant stamps both badges (header + splash overlay)
 // so they can never drift apart. The splash badge matters: the overlay blocks
 // the header when testing locally before sign-in.
-const MGR_VERSION='v90';
-(()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION;
-       const p=document.getElementById('mgrVerSplash'); if(p) p.textContent=MGR_VERSION; })();
+const MGR_VERSION='v91';
+(()=>{ const h=document.getElementById('mgrVerBadge'); if(h) h.textContent=MGR_VERSION; })();
 const CORE_COLUMNS = [
   {key:'ClientName',            label:'Client Name',               type:'text',     req:true},
   {key:'ProjectName',           label:'Project Name',              type:'text'},
@@ -1150,61 +1133,35 @@ function toggleAdmin() {
 }
 
 // ══════════════════════════════════ AUTH
-let msalInstance=null, graphToken=null, allProjects=[], filteredProjects=[];
+// Sign-in is the shared lib/sherpa-auth.js (shared CORE app, redirect, localStorage: one sign-in
+// covers every CORE tool). Signed out → the shared sign-in screen (SherpaAuth.showGate).
+let graphToken=null, allProjects=[], filteredProjects=[];
 let sortCol='ClientName', sortAsc=true, expandedId=null, activeFilters=new Set(['Lead']);
 
-async function initMsal(){
-  if(msalInstance)return;
+async function initAuth(){
   try{
-    msalInstance=new msal.PublicClientApplication({
-      auth:{clientId:SP_CONFIG.clientId,authority:`https://login.microsoftonline.com/${SP_CONFIG.tenantId}`,redirectUri:SP_CONFIG.redirectUri},
-      cache:{cacheLocation:'sessionStorage'}
-    });
-    await msalInstance.initialize();
-    const result=await msalInstance.handleRedirectPromise();
-    if(result)graphToken=result.accessToken;
-    const accounts=msalInstance.getAllAccounts();
-    if(accounts.length>0){
-      try{
-        const resp=await msalInstance.acquireTokenSilent({scopes:['https://graph.microsoft.com/Sites.ReadWrite.All'],account:accounts[0]});
-        graphToken=resp.accessToken;
-        setConnected(true);
-        fetchProjects();
-      }catch(innerE){
-        console.warn('Silent token failed:',innerE);
-        setConnected(false);
-      }
-    }else{
+    await SherpaAuth.init();
+    if(!SherpaAuth.isSignedIn()){
       setConnected(false);
+      SherpaAuth.showGate({ tool:'Projects Manager', version:MGR_VERSION });
+      return;
+    }
+    try{
+      graphToken=await getToken();
+      setConnected(true);
+      fetchProjects();
+    }catch(innerE){
+      console.warn('Token failed:',innerE);
+      setConnected(false);
+      showToast('Couldn\u2019t get a SharePoint token \u2014 '+(innerE.message||innerE));
     }
   }catch(e){
-    console.error('MSAL init error:',e);
+    console.error('Auth init error:',e);
     setConnected(false);
     showToast('Auth init failed — check console. '+e.message);
   }
 }
-async function doSignIn(){
-  try{
-    document.getElementById('signin-error').style.display='none';
-    if(!msalInstance) await initMsal();
-    if(!msalInstance) throw new Error('MSAL failed to initialize — check network or console for details.');
-    await msalInstance.loginRedirect({
-      scopes:['https://graph.microsoft.com/Sites.ReadWrite.All']
-    });
-  }catch(e){
-    console.error('Login failed:',e);
-    const el=document.getElementById('signin-error');
-    el.textContent='Login failed: '+(e.message||'Unknown error');
-    el.style.display='block';
-  }
-}
-async function signIn(){ return doSignIn(); }
-async function getToken(){
-  const accounts=msalInstance.getAllAccounts();
-  if(!accounts.length)throw new Error('Not signed in');
-  const resp=await msalInstance.acquireTokenSilent({scopes:['https://graph.microsoft.com/Sites.ReadWrite.All'],account:accounts[0]});
-  return resp.accessToken;
-}
+async function getToken(){ return SherpaAuth.getToken(); }
 async function graphFetch(url,opts={}){
   if(!graphToken)graphToken=await getToken();
   let resp=await fetch(url,{...opts,headers:{Authorization:`Bearer ${graphToken}`,'Content-Type':'application/json',...(opts.headers||{})}});
@@ -1216,8 +1173,6 @@ function setConnected(on){
   document.getElementById('conn-dot').style.background=on?'var(--green)':'var(--amber)';
   document.getElementById('conn-label').textContent=on?'SharePoint':'Not connected';
   document.getElementById('conn-label').style.color=on?'rgba(255,255,255,0.55)':'var(--amber)';
-  const overlay=document.getElementById('auth-overlay');
-  if(overlay)overlay.style.display=on?'none':'flex';
   if(!on){
     document.getElementById('projects-loading').style.display='none';
     document.getElementById('projects-content').style.display='none';
@@ -2994,14 +2949,7 @@ async function backfillMissingTitles(){
 }
 window.backfillMissingTitles=backfillMissingTitles;
 
-(async()=>{
-  try{await initMsal();}
-  catch(e){
-    const errDiv=document.getElementById('signin-error');
-    if(errDiv){errDiv.textContent='Startup error: '+e.message;errDiv.style.display='block';}
-    console.error('initMsal top-level error:',e);
-  }
-})();
+initAuth();
 
 document.addEventListener('click',e=>{
   const btn=e.target.closest('.delete-proj-btn');

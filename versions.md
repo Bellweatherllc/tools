@@ -11,57 +11,57 @@ Last updated: 2026-12-17
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1210 |
-| Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
+| Project Pipeline | `project-pipeline.html` | v1211 |
+| Projects Manager | `core-projects-manager.html` | v91 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v100 |
-| Intake & Estimating | `intake-estimating.html` | v30 |
+| Intake & Estimating | `intake-estimating.html` | v31 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v19 |
-| Scope Outline Writer | `scope-outline-writer.html` | v14 |
-| CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v7 |
-| Scout Board | `scout-board.html` | v15 |
+| DA Writer | `da-writer.html` | v20 |
+| Scope Outline Writer | `scope-outline-writer.html` | v15 |
+| CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v11 |
+| Sales Photos | `sales-photos.html` | v8 |
+| Scout Board | `scout-board.html` | v16 |
 | **PM Workbook & Budget** | | |
-| PM Workbook | `pm-workbook.html` | v85 |
-| PM Budget Planner | `pm-budget-planner.html` | v70 |
+| PM Workbook | `pm-workbook.html` | v86 |
+| PM Budget Planner | `pm-budget-planner.html` | v71 |
 | Change Order Estimator | `change-order-estimator.html` | v7 |
 | **Finance** | | |
-| Revenue Tracker | `revenue-tracker.html` | v12 |
-| WIP Tracker | `wip-tracker.html` | v32 |
+| Revenue Tracker | `revenue-tracker.html` | v13 |
+| WIP Tracker | `wip-tracker.html` | v33 |
 | **Permits** | | |
-| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v191 |
+| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v192 |
 | **Selections** | | |
-| Selections List Setup | `selections/selections-setup.html` | v18 |
-| Selections · Design | `selections/design.html` | v119 |
+| Selections List Setup | `selections/selections-setup.html` | v19 |
+| Selections · Design | `selections/design.html` | v120 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v48 |
-| Selections · Field Mechanic | `selections/field-view.html` | v42 |
+| Selections · LC | `selections/lc-portal.html` | v49 |
+| Selections · Field Mechanic | `selections/field-view.html` | v43 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
-| Selections · Warehouse | `selections/warehouse.html` | v22 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v9 |
+| Selections · Warehouse | `selections/warehouse.html` | v23 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v10 |
 | Selections (home) | `selections/index.html` | v28 |
-| Selections · Sales | `selections/sales.html` | v28 |
-| Selections · Trades | `selections/trades.html` | v4 |
+| Selections · Sales | `selections/sales.html` | v29 |
+| Selections · Trades | `selections/trades.html` | v5 |
 | **Operations** | | |
-| Fleet Tracker | `fleet-tracker.html` | v4 |
+| Fleet Tracker | `fleet-tracker.html` | v7 |
 | **Analyzers** | | |
-| Project Hours Analyzer | `project-hours-analyzer.html` | v58 |
-| People Analyzer | `people-analyzer.html` | v28 |
+| Project Hours Analyzer | `project-hours-analyzer.html` | v59 |
+| People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
-| CP Process Scoring | `cp-process-scoring.html` | v8 |
-| FBA Matrix | `fba-matrix.html` | v15 |
+| CP Process Scoring | `cp-process-scoring.html` | v9 |
+| FBA Matrix | `fba-matrix.html` | v16 |
 | **SharePoint & Admin** | | |
-| SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
+| SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
-| Team Members | `team-members.html` | v43 |
+| Team Members | `team-members.html` | v44 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
-| CORE System Map | `core-system-map.html` | v22 |
+| CORE System Map | `core-system-map.html` | v23 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
-| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v1 |
+| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v3 |
 
 ## Manuals
 
@@ -94,6 +94,21 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — **Every tool on one sign-in and one sign-in screen** (Byron: same sign-in screen for all tools, no separate logins). Every tool that needs sign-in now goes through `lib/sherpa-auth.js`: the shared app registration `84b37f0e…`, redirect sign-in, `localStorage`. Sign in once and every CORE tool is open, across tabs and browser restarts. Signed out, each shows the shared black screen (`SherpaAuth.showGate`); its own sign-in card, overlay or line is gone. Bumps: CA Writer v17, DA Writer v20, Intake & Estimating v31, Project Messages v11, Scope Outline Writer v15, Sales Photos v8, Fleet Tracker v7, SharePoint Sherpa v15, WIP Tracker v33, Permit & Zoning Tracker v192, Project Pipeline v1211, Revenue Tracker v13, PM Workbook v86, PM Budget Planner v71, Projects Manager v91, People Analyzer v29, Team Members v44, Project Hours Analyzer v59, CP Process Scoring v9, Scout Board v16; Selections Sales v29, Design v120, LC v49, Warehouse v23, Trades v5, Device Viewer v10, Setup v19, Field Mechanic v43.
+  - **No more per-tab sign-in:** Projects Manager, People Analyzer, Team Members, Project Hours Analyzer, CP Process Scoring and Scout Board used `sessionStorage`. People Analyzer's access stays controlled by SharePoint permissions and its role column, not by the login.
+  - **No more popups for sign-in:** CP Process Scoring and Scout Board. SherpaAuth still opens a popup only when a token can't be renewed silently.
+  - **Scout Board is off its own app registration (`c77ac773…`).** Its SharePoint REST calls use the shared app's `AllSites.Manage` token, like CP Process Scoring, People Analyzer and Team Members (CP Process Scoring moved from `.default`). Redirect URI added on the shared app.
+  - **Sales Photos stays identity-only** (`openid`/`profile`, for phones not enrolled in device management): the shared screen signs it in with those scopes and `SherpaAuth.getIdToken()` feeds the Azure Function.
+  - **Field Mechanic** keeps its phone-frame handoff: in the frame, the button sends the whole tab to sign in and returns to the frame.
+  - **Pipeline:** the 3-redirect loop guard is gone, since SherpaAuth never redirects for tokens. Its error overlay stays, with a Reload button. **PM Workbook / Budget Planner** now renew their token on every request instead of failing after about an hour.
+  - **Smaller cleanups:** MSAL is 2.38.0 from alcdn everywhere (it was jsdelivr 2.38.0/2.38.3, unpkg 3.28.0 and jsdelivr v3 in places). Unused `User.Read` scopes dropped. Badges stamped from a constant where they were hard-coded (SharePoint Sherpa, CP Process Scoring, Scout Board, Project Hours Analyzer).
+  - **Unchanged:** usable signed out, with a header Sign in on the same shared app and `localStorage`: Tool Index, Core Roadmap, Levels of Development, Change Order Estimator, Selections home. Sherpa Lookup Tester is a developer page.
+- **2026-12-17** — `lib/sherpa-auth.js`: `getToken(scopes)` for SharePoint REST on the same sign-in (`SherpaAuth.SHAREPOINT_SCOPES`), with one in-flight request per scope set. `signIn({ scopes })` and `showGate({ scopes })` for identity-only sign-in. `getIdToken()`. The sign-in screen clears MSAL's stale "interaction in progress" flag (Pipeline v957's fix, now shared by every tool).
+- **2026-12-17** — Pipeline Manual and Team Members Manual: sign-in wording updated for the shared sign-in. CORE System Map v23 also notes Scout Board on the shared app.
+- **2026-12-17** — **Shared sign-in screen** (Byron: option B, in black). `lib/sherpa-auth.js` gains `SherpaAuth.showGate({ tool, version })` / `hideGate()`: full-screen Limestone `#282828`, Linen monogram, Swear Display tool name, one line, Cotton "Sign in with Microsoft" button, red version. States: ready, "Opening Microsoft…" while redirecting, "Couldn't sign in." after a failed redirect, "You're signed out." after `signOut()`. Fonts and logo load from absolute Pages URLs under their own font-family names, so they don't clash with a tool's own. Existing tools are unaffected until they call it.
+- **2026-12-17** — **FBA Matrix v15 → v16: moved to the shared app registration.** Sign-in now goes through `lib/sherpa-auth.js` (shared CORE app `84b37f0e…`, redirect, `localStorage`) instead of its own registration (`465003c6…`), popup and `sessionStorage`; MSAL v3 from jsdelivr replaced by 2.38.0 from alcdn like every other tool. Signing in to any CORE tool now signs in FBA Matrix too, and Sign out signs out of all of them. Signed out, it shows the new shared sign-in screen; the in-page box now only says "Loading from SharePoint…" or shows a load error. `User.Read` scope dropped (nothing used it). Version badge no longer flashes a stale `v1` before the script stamps it. Needs `https://bellweatherllc.github.io/tools/fba-matrix.html` as an SPA redirect URI on the shared app.
+- **2026-12-17** — CORE System Map v22 → v23: FBA Matrix uses `sherpa-auth`; the old app registration note updated; `sherpa-auth` description mentions `showGate()`.
+- **2026-12-17** — Sign-in Screen prototype v1 → v2: option B shown in black and marked chosen; notes FBA Matrix moved.
 - **2026-12-17** — Sign-in Screen prototype v1 (`prototypes/sign-in.html`, new): inventory of all 34 tools' signed-out screens (screenshots in `prototypes/sign-in-shots/`), grouped by look (7) and by auth setup (5, including Scout Board's and FBA Matrix's separate Azure app registrations), plus three spare options for one shared sign-in screen (A Cotton, B Navy, C In the tool) with tool-name, state and phone-width controls. Prototype only; no live tool changed.
 - **2026-12-17** — Project Pipeline v1209 → v1210: added **Revenue to Date** to the Production screen's weekly revenue popover (click a week cell in the Revenue / Week row), per Byron. Calendar-year cumulative — Jan 1 of the clicked week's year through that week, resetting each new year — matching the "yearRevenue" convention the Production header bar already uses, so it answers "what had we earned by this week" for any week, past or future, not just today. Shows under the existing per-project table (or under the "no active projects" message on a lull week — still worth showing even when that week itself earned nothing).
 - **2026-12-16** — Selections · Design v118 → v119 and LC v47 → v48, per Byron: LC's Overview list for one project is now the Design screen's Selection sheet, the same page framed (`design.html?job=…&embed=sheet`), so grouping (room, category, tier), the status filter, search, room moves, parts (drag right, Tab / Shift+Tab) and drag work as on Design, for the same people. Design's top bar, header and tabs are hidden in the frame; the frame grows to the sheet's height. LC adds one column on the right, "Where it is" (its status button and dates); a click there, or on a row, opens LC's own panels (details, mark ordered, move). After an edit in the sheet LC fetches the project again. The ledger cards stay above; LC keeps + Add item and More (Receipts, Export to Excel). The All-projects overview keeps LC's own list.

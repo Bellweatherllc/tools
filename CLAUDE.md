@@ -12,7 +12,7 @@ Single-file HTML tools for Bellweather Design-Build's internal operations system
 
 - Standalone single-file HTML. All JS and CSS inline. CDN dependencies only. **No build step.**
 - Data lives in SharePoint Lists, reached through the Microsoft Graph API.
-- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getAccount/graph()`. It caches to `localStorage` (one sign-in per browser, across tabs and restarts; changed from `sessionStorage` 2026-11-29) and requires msal-browser to load first.
+- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getIdToken/getAccount/graph()` plus `showGate/hideGate`, the one shared sign-in screen (black, chosen 2026-12-17). Every tool that needs sign-in uses it: signed out, call `SherpaAuth.showGate({ tool, version: CORE_VERSION })` — no tool-specific sign-in markup, and no own MSAL instance or app registration. SharePoint REST tokens: `SherpaAuth.getToken(SherpaAuth.SHAREPOINT_SCOPES)`. It caches to `localStorage` (one sign-in per browser, across tabs and restarts; changed from `sessionStorage` 2026-11-29) and requires msal-browser to load first.
 - Deployed via GitHub Pages at `bellweatherllc.github.io/tools/`.
 
 Three SharePoint locations — don't confuse them:
