@@ -165,7 +165,8 @@
       color: var(--limestone); line-height: 1.25; padding-right: 20px;
     }
     .tile-desc { font-size: 0.8rem; color: var(--mahogany); line-height: 1.55; }
-    .tile-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--linen); display: flex; flex-direction: column; gap: 3px; padding-right: 22px; }
+    .tile-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--linen); display: flex; flex-direction: column; gap: 3px; padding-right: 26px; }
+    body.admin .tile-foot { padding-right: 54px; }
     .tile-url {
       font-size: 0.7rem; color: var(--slate); letter-spacing: 0.02em;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -239,6 +240,30 @@
       padding: 4px; border-radius: 4px; line-height: 1; transition: color 0.15s, background 0.15s;
     }
     .tile-edit:hover { color: var(--navy); background: var(--linen); }
+
+    /* Connections button: bottom-right; sits left of the edit button in admin mode */
+    .tile-conn {
+      position: absolute; bottom: 8px; right: 8px;
+      background: none; border: none; cursor: pointer; color: var(--slate);
+      padding: 4px; border-radius: 4px; line-height: 1; transition: color 0.15s, background 0.15s;
+    }
+    .tile-conn:hover, .tile-conn:focus-visible { color: var(--navy); background: var(--linen); outline: none; }
+    body.admin .tile-conn { right: 34px; }
+
+    /* Connections pop-up */
+    .conn-group { margin-bottom: 18px; }
+    .conn-group:last-child { margin-bottom: 0; }
+    .conn-head { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--slate); margin-bottom: 8px; }
+    .conn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .conn-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 5px;
+      font-size: 0.78rem; color: var(--limestone); background: var(--cotton); border: 1px solid var(--linen);
+      text-decoration: none; white-space: nowrap;
+    }
+    a.conn-chip { color: var(--navy); background: var(--marble); }
+    a.conn-chip:hover { border-color: var(--navy); }
+    .conn-chip small { color: var(--ver-red); font-size: 0.68rem; font-weight: 700; }
+    .conn-empty { font-size: 0.8rem; color: var(--slate); font-style: italic; }
     body.admin .tile-edit { display: block; }
 
     .add-tile-btn {
@@ -456,6 +481,18 @@
     </div>
   </div>
 
+  <!-- ── Connections Modal ── -->
+  <div class="overlay" id="connOv">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="connTitle">
+      <div class="modal-title" id="connTitle">Connections</div>
+      <div id="connBody"></div>
+      <p class="field-note" style="margin-top:18px;">Found automatically in each tool’s code on every update to the site.</p>
+      <div class="modal-foot">
+        <button class="btn btn-sm btn-ghost" onclick="document.getElementById('connOv').classList.remove('open')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Arrange Sections Modal ── -->
   <div class="overlay" id="arrOv">
     <div class="modal">
@@ -487,7 +524,7 @@
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <script src="lib/sherpa-auth.js"></script>
   <script>
-  const CORE_VERSION = 'v44';
+  const CORE_VERSION = 'v45';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -838,6 +875,14 @@
     el.appendChild(name);
     el.appendChild(desc);
     el.appendChild(foot);
+    if (info && ((info.lists || []).length || (info.links || []).length || linkedFrom(manifestKey(tile.url)).length)) {
+      const connBtn = document.createElement('button');
+      connBtn.className = 'tile-conn';
+      connBtn.setAttribute('aria-label', 'Connected lists and tools');
+      connBtn.innerHTML = `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path stroke-linecap="round" d="M8.2 7.3l2.6 8.4M15.8 7.3l-2.6 8.4M8.5 6h7"/></svg>`;
+      connBtn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openConnections(tile); });
+      el.appendChild(connBtn);
+    }
     el.appendChild(editBtn);
 
     // Admin-mode click intercept
@@ -1139,7 +1184,7 @@
   //  Overlay click-to-close
   // ════════════════════════════════════════════════════════════════
 
-  ['tileOv','secOv','buOv','arrOv'].forEach(id => {
+  ['tileOv','secOv','buOv','arrOv','connOv'].forEach(id => {
     document.getElementById(id).addEventListener('click', function(e) {
       if (e.target === this) this.classList.remove('open');
     });
@@ -1231,12 +1276,79 @@
   }
 
   // Tile URL → manifest key: relative path from the repo root, no query/hash.
-  function toolInfo(url) {
+  function manifestKey(url) {
     if (!url) return null;
     let key = url.split('#')[0].split('?')[0];
     key = key.replace(/^https?:\/\/bellweatherllc\.github\.io\/tools\//i, '').replace(/^\.\//, '');
     if (/^https?:/i.test(key) || key.startsWith('/')) return null;
-    return manifest[key] || null;
+    return key;
+  }
+
+  function toolInfo(url) {
+    const key = manifestKey(url);
+    return key ? manifest[key] || null : null;
+  }
+
+  // Pages whose code links to this one
+  function linkedFrom(key) {
+    if (!key) return [];
+    return Object.keys(manifest).filter(k => k !== key && (manifest[k].links || []).includes(key));
+  }
+
+  // A page's display name: its tile label if the index has one, else its filename
+  function pageLabel(key) {
+    const t = Object.values(state.tiles).find(t => manifestKey(t.url) === key);
+    if (t) return t.label;
+    if (manifest[key] && manifest[key].title) return manifest[key].title;
+    return key.replace(/\.html$/, '').replace(/^.*\//, '').replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function openConnections(tile) {
+    const key = manifestKey(tile.url);
+    const info = (key && manifest[key]) || {};
+    const body = document.getElementById('connBody');
+    body.innerHTML = '';
+    document.getElementById('connTitle').textContent = 'Connections · ' + tile.label;
+
+    const group = (title, items, make) => {
+      const g = document.createElement('div');
+      g.className = 'conn-group';
+      const h = document.createElement('div');
+      h.className = 'conn-head';
+      h.textContent = `${title} (${items.length})`;
+      g.appendChild(h);
+      const wrap = document.createElement('div');
+      wrap.className = 'conn-chips';
+      if (!items.length) {
+        const e = document.createElement('span');
+        e.className = 'conn-empty';
+        e.textContent = 'None';
+        wrap.appendChild(e);
+      } else items.forEach(x => wrap.appendChild(make(x)));
+      g.appendChild(wrap);
+      body.appendChild(g);
+    };
+    const listChip = name => {
+      const c = document.createElement('span');
+      c.className = 'conn-chip';
+      c.textContent = name;
+      return c;
+    };
+    const toolChip = k => {
+      const a = document.createElement('a');
+      a.className = 'conn-chip';
+      a.href = resolveUrl(k);
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = pageLabel(k);
+      const v = manifest[k] && manifest[k].version;
+      if (v) { const sm = document.createElement('small'); sm.textContent = v; a.appendChild(sm); }
+      return a;
+    };
+    group('SharePoint lists', info.lists || [], listChip);
+    group('Links to', info.links || [], toolChip);
+    group('Linked from', linkedFrom(key), toolChip);
+    document.getElementById('connOv').classList.add('open');
   }
 
   function fmtModified(iso) {
