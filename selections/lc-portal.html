@@ -889,7 +889,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v48';
+const CORE_VERSION = 'v49';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -948,7 +948,16 @@ const CORE_VERSION = 'v48';
   const docs=new Map();          // 'trips' | 'receipts' → Map(id → data)
   const docSp=new Map();         // 'collection/id' → SharePoint item id
   const jobExtra=new Map();      // job name → extra job fields the LC keeps (address, custom milestones…)
-  function compose(m){ const it={...m.base,...(m.ops.item||{})}; it.id=m.id; return it; }
+  function compose(m){ const it={...m.base,...(m.ops.item||{})}; if(m.base.partOf!==undefined) it.partOf=m.base.partOf; it.id=m.id; return it; }
+  /* v49 (Byron, 2026-12-17): one link between a line and its parts, the Design screen's (DesignData partOf, made by indenting a line on the
+     Selection sheet). LC's "Part of" reads and writes it there; an older LC-only "Goes with" (OpsData) shows only where Design has none. */
+  const ddPart=dd=>Object.prototype.hasOwnProperty.call(dd,'partOf')?(dd.partOf||null):undefined;
+  async function savePartOf(m,v){
+    const r=await g(`${LISTS}/CORE_Selections/items/${m.spId}?$expand=fields($select=DesignData)`);
+    if(!r||!r.fields) throw Object.assign(new Error("Couldn't read this selection's Design details, so nothing was changed"),{code:'unavailable'});   // never overwrite Design's data blind
+    const dd=parseJ(r.fields.DesignData);
+    dd.partOf=v||''; await patch('CORE_Selections',m.spId,{DesignData:JSON.stringify(dd)});
+  }
 
   /* v40: the selections budget (lib/selections-budget.js), the same three numbers the client and Sales see. One row per selection
      with a dollar allowance; approved = a chosen option with a price (as Sales and the clientView function). */
@@ -998,7 +1007,7 @@ const CORE_VERSION = 'v48';
         ownerSupplied:/^owner/i.test(ord), notes:f.Notes||null,
         choices:chs.map(c=>({Title:c.Title,Description:c.Description||''})), spec,
         lineItems:chs.flatMap(c=>liBy.get(c.id)||[]),
-        comments:(coBy.get(String(x.id))||[]).sort((p,q)=>String(q.PostedAt).localeCompare(String(p.PostedAt))) };
+        comments:(coBy.get(String(x.id))||[]).sort((p,q)=>String(q.PostedAt).localeCompare(String(p.PostedAt))), partOf:ddPart(parseJ(f.DesignData)) };
       const m={id,spId:String(x.id),job,base,ops:{item:ops.item||{},checkin:ops.checkin||null},edited:edSet(f.CoreEditedFields),
         allowId:f.AllowanceLookupId!=null?String(f.AllowanceLookupId):null,allowCents:a?num(a.AllowanceCents):null,allowEdited:a?edSet(a.CoreEditedFields):new Set()};
       M.set(id,m);
@@ -1178,9 +1187,10 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
       const job=data.Job; if(!job) throw Object.assign(new Error('New item needs a job'),{code:'invalid'});
       const f={Title:String(data.Title||'New item').slice(0,255),Job:job,DesignKey:id,CoreEditedFields:'',...stamp()}, item={}, cols=[];
       for(const [k,v] of Object.entries(data)){ if(k==='Title'||k==='Job'||k==='id') continue; const col=CANON[k]; if(col){ const cv=colValue(col,v); if(cv!=null){ f[col]=cv; cols.push(col); } } else if(k!=='AllowanceCents'&&!DERIVED.has(k)&&v!==null) item[k]=v; }
+      const np=item.partOf; delete item.partOf; if(np) f.DesignData=JSON.stringify({partOf:np});
       f.CoreEditedFields=['Title',...cols].join(','); f.OpsData=JSON.stringify({item});
       const r=await post('CORE_Selections',f);
-      m={id,spId:String(r.id),job,base:{spId:String(r.id),Job:job,Title:f.Title,Category:data.Category||null,Location:data.Location||null,OrderDate:data.OrderDate||null,LeadTime:data.LeadTime||null,OnHandLocation:data.OnHandLocation||null,DateReceived:data.DateReceived||null,ReceivedBy:data.ReceivedBy||null,notes:data.notes||null,ActualCostCents:num(data.ActualCostCents),SelectionTotalCents:num(data.SelectionTotalCents),AllowanceCents:null,choices:[],lineItems:[],comments:[]},
+      m={id,spId:String(r.id),job,base:{spId:String(r.id),Job:job,partOf:np?np:undefined,Title:f.Title,Category:data.Category||null,Location:data.Location||null,OrderDate:data.OrderDate||null,LeadTime:data.LeadTime||null,OnHandLocation:data.OnHandLocation||null,DateReceived:data.DateReceived||null,ReceivedBy:data.ReceivedBy||null,notes:data.notes||null,ActualCostCents:num(data.ActualCostCents),SelectionTotalCents:num(data.SelectionTotalCents),AllowanceCents:null,choices:[],lineItems:[],comments:[]},
         ops:{item,checkin:null},edited:new Set(['Title',...cols]),allowId:null,allowCents:null,allowEdited:new Set()};
       M.set(id,m);
       if(num(data.AllowanceCents)){ await saveAllowance(m,data.AllowanceCents); }
@@ -1188,6 +1198,9 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
     }
     // update (or set on an existing item, e.g. undo)
     const before={base:clone(m.base),ops:clone(m.ops),edited:new Set(m.edited),removed:m.removed};
+    if(Object.prototype.hasOwnProperty.call(data,'partOf')){ const v=data.partOf||null; data={...data}; delete data.partOf;
+      if(v!==(compose(m).partOf||null)){ await savePartOf(m,v); m.base.partOf=v; }
+      if(m.ops.item&&'partOf' in m.ops.item) delete m.ops.item.partOf; }
     const f={}, cols=[];
     for(const [k,v] of Object.entries(data)){
       if(DERIVED.has(k)&&k!=='AllowanceCents') continue;
@@ -1582,6 +1595,8 @@ let job=(()=>{if(qJob)return qJob;try{return localStorage.getItem("bw-job")||""}
  groupBy=(()=>{try{const g=localStorage.getItem("bw-group")||"cat";return g==="status"?"storage":g}catch(e){return "cat"}})();
 const ORDER=["1F","2F","3F","Primary","Powder","Kitchen","Laundry","Mudroom"];
 const byId=id=>items.find(i=>i.id===id);
+/* v49: the lines an item can be part of, as on the Design screen: same room, not itself a part; none if it has parts of its own */
+const partCands=r=>kidsOf(r.id).length?[]:rawItems.filter(i=>i.id!==r.id&&i.Job===r.Job&&!i.replaced&&!i.partOf&&(i.Location||'')===(r.Location||'')&&state(i)!=='gone').sort((a,b)=>(a.seq??0)-(b.seq??0));
 const kidsOf=id=>items.filter(i=>i.partOf===id&&state(i)!=="gone");
 function rootOf(r){let x=r,n=0;while(x&&x.partOf&&n<5){const p=byId(x.partOf);if(!p)break;x=p;n++}return x}
 const usd=v=>(v<0?"−":"")+(Math.abs(v)/100).toLocaleString(undefined,{style:"currency",currency:"USD",maximumFractionDigits:0});
@@ -1928,7 +1943,7 @@ function overview(){
       <td class="sc-item"><button class="itemlink ${["ret","gone"].includes(state(r))?"struck":""}" data-detail="${r.id}">${esc(r.Title)}</button>${subHead?"":`<div class="sub">${groupBy==="room"?esc(String(r.Category||"").replace(/^\d+\.\s*/,"")):(r.Location?`<button class="roomlink" data-roomf="${esc(r.Location)}" data-tip="Show everything for ${esc(r.Location)}">${esc(r.Location)}</button>`:"No room set")}</div>`}${job==="All"?`<div class="job-chip">${r.Job}</div>`:""}<span class="kindpill ${isMat(r)?"mat":""}">${isMat(r)?"Building material":"Selection"}</span>${r.extra?`<div class="sub">Not in scope</div>`:""}
       ${r.replaced?`<div class="sub swap">Replaced${r.replaceReason?": "+esc(r.replaceReason):""}${r.returnedAt?" · returned "+fmtDate(r.returnedAt):""}${r.returnNote?" · "+esc(r.returnNote):""}</div>`:(r.returnReason?`<div class="sub swap">${r.returnNeeded==="cancel"?"Cancelling":"Returning"}: ${esc(r.returnReason)}${r.returnedAt?" · done "+fmtDate(r.returnedAt):""}</div>`:"")}
       ${r.replaces?`<div class="sub swap">New selection${r.notes?" · "+esc(r.notes):""}</div>`:""}
-      ${r.condition&&r.condition!=="OK"?`<div class="sub swap">${esc(r.condition)}${r.damageNote?": "+esc(r.damageNote):""}</div>`:""}${r.partOf&&byId(r.partOf)?`<div class="sub setline">Goes with <button class="link" data-detail="${r.partOf}">${esc(byId(r.partOf).Title)}</button></div>`:""}${kidsOf(r.id).length?`<div class="sub setline">Set of ${kidsOf(r.id).length+1} · <button class="link" data-detail="${r.id}">see all</button></div>`:""}${filesHtml(r,true)}</td>
+      ${r.condition&&r.condition!=="OK"?`<div class="sub swap">${esc(r.condition)}${r.damageNote?": "+esc(r.damageNote):""}</div>`:""}${r.partOf&&byId(r.partOf)?`<div class="sub setline">Part of <button class="link" data-detail="${r.partOf}">${esc(byId(r.partOf).Title)}</button></div>`:""}${kidsOf(r.id).length?`<div class="sub setline">Set of ${kidsOf(r.id).length+1} · <button class="link" data-detail="${r.id}">see all</button></div>`:""}${filesHtml(r,true)}</td>
       <td>${sp.title||r.type?esc(sp.title||r.type):`<span class="muted">Selection pending</span>`}</td><td>${esc(sp.maker||r.vendor||"")}</td><td>${esc(sp.model||r.sku||"")}</td><td>${esc(sp.finish||r.color||"")}</td><td>${esc(sp.size||"")}</td><td>${esc(r.qty??"")}</td>
       <td>${esc(sp.install||"")}${sp.url?`<div><a href="${esc(sp.url)}" target="_blank" rel="noopener">Spec sheet</a></div>`:""}</td>
       <td class="sc-st">${stHtml(r)}</td></tr>`};
@@ -2149,7 +2164,7 @@ function openChange(id){
 let sheetItem=null, sheetMode=null;
 const INL={Title:["Item"],type:["Type"],color:["Color / finish"],vendor:["Vendor"],sku:["SKU / model #"],qty:["Qty"],LeadTime:["Lead time"],
   OrderDate:["Ordered","date"],UnitPriceCents:["Price each","num"],SubtotalCents:["Subtotal","num"],ShippingCents:["Shipping","num"],TaxCents:["Tax","tax"],SelectionTotalCents:["Total price","num"],AllowanceCents:["Allowance","num"],ActualCostCents:["Actual cost","num"],Location:["Install location"],link:["Product link","url"],status:["Status","status"],notes:["Notes","area"],
-  DateReceived:["Received","date","recv"],OnHandLocation:["Current location","text","recv"],partOf:["Goes with","partof"],needFor:["Needed for","phase"]};
+  DateReceived:["Received","date","recv"],OnHandLocation:["Current location","text","recv"],partOf:["Part of","partof"],needFor:["Needed for","phase"]};
 const STATS=["","Not Started","Options Sent","Awaiting Client","Selected","Approved","Received","Installed"];
 function canInline(k){const d=INL[k];if(!d)return false;return d[2]==="recv"?canWrite:canEditSel}
 function shown(k,r){const v=r[k];const d=INL[k];
@@ -2218,7 +2233,7 @@ function openDetail(id){
   const sec=(t,body)=>body.trim()?`<section class="dsec"><h4>${t}</h4><dl class="details">${body}</dl></section>`:"";
   const hist=[r.receivedAt&&r.ReceivedBy?`Checked in ${fmtTs(r.receivedAt)} by ${who(r.ReceivedBy)}`:"",r.pulledAt?`Pulled ${fmtTs(r.pulledAt)} by ${who(r.pulledBy)}${r.pulledFrom?" from "+esc(r.pulledFrom):""}`:"",r.installedAt?`Installed ${esc(fmtDate(r.installedAt))}${r.installedBy?" by "+who(r.installedBy):""}`:""].filter(Boolean);
   const setHtml=(()=>{const root=rootOf(r);const set=[root,...items.filter(i=>i!==root&&rootOf(i)===root&&state(i)!=="gone")];if(set.length<2)return "";
-    return `<section class="dsec"><h4>In this set</h4><ul class="setlist">${set.map(x=>`<li class="${x.id===r.id?"cur":""}"><button class="link" data-detail="${x.id}">${esc(x.Title)}</button><span class="note">${esc(x.type||"")}</span>${tag(state(x),x)}</li>`).join("")}</ul></section>`})();
+    return `<section class="dsec"><h4>${root.id===r.id?"Parts of this line":"Part of "+esc(root.Title)}</h4><ul class="setlist">${set.map(x=>`<li class="${x.id===r.id?"cur":""}"><button class="link" data-detail="${x.id}">${esc(x.Title)}</button><span class="note">${esc(x.type||"")}</span>${tag(state(x),x)}</li>`).join("")}</ul></section>`})();
   const rcpts=(()=>{const rs=receipts.filter(x=>(x.itemIds||[]).includes(r.id));if(!rs.length)return "";
     return `<section class="dsec"><h4>Receipts</h4><div class="files big">${rs.map(x=>`<button class="rthumb" data-receipt="${x.id}" data-tip="${esc(rcptLabel(x))}">${isImg(x)?`<img data-rf="${esc(x.fileId)}" alt="">`:`<span class="pdf">${ICON_DOC}</span>`}<span>${esc(rcptLabel(x))}</span></button>`).join("")}</div></section>`})();
   $("#sheet").innerHTML=`<button class="sclose" data-close aria-label="Close">×</button>
@@ -2251,7 +2266,7 @@ function startInline(dd){
   const el=t==="area"?document.createElement("textarea"):(t==="status"||t==="partof"||t==="phase")?document.createElement("select"):document.createElement("input");
   if(t==="status")el.innerHTML=STATS.map(x=>`<option ${x===(v||"")?"selected":""}>${x}</option>`).join("");
   if(t==="phase")el.innerHTML=activeMs(r.Job).map(([k,l])=>`<option value="${k}" ${k===(r.needFor||defaultPhase(r))?"selected":""}>${l}${k===defaultPhase(r)?" (default)":""}</option>`).join("");
-  if(t==="partof")el.innerHTML=`<option value="">— Not part of a set —</option>`+rawItems.filter(i=>i.id!==r.id&&i.Job===r.Job&&!i.replaced&&i.partOf!==r.id).sort((a,b)=>(a.Location===r.Location?0:1)-(b.Location===r.Location?0:1)||String(a.Location).localeCompare(String(b.Location))||(a.seq??0)-(b.seq??0)).map(i=>`<option value="${i.id}" ${i.id===v?"selected":""}>${esc((i.Location?i.Location+" – ":"")+i.Title)}</option>`).join("");
+  if(t==="partof")el.innerHTML=`<option value="">— Not part of another line —</option>`+partCands(r).map(i=>`<option value="${i.id}" ${i.id===v?"selected":""}>${esc((i.Location?i.Location+" – ":"")+i.Title)}</option>`).join("");
   else if(t!=="partof"&&t!=="phase"){ if(t==="date")el.type="date"; if(t==="num")el.inputMode="decimal"; if(t==="url"){el.type="url";el.placeholder="https://…"} el.value=v; if(t==="area")el.rows=4 }
   el.className="inl"; dd.innerHTML=""; dd.appendChild(el); el.focus(); if(el.select&&t!=="date"&&t!=="status")el.select();
   let done=false;
@@ -2310,8 +2325,8 @@ function openEdit(id){
     t==="area"?`<textarea id="e_${k}" rows="4">${esc(r[k]||"")}</textarea>`
     :t==="status"?`<select id="e_${k}">${stats.map(v=>`<option ${v===(r[k]||"")?"selected":""}>${v}</option>`).join("")}</select>`
     :`<input id="e_${k}" ${t==="date"?'type="date"':t==="num"?'inputmode="decimal"':""} value="${esc(t==="num"&&typeof r[k]==="number"?r[k]/100:(r[k]??""))}">`}</label>`).join("")}
-  <label class="field"><span>Goes with (optional)</span><select id="e_partOf"><option value="">— Not part of a set —</option>${
-    rawItems.filter(i=>i.id!==r.id&&i.Job===r.Job&&!i.replaced&&i.partOf!==r.id).sort((a,b)=>(a.Location===r.Location?0:1)-(b.Location===r.Location?0:1)||String(a.Location).localeCompare(String(b.Location))||(a.seq??0)-(b.seq??0))
+  <label class="field"><span>Part of (optional)</span><select id="e_partOf"><option value="">— Not part of another line —</option>${
+    partCands(r)
     .map(i=>`<option value="${i.id}" ${i.id===r.partOf?"selected":""}>${esc((i.Location?i.Location+" – ":"")+i.Title)}</option>`).join("")}</select></label>
   <div class="field"><span>Photos & spec sheets</span><div id="eFiles">${editFilesHtml(r)}</div>
     ${assets?`<button type="button" class="btn ghost" data-attach="${r.id}" style="margin-top:8px">Add photo or spec sheet</button><span class="note" style="margin-left:8px">or drop files here</span>`:""}</div>
@@ -2547,7 +2562,7 @@ async function exportJob(){
     "Status":lab[state(i)]||"","Vendor":i.vendor||"","SKU #":i.sku||"","Qty":i.qty||"","Price each":dollars(i.UnitPriceCents),"Shipping":dollars(i.ShippingCents),"Tax":pp.taxAmt?pp.taxAmt/100:"",
     "Total price":dollars(i.SelectionTotalCents),"Allowance":dollars(i.AllowanceCents),"Actual cost":dollars(i.ActualCostCents),
     "Lead time":i.LeadTime||"","Order date":i.OrderDate||"","Received date":i.DateReceived||"","Current location":i.OnHandLocation||"","Installed":i.installedAt||"",
-    "Goes with":i.partOf&&byId(i.partOf)?byId(i.partOf).Title:"","Product link":i.link||"","Notes":i.notes||"","Receiver notes":i.receiverNote||""}});
+    "Part of":i.partOf&&byId(i.partOf)?byId(i.partOf).Title:"","Product link":i.link||"","Notes":i.notes||"","Receiver notes":i.receiverNote||""}});
   const ws=XLSX.utils.json_to_sheet(rows);
   ws["!cols"]=[16,12,18,42,22,20,13,16,16,9,11,10,10,12,12,12,14,12,12,18,11,30,40,50,30].map(w=>({wch:w}));
   ws["!autofilter"]={ref:ws["!ref"]}; ws["!freeze"]={xSplit:0,ySplit:1};
