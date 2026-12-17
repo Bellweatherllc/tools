@@ -118,6 +118,12 @@
     .page-label { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; color: var(--on-page); margin-bottom: 0.5rem; }
     .page-title { font-family: var(--font-serif-text); font-weight: 500; font-size: 2rem; color: var(--limestone); line-height: 1.15; }
     .page-desc { font-size: 0.95rem; color: var(--limestone); line-height: 1.7; margin-top: 0.5rem; max-width: 640px; }
+    .unshared-note {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 32px; padding: 10px 14px; max-width: 760px;
+      background: var(--marble); border: 1px solid var(--linen); border-left: 3px solid var(--admin-red); border-radius: 5px;
+      font-size: 0.85rem; color: var(--limestone); line-height: 1.5;
+    }
+    .unshared-note span { flex: 1; min-width: 220px; }
 
     /* ── Section (Style Guide · section label) ───────────────────── */
     .section { margin-bottom: 44px; }
@@ -424,6 +430,10 @@
       <h1 class="page-title">Every tool, in one place</h1>
       <p class="page-desc">Open any CORE tool or manual. Each tile opens in a new tab and shows the version now live and when it was last changed.</p>
     </div>
+    <div class="unshared-note" id="unsharedNote" hidden>
+      <span>This browser has layout changes (sections, order or tiles) that aren’t shared yet. Sign in to share them with everyone.</span>
+      <button class="btn btn-sm btn-navy" id="unsharedSignIn">Sign in</button>
+    </div>
     <div id="main"></div>
   </main>
 
@@ -563,7 +573,7 @@
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <script src="lib/sherpa-auth.js"></script>
   <script>
-  const CORE_VERSION = 'v50';
+  const CORE_VERSION = 'v51';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -1603,7 +1613,15 @@
     setConn('Connecting…', '');
     try { await SherpaAuth.init(); }
     catch (e) { console.warn(e); setConn('Not connected', 'bad'); return; }
-    if (!SherpaAuth.isSignedIn()) { setConn('Not signed in', ''); btn.hidden = false; return; }
+    if (!SherpaAuth.isSignedIn()) {
+      setConn('Not signed in', '');
+      btn.hidden = false;
+      if (hasUnsharedLayout()) {
+        document.getElementById('unsharedNote').hidden = false;
+        document.getElementById('unsharedSignIn').addEventListener('click', () => btn.click());
+      }
+      return;
+    }
     await spLoad();
   }
 
@@ -1738,11 +1756,16 @@
     render();
   }
 
+  // Changes in this browser that were never shared: made before v50, or while signed out
+  function hasUnsharedLayout() {
+    const sync = getSync();
+    return sync.dirty || (!sync.stamp && fingerprint(state) !== fingerprint(mergeDefaults(deepClone(DEFAULTS))));
+  }
+
   async function reconcileLayout() {
     if (sp.listExists !== true && sp.listExists !== false) return;
     const shared = sp.layout && sp.layout.data;
-    const sync = getSync();
-    const localChanged = sync.dirty || (!sync.stamp && fingerprint(state) !== fingerprint(mergeDefaults(deepClone(DEFAULTS))));
+    const localChanged = hasUnsharedLayout();
     const differs = !shared || fingerprint(state) !== fingerprint(layoutOf(shared));
     if (localChanged && differs) {
       const share = await askConfirm(
