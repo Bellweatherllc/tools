@@ -13,7 +13,7 @@ Last updated: 2026-12-17
 | **Pipeline & Projects** | | |
 | Project Pipeline | `project-pipeline.html` | v1211 |
 | Projects Manager | `core-projects-manager.html` | v91 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v100 |
+| Levels of Development | `levels-of-development.html` | v101 |
 | Intake & Estimating | `intake-estimating.html` | v31 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
 | DA Writer | `da-writer.html` | v20 |
@@ -21,11 +21,11 @@ Last updated: 2026-12-17
 | CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v11 |
 | Sales Photos | `sales-photos.html` | v8 |
-| Scout Board | `scout-board.html` | v16 |
+| Scout Board | `scout-board.html` | v17 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v86 |
 | PM Budget Planner | `pm-budget-planner.html` | v71 |
-| Change Order Estimator | `change-order-estimator.html` | v7 |
+| Change Order Estimator | `change-order-estimator.html` | v8 |
 | **Finance** | | |
 | Revenue Tracker | `revenue-tracker.html` | v13 |
 | WIP Tracker | `wip-tracker.html` | v33 |
@@ -51,17 +51,17 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
-| FBA Matrix | `fba-matrix.html` | v16 |
+| FBA Matrix | `fba-matrix.html` | v17 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
 | Team Members | `team-members.html` | v44 |
-| Core Roadmap | `core_roadmap.html` | v58 |
+| Core Roadmap | `core_roadmap.html` | v59 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
-| CORE System Map | `core-system-map.html` | v23 |
+| CORE System Map | `core-system-map.html` | v24 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
-| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v3 |
+| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
 ## Manuals
 
@@ -94,10 +94,16 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — **The last three tools with their own sign-in code move to SherpaAuth** (Byron). Change Order Estimator v7 → v8, Core Roadmap v58 → v59, Levels of Development v100 → v101: each one's own `msal.PublicClientApplication`, client/tenant/redirect config and login/logout calls are gone; sign-in goes through `lib/sherpa-auth.js` (`init` / `isSignedIn` / `showGate` / `getToken`). Signed out on Pages, each shows the shared sign-in screen. Before, all three were usable signed out with a header Sign in button.
+  - **Change Order Estimator** opened from disk (`file://`) still runs on that computer only, with no sign-in. Creating the SharePoint lists asks for `Sites.Manage.All` through a popup instead of a redirect, and says so in Setup if it can't. The "Choose a job" line no longer tells a signed-in user to sign in.
+  - **Core Roadmap:** MSAL 2.38.2 → 2.38.0 like every other tool. Sign Out in the header signs out of every CORE tool.
+  - **Levels of Development:** the version badge is stamped from a new `CORE_VERSION` constant (was a hard-coded `v100`). The sample project (Hartwell) is still in the project list after sign-in.
+  - Audit: no page outside `archive/` creates its own MSAL instance now, and none references the retired Scout Board / FBA Matrix app registrations by full ID.
+- **2026-12-17** — CORE System Map v23 → v24: Levels of Development and Core Roadmap use `sherpa-auth`. Scout Board v16 → v17, FBA Matrix v16 → v17, Sign-in prototype v3 → v4: the retired app registrations' IDs are gone from comments and notes (nothing in the repo names them now).
 - **2026-12-17** — **Every tool on one sign-in and one sign-in screen** (Byron: same sign-in screen for all tools, no separate logins). Every tool that needs sign-in now goes through `lib/sherpa-auth.js`: the shared app registration `84b37f0e…`, redirect sign-in, `localStorage`. Sign in once and every CORE tool is open, across tabs and browser restarts. Signed out, each shows the shared black screen (`SherpaAuth.showGate`); its own sign-in card, overlay or line is gone. Bumps: CA Writer v17, DA Writer v20, Intake & Estimating v31, Project Messages v11, Scope Outline Writer v15, Sales Photos v8, Fleet Tracker v7, SharePoint Sherpa v15, WIP Tracker v33, Permit & Zoning Tracker v192, Project Pipeline v1211, Revenue Tracker v13, PM Workbook v86, PM Budget Planner v71, Projects Manager v91, People Analyzer v29, Team Members v44, Project Hours Analyzer v59, CP Process Scoring v9, Scout Board v16; Selections Sales v29, Design v120, LC v49, Warehouse v23, Trades v5, Device Viewer v10, Setup v19, Field Mechanic v43.
   - **No more per-tab sign-in:** Projects Manager, People Analyzer, Team Members, Project Hours Analyzer, CP Process Scoring and Scout Board used `sessionStorage`. People Analyzer's access stays controlled by SharePoint permissions and its role column, not by the login.
   - **No more popups for sign-in:** CP Process Scoring and Scout Board. SherpaAuth still opens a popup only when a token can't be renewed silently.
-  - **Scout Board is off its own app registration (`c77ac773…`).** Its SharePoint REST calls use the shared app's `AllSites.Manage` token, like CP Process Scoring, People Analyzer and Team Members (CP Process Scoring moved from `.default`). Redirect URI added on the shared app.
+  - **Scout Board is off its own app registration.** Its SharePoint REST calls use the shared app's `AllSites.Manage` token, like CP Process Scoring, People Analyzer and Team Members (CP Process Scoring moved from `.default`). Redirect URI added on the shared app.
   - **Sales Photos stays identity-only** (`openid`/`profile`, for phones not enrolled in device management): the shared screen signs it in with those scopes and `SherpaAuth.getIdToken()` feeds the Azure Function.
   - **Field Mechanic** keeps its phone-frame handoff: in the frame, the button sends the whole tab to sign in and returns to the frame.
   - **Pipeline:** the 3-redirect loop guard is gone, since SherpaAuth never redirects for tokens. Its error overlay stays, with a Reload button. **PM Workbook / Budget Planner** now renew their token on every request instead of failing after about an hour.
@@ -106,7 +112,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 - **2026-12-17** — `lib/sherpa-auth.js`: `getToken(scopes)` for SharePoint REST on the same sign-in (`SherpaAuth.SHAREPOINT_SCOPES`), with one in-flight request per scope set. `signIn({ scopes })` and `showGate({ scopes })` for identity-only sign-in. `getIdToken()`. The sign-in screen clears MSAL's stale "interaction in progress" flag (Pipeline v957's fix, now shared by every tool).
 - **2026-12-17** — Pipeline Manual and Team Members Manual: sign-in wording updated for the shared sign-in. CORE System Map v23 also notes Scout Board on the shared app.
 - **2026-12-17** — **Shared sign-in screen** (Byron: option B, in black). `lib/sherpa-auth.js` gains `SherpaAuth.showGate({ tool, version })` / `hideGate()`: full-screen Limestone `#282828`, Linen monogram, Swear Display tool name, one line, Cotton "Sign in with Microsoft" button, red version. States: ready, "Opening Microsoft…" while redirecting, "Couldn't sign in." after a failed redirect, "You're signed out." after `signOut()`. Fonts and logo load from absolute Pages URLs under their own font-family names, so they don't clash with a tool's own. Existing tools are unaffected until they call it.
-- **2026-12-17** — **FBA Matrix v15 → v16: moved to the shared app registration.** Sign-in now goes through `lib/sherpa-auth.js` (shared CORE app `84b37f0e…`, redirect, `localStorage`) instead of its own registration (`465003c6…`), popup and `sessionStorage`; MSAL v3 from jsdelivr replaced by 2.38.0 from alcdn like every other tool. Signing in to any CORE tool now signs in FBA Matrix too, and Sign out signs out of all of them. Signed out, it shows the new shared sign-in screen; the in-page box now only says "Loading from SharePoint…" or shows a load error. `User.Read` scope dropped (nothing used it). Version badge no longer flashes a stale `v1` before the script stamps it. Needs `https://bellweatherllc.github.io/tools/fba-matrix.html` as an SPA redirect URI on the shared app.
+- **2026-12-17** — **FBA Matrix v15 → v16: moved to the shared app registration.** Sign-in now goes through `lib/sherpa-auth.js` (shared CORE app `84b37f0e…`, redirect, `localStorage`) instead of its own registration, popup and `sessionStorage`; MSAL v3 from jsdelivr replaced by 2.38.0 from alcdn like every other tool. Signing in to any CORE tool now signs in FBA Matrix too, and Sign out signs out of all of them. Signed out, it shows the new shared sign-in screen; the in-page box now only says "Loading from SharePoint…" or shows a load error. `User.Read` scope dropped (nothing used it). Version badge no longer flashes a stale `v1` before the script stamps it. Needs `https://bellweatherllc.github.io/tools/fba-matrix.html` as an SPA redirect URI on the shared app.
 - **2026-12-17** — CORE System Map v22 → v23: FBA Matrix uses `sherpa-auth`; the old app registration note updated; `sherpa-auth` description mentions `showGate()`.
 - **2026-12-17** — Sign-in Screen prototype v1 → v2: option B shown in black and marked chosen; notes FBA Matrix moved.
 - **2026-12-17** — Sign-in Screen prototype v1 (`prototypes/sign-in.html`, new): inventory of all 34 tools' signed-out screens (screenshots in `prototypes/sign-in-shots/`), grouped by look (7) and by auth setup (5, including Scout Board's and FBA Matrix's separate Azure app registrations), plus three spare options for one shared sign-in screen (A Cotton, B Navy, C In the tool) with tool-name, state and phone-width controls. Prototype only; no live tool changed.

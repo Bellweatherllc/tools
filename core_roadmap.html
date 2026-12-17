@@ -114,7 +114,8 @@ body.admin-mode .stack-item[data-editable] .stack-item-del{display:block;}
 .status-opt-circle{width:12px;height:12px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;}
 
 </style>
-<script src="https://alcdn.msauth.net/browser/2.38.2/js/msal-browser.min.js"></script>
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 </head>
 <body>
 <div class="header">
@@ -299,7 +300,7 @@ const TC={analyzer:'#3B7FA8',dashboard:'#5B8A3B',planner:'#8B5E3C',tracker:'#7B5
 function getTC(type){return TC[type]||'#7A8A9A';} // #7A8A9A = slate gray for custom categories
 const TN={analyzer:'Analyzer',dashboard:'Dashboard',planner:'Planner',tracker:'Tracker',toolkit:'Toolkit'};
 
-const CORE_VERSION='v58';
+const CORE_VERSION='v59';
 (()=>{const v=document.getElementById('versionBadge');if(v)v.textContent=CORE_VERSION;})();
 let projects=[],selectedId=null;
 function load(){const s=localStorage.getItem('core_rubric_v15');if(s){try{projects=JSON.parse(s);projects.forEach(p=>{if(p.order===undefined)p.order=99;if(p.schedWeek===undefined)p.schedWeek=0;if(p.durWeeks===undefined)p.durWeeks=null;if(p.effort<1)p.effort=1;if(p.effort>30)p.effort=30;if(!p.deps)p.deps=[];if(!p.assignedTo)p.assignedTo='byron';if(p.joeySchedWeek===undefined)p.joeySchedWeek=0;if(p.joeyDurWeeks===undefined)p.joeyDurWeeks=null;if(!p.notes)p.notes='';if(p.joeyEffort===undefined)p.joeyEffort=p.effort;if(p.desc===undefined)p.desc='';if(!getTC(p.type)&&!p.type?.startsWith('custom-'))p.type=normCategory(p.type)||'toolkit';// migrate Built → In Progress
@@ -1590,14 +1591,11 @@ function toggleAdmin() {
 // ══════════════════════════════════════════════════════════
 // SHAREPOINT AUTH + DATA LAYER
 // ══════════════════════════════════════════════════════════
-const SP_CLIENT_ID = '84b37f0e-b149-4089-9bdc-fc654715db23';
-const SP_TENANT_ID = 'ff0e3f46-615a-4a22-8a80-4bb83d627785';
-const SP_REDIRECT  = 'https://bellweatherllc.github.io/tools/core_roadmap.html';
-const SP_SCOPES    = ['https://graph.microsoft.com/Sites.ReadWrite.All'];
+// Sign-in: the shared lib/sherpa-auth.js (shared CORE app, one sign-in across every tool) since v59.
 const GRAPH        = 'https://graph.microsoft.com/v1.0';
 const BWCORE       = `${GRAPH}/sites/bellweather.sharepoint.com:/sites/BWCore:/lists`;
 
-let _msalApp = null, _spAccount = null, _configItemId = null;
+let _spAccount = null, _configItemId = null;
 Object.defineProperty(window, '_spAccount', { get: ()=>_spAccount, set: v=>{ _spAccount=v; }, configurable:true });
 
 function setSaveState(state) {
@@ -1631,26 +1629,20 @@ function setAuthState(state) {
 
 let _lastToken=null;
 async function getToken() {
-  if (!_msalApp || !_spAccount) return null;
+  if (!_spAccount) return null;
   try {
-    const res = await _msalApp.acquireTokenSilent({ scopes: SP_SCOPES, account: _spAccount });
-    _lastToken=res.accessToken; // cache for beforeunload
-    return res.accessToken;
+    const t = await SherpaAuth.getToken(); // silent, popup fallback
+    _lastToken=t; // cache for beforeunload
+    return t;
   } catch(e) {
     return null;
   }
 }
 
 async function handleAuthClick() {
-  const btn = document.getElementById('authBtn');
-  if (!_msalApp) return;
-  if (_spAccount) {
-    // Sign out
-    await _msalApp.logoutRedirect({ account: _spAccount });
-  } else {
-    // Sign in
-    await _msalApp.loginRedirect({ scopes: SP_SCOPES, prompt: 'select_account' });
-  }
+  // Sign out signs out of every CORE tool (they share one sign-in); signed out, the shared sign-in screen covers the page.
+  if (_spAccount) await SherpaAuth.signOut();
+  else await SherpaAuth.signIn();
 }
 
 // ── Graph helpers ────────────────────────────────────────────────────────
@@ -1855,29 +1847,13 @@ async function pollForRemoteChanges() {
 async function initAuth() {
   try {
     setAuthState('connecting');
-    _msalApp = new msal.PublicClientApplication({
-      auth: {
-        clientId:    SP_CLIENT_ID,
-        authority:   `https://login.microsoftonline.com/${SP_TENANT_ID}`,
-        redirectUri: SP_REDIRECT,
-      },
-      cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false }
-    });
-
-    // Handle redirect response (post-login return)
-    const response = await _msalApp.handleRedirectPromise();
-    if (response) _spAccount = response.account;
-
-    // Try silent token with any cached account
-    if (!_spAccount) {
-      const accounts = _msalApp.getAllAccounts();
-      if (accounts.length) {
-        try {
-          const res = await _msalApp.acquireTokenSilent({ scopes: SP_SCOPES, account: accounts[0] });
-          _spAccount = accounts[0];
-        } catch(e) { _spAccount = null; }
-      }
+    await SherpaAuth.init();
+    if (!SherpaAuth.isSignedIn()) {
+      setAuthState('offline');
+      SherpaAuth.showGate({ tool: 'Core Roadmap', version: CORE_VERSION });
+      return;
     }
+    _spAccount = SherpaAuth.getAccount();
 
     if (_spAccount) {
       setAuthState('connected');
