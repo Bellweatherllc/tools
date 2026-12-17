@@ -178,9 +178,26 @@
     .tile-editor { font-size: 0.7rem; color: var(--mahogany); }
     .tile-editor b { font-weight: 500; }
     .tile-thumb {
-      display: block; width: calc(100% + 40px); margin: -18px -20px 8px; aspect-ratio: 16 / 9;
-      object-fit: cover; background: var(--linen); border-bottom: 1px solid var(--linen);
+      position: relative; overflow: hidden; display: block; width: calc(100% + 40px); margin: -18px -20px 8px;
+      aspect-ratio: 16 / 9; background: var(--linen); border-bottom: 1px solid var(--linen);
     }
+    .tile-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+    /* Thumbnail fit controls (Edit Tool) */
+    .fit-controls { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+    .seg { display: inline-flex; border: 1.5px solid var(--concrete); border-radius: 5px; overflow: hidden; align-self: flex-start; flex-wrap: wrap; }
+    .seg button {
+      font-family: var(--font-sans); font-size: 0.75rem; font-weight: 500; color: var(--limestone);
+      background: var(--marble); border: none; border-right: 1px solid var(--concrete); padding: 6px 11px; cursor: pointer;
+    }
+    .seg button:last-child { border-right: none; }
+    .seg button[aria-checked="true"] { background: var(--navy); color: var(--marble); }
+    .seg button:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+    .fit-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+    .fit-row label { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 500; color: var(--limestone); }
+    .fit-row select { width: auto; padding: 0.35rem 0.5rem; font-size: 0.8rem; }
+    .fit-row input[type="range"] { width: 110px; padding: 0; border: none; accent-color: var(--navy); }
+    .fit-zv { font-size: 0.75rem; color: var(--slate); min-width: 2.6em; }
 
     /* ── SharePoint status (Style Guide · Tool Topbar) ───────────── */
     .topbar-conn { display: flex; align-items: center; gap: 8px; }
@@ -201,7 +218,7 @@
       position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
       aspect-ratio: 16 / 9; width: 100%; padding: 12px; overflow: hidden; cursor: pointer;
       border: 1.5px dashed var(--concrete); border-radius: 5px; background: var(--cotton);
-      font-size: 0.8rem; color: var(--slate); line-height: 1.5; transition: border-color 0.2s, background 0.2s;
+      font-size: 0.8rem; color: var(--slate); line-height: 1.5; transition: border-color 0.2s;
     }
     .drop-zone:hover, .drop-zone:focus-visible { border-color: var(--navy); outline: none; }
     .drop-zone.over { border-color: var(--navy); background: var(--glass); }
@@ -442,6 +459,26 @@
           <img id="t-thumb" alt="" hidden>
         </div>
         <input type="file" id="t-file" accept="image/*" hidden>
+        <div class="fit-controls" id="t-fit" hidden>
+          <div class="seg" role="radiogroup" aria-label="How the image fits the tile">
+            <button type="button" role="radio" data-m="fill">Fill</button>
+            <button type="button" role="radio" data-m="contain">Fit whole</button>
+            <button type="button" role="radio" data-m="width">Fit width</button>
+            <button type="button" role="radio" data-m="height">Fit height</button>
+          </div>
+          <div class="fit-row">
+            <label>Position
+              <select id="t-fit-p">
+                <option value="center">Center</option><option value="top">Top</option><option value="bottom">Bottom</option>
+                <option value="left">Left</option><option value="right">Right</option>
+              </select>
+            </label>
+            <label>Zoom <input type="range" id="t-fit-z" min="100" max="300" step="5"> <span class="fit-zv" id="t-fit-zv">100%</span></label>
+            <label>Backdrop
+              <select id="t-fit-b"><option value="linen">Linen</option><option value="white">White</option><option value="dark">Dark</option></select>
+            </label>
+          </div>
+        </div>
         <div class="thumb-acts"><button type="button" class="btn btn-sm btn-ghost" id="t-thumb-del" hidden>Remove image</button></div>
       </div>
       <div class="modal-foot">
@@ -526,7 +563,7 @@
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <script src="lib/sherpa-auth.js"></script>
   <script>
-  const CORE_VERSION = 'v47';
+  const CORE_VERSION = 'v48';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -812,15 +849,19 @@
     hdl.setAttribute('aria-label', 'Drag to reorder');
     hdl.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="5" r="1.8"/><circle cx="16" cy="5" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="16" cy="12" r="1.8"/><circle cx="8" cy="19" r="1.8"/><circle cx="16" cy="19" r="1.8"/></svg>`;
 
-    const thumbSrc = safeThumb((sp.items[tile.id] || {}).thumb);
+    const spItem = sp.items[tile.id] || {};
+    const thumbSrc = safeThumb(spItem.thumb);
     let thumb = null;
     if (thumbSrc) {
-      thumb = document.createElement('img');
+      thumb = document.createElement('div');
       thumb.className = 'tile-thumb';
-      thumb.alt = '';
-      thumb.loading = 'lazy';
-      thumb.draggable = false;
-      thumb.src = thumbSrc;
+      const im = document.createElement('img');
+      im.alt = '';
+      im.loading = 'lazy';
+      im.draggable = false;
+      im.src = thumbSrc;
+      thumb.appendChild(im);
+      applyFit(thumb, im, spItem.fit);
     }
 
     const name = document.createElement('div');
@@ -1057,7 +1098,9 @@
     // Editor + thumbnail go to SharePoint (shared), only when changed
     const cur = sp.items[tileId] || {};
     const editor = document.getElementById('t-editor').value;
-    const spChanged = spReady() && (editor !== (cur.editor || '') || pendingThumb !== undefined);
+    const fitToSave = (pendingThumb === '' ) ? undefined
+      : (JSON.stringify(normFit(pendingFit)) !== JSON.stringify(normFit(cur.fit)) ? normFit(pendingFit) : undefined);
+    const spChanged = spReady() && (editor !== (cur.editor || '') || pendingThumb !== undefined || fitToSave !== undefined);
     const thumbToSave = pendingThumb;
 
     save();
@@ -1066,7 +1109,7 @@
 
     if (spChanged) {
       try {
-        await spSaveTile(tileId, editor, thumbToSave);
+        await spSaveTile(tileId, editor, thumbToSave, fitToSave);
         render();
         showToast('Saved to SharePoint.');
       } catch (e) {
@@ -1463,6 +1506,7 @@
 
   const sp = { connected: false, listExists: null, items: {}, roster: [], error: '' };
   let pendingThumb;          // undefined = unchanged, '' = removed, data URL = new image
+  let pendingFit = null;     // fit being edited in the pop-up
 
   try {
     const c = JSON.parse(localStorage.getItem(SP_CACHE) || 'null');
@@ -1497,12 +1541,21 @@
       columns: [
         { name: 'EditorEmail', text: {} },
         { name: 'Thumbnail', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
+        { name: 'ThumbFit', text: {} },
       ],
       list: { template: 'genericList' },
     }) });
     sp.listExists = true;
+    sp.hasFitCol = true;
     document.getElementById('createListBtn').hidden = true;
     setConn('SharePoint', 'on');
+  }
+
+  // Lists made before v48 have no ThumbFit column: add it the first time a fit is saved
+  async function ensureFitColumn() {
+    if (sp.hasFitCol) return;
+    await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/columns`, { method: 'POST', body: JSON.stringify({ name: 'ThumbFit', text: {} }) });
+    sp.hasFitCol = true;
   }
 
   function safeThumb(d) {
@@ -1544,8 +1597,13 @@
   async function spLoad() {
     try {
       const [rows, team] = await Promise.all([
-        gAll(`${LISTS}/${TILE_LIST}/items?$expand=fields($select=Title,EditorEmail,Thumbnail)&$top=999`)
-          .then(r => { sp.listExists = true; return r; })
+        gAll(`${LISTS}/${TILE_LIST}/columns?$select=name`)
+          .then(cols => {
+            sp.listExists = true;
+            sp.hasFitCol = cols.some(c => c.name === 'ThumbFit');
+            const sel = 'Title,EditorEmail,Thumbnail' + (sp.hasFitCol ? ',ThumbFit' : '');
+            return gAll(`${LISTS}/${TILE_LIST}/items?$expand=fields($select=${sel})&$top=999`);
+          })
           .catch(e => { if (e && e.status === 404) { sp.listExists = false; return []; } throw e; }),
         gAll(`${LISTS}/CORE_TeamMembers/items?$expand=fields($select=Title,EmployeeName,email,Active)&$top=999`)
           .catch(e => { console.warn('Tool Index: could not read CORE_TeamMembers', e); return null; }),
@@ -1554,7 +1612,7 @@
       rows.forEach(r => {
         const f = r.fields || {};
         if (!f.Title) return;
-        items[f.Title] = { itemId: r.id, editor: String(f.EditorEmail || '').trim().toLowerCase(), thumb: safeThumb(f.Thumbnail) };
+        items[f.Title] = { itemId: r.id, editor: String(f.EditorEmail || '').trim().toLowerCase(), thumb: safeThumb(f.Thumbnail), fit: parseFit(f.ThumbFit) };
       });
       sp.items = items;
       if (team) {
@@ -1584,6 +1642,7 @@
         columns: [
           { name: 'EditorEmail', text: {} },
           { name: 'Thumbnail', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
+          { name: 'ThumbFit', text: {} },
         ],
         list: { template: 'genericList' },
       }) });
@@ -1595,26 +1654,70 @@
     }
   }
 
-  async function spSaveTile(tileId, editor, thumb) {
+  async function spSaveTile(tileId, editor, thumb, fit) {
     await ensureTileList();
+    if (fit !== undefined) await ensureFitColumn();
     const cur = sp.items[tileId];
     const fields = { EditorEmail: editor || '' };
     if (thumb !== undefined) fields.Thumbnail = thumb || '';
+    if (fit !== undefined) fields.ThumbFit = JSON.stringify(fit);
     if (cur && cur.itemId) {
       await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/items/${cur.itemId}/fields`, { method: 'PATCH', body: JSON.stringify(fields) });
       cur.editor = editor || '';
       if (thumb !== undefined) cur.thumb = thumb || '';
+      if (fit !== undefined) cur.fit = fit;
     } else {
       const r = await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/items`, { method: 'POST', body: JSON.stringify({ fields: Object.assign({ Title: tileId }, fields) }) });
-      sp.items[tileId] = { itemId: r.id, editor: editor || '', thumb: thumb || '' };
+      sp.items[tileId] = { itemId: r.id, editor: editor || '', thumb: thumb || '', fit: fit || normFit() };
     }
     cacheSp();
+  }
+
+  // ── Thumbnail fit ──────────────────────────────────────────────
+  // {m: fill | contain | width | height, p: center | top | bottom | left | right, z: 100–300 (%), b: linen | white | dark}
+  const FIT_DEFAULT = { m: 'fill', p: 'center', z: 100, b: 'linen' };
+  const FIT_POS = { center: '50% 50%', top: '50% 0%', bottom: '50% 100%', left: '0% 50%', right: '100% 50%' };
+  const FIT_BG = { linen: 'var(--linen)', white: 'var(--marble)', dark: 'var(--limestone)' };
+
+  function normFit(f) {
+    const o = Object.assign({}, FIT_DEFAULT, f || {});
+    return {
+      m: ['fill', 'contain', 'width', 'height'].includes(o.m) ? o.m : 'fill',
+      p: FIT_POS[o.p] ? o.p : 'center',
+      z: Math.min(300, Math.max(100, Math.round(Number(o.z) || 100))),
+      b: FIT_BG[o.b] ? o.b : 'linen',
+    };
+  }
+
+  function parseFit(s) {
+    try { return normFit(s ? JSON.parse(s) : null); } catch (e) { return normFit(); }
+  }
+
+  // Frame is always 16:9. Fill = cover, Fit whole = contain; Fit width / Fit height
+  // scale the image so that side matches the frame (cropping or leaving bars on the other).
+  function applyFit(frame, img, fit) {
+    const f = normFit(fit);
+    frame.style.background = FIT_BG[f.b];
+    img.style.objectPosition = FIT_POS[f.p];
+    img.style.transformOrigin = FIT_POS[f.p];
+    img.style.transform = f.z !== 100 ? `scale(${f.z / 100})` : '';
+    if (f.m === 'fill') { img.style.objectFit = 'cover'; return; }
+    if (f.m === 'contain') { img.style.objectFit = 'contain'; return; }
+    const set = () => {
+      if (!img.naturalWidth) return;
+      const imgWider = img.naturalWidth / img.naturalHeight > 16 / 9;
+      // Fit width: a taller image overflows top/bottom (cover); a wider one leaves bars (contain)
+      img.style.objectFit = (f.m === 'width') === imgWider ? 'contain' : 'cover';
+    };
+    if (img.complete && img.naturalWidth) set(); else img.addEventListener('load', set, { once: true });
   }
 
   // Fill the Edit Tool pop-up's Editor and Thumbnail fields
   function fillSpFields(tileId) {
     pendingThumb = undefined;
     const cur = (tileId && sp.items[tileId]) || {};
+    pendingFit = normFit(cur.fit);
+    syncFitControls();
     const sel = document.getElementById('t-editor');
     sel.innerHTML = '';
     const none = document.createElement('option');
@@ -1642,14 +1745,41 @@
 
   function showThumbPreview(src) {
     const img = document.getElementById('t-thumb');
+    const zone = document.getElementById('t-drop');
     const msg = document.getElementById('t-drop-msg');
     img.hidden = !src;
-    if (src) img.src = src; else img.removeAttribute('src');
+    if (src) { img.src = src; applyFit(zone, img, pendingFit); }
+    else { img.removeAttribute('src'); zone.style.background = ''; }
     msg.hidden = !!src;
     document.getElementById('t-thumb-del').hidden = !src;
+    document.getElementById('t-fit').hidden = !src;
   }
 
-  // Crop to 16:9, shrink, JPEG — small enough to keep in a list column
+  function syncFitControls() {
+    const f = normFit(pendingFit);
+    document.querySelectorAll('#t-fit .seg button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === f.m ? 'true' : 'false'));
+    document.getElementById('t-fit-p').value = f.p;
+    document.getElementById('t-fit-z').value = f.z;
+    document.getElementById('t-fit-zv').textContent = f.z + '%';
+    document.getElementById('t-fit-b').value = f.b;
+  }
+
+  function setFit(patch) {
+    pendingFit = normFit(Object.assign({}, pendingFit, patch));
+    syncFitControls();
+    const img = document.getElementById('t-thumb');
+    if (!img.hidden) applyFit(document.getElementById('t-drop'), img, pendingFit);
+  }
+
+  (() => {
+    document.querySelectorAll('#t-fit .seg button').forEach(b => b.addEventListener('click', () => setFit({ m: b.dataset.m })));
+    document.getElementById('t-fit-p').addEventListener('change', e => setFit({ p: e.target.value }));
+    document.getElementById('t-fit-z').addEventListener('input', e => setFit({ z: e.target.value }));
+    document.getElementById('t-fit-b').addEventListener('change', e => setFit({ b: e.target.value }));
+  })();
+
+  // Shrink (whole image, no crop) to a JPEG small enough to keep in a list column.
+  // How it sits in the tile's 16:9 frame is the fit setting, applied when shown.
   function makeThumb(file) {
     return new Promise((resolve, reject) => {
       if (!file || !/^image\//.test(file.type)) { reject(new Error('That isn’t an image.')); return; }
@@ -1657,16 +1787,15 @@
       const img = new Image();
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const sizes = [[480, 270], [400, 225], [320, 180]];
-        for (const [W, H] of sizes) {
+        for (const side of [640, 560, 480, 400, 320]) {
+          const k = Math.min(1, side / Math.max(img.width, img.height));
+          const W = Math.max(1, Math.round(img.width * k)), H = Math.max(1, Math.round(img.height * k));
           const c = document.createElement('canvas');
           c.width = W; c.height = H;
           const x = c.getContext('2d');
-          const k = Math.max(W / img.width, H / img.height);
-          const w = img.width * k, h = img.height * k;
           x.fillStyle = '#FFFFFF';
           x.fillRect(0, 0, W, H);
-          x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+          x.drawImage(img, 0, 0, W, H);
           for (let q = 0.82; q >= 0.5; q -= 0.08) {
             const d = c.toDataURL('image/jpeg', q);
             if (d.length <= THUMB_MAX) { resolve(d); return; }
@@ -1683,6 +1812,8 @@
     if (!spReady()) { showToast(spNotReadyMsg()); return; }
     try {
       pendingThumb = await makeThumb(file);
+      pendingFit = normFit();
+      syncFitControls();
       showThumbPreview(pendingThumb);
     } catch (e) { showToast(e.message || String(e)); }
   }
