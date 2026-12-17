@@ -56,7 +56,7 @@ Last updated: 2026-12-17
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
 | Team Members | `team-members.html` | v44 |
-| Core Roadmap | `core_roadmap.html` | v59 |
+| Core Roadmap | `core_roadmap.html` | v60 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
 | CORE System Map | `core-system-map.html` | v24 |
@@ -94,6 +94,10 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — **Core Roadmap v59 → v60** (Byron: fix the load bug). One line, `setInterval(pollForChanges, 30000)`, called a function that never existed. It threw on every load and stopped everything after it from running. It's gone (`initAuth()` already checks for others' changes every 5s with `pollForRemoteChanges`). Now running for the first time:
+  - Changing Byron's or Joey's hours per week redraws the chart right away.
+  - The chart redraws when the window is resized.
+  - Save on close, which **only fires when a drag save is still waiting** (the 400ms pause after a drag). Every other edit already saves immediately, so with nothing waiting a closing tab sends nothing, and can't overwrite someone else's newer save with its stale copy.
 - **2026-12-17** — **The last three tools with their own sign-in code move to SherpaAuth** (Byron). Change Order Estimator v7 → v8, Core Roadmap v58 → v59, Levels of Development v100 → v101: each one's own `msal.PublicClientApplication`, client/tenant/redirect config and login/logout calls are gone; sign-in goes through `lib/sherpa-auth.js` (`init` / `isSignedIn` / `showGate` / `getToken`). Signed out on Pages, each shows the shared sign-in screen. Before, all three were usable signed out with a header Sign in button.
   - **Change Order Estimator** opened from disk (`file://`) still runs on that computer only, with no sign-in. Creating the SharePoint lists asks for `Sites.Manage.All` through a popup instead of a redirect, and says so in Setup if it can't. The "Choose a job" line no longer tells a signed-in user to sign in.
   - **Core Roadmap:** MSAL 2.38.2 → 2.38.0 like every other tool. Sign Out in the header signs out of every CORE tool.

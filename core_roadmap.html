@@ -300,7 +300,7 @@ const TC={analyzer:'#3B7FA8',dashboard:'#5B8A3B',planner:'#8B5E3C',tracker:'#7B5
 function getTC(type){return TC[type]||'#7A8A9A';} // #7A8A9A = slate gray for custom categories
 const TN={analyzer:'Analyzer',dashboard:'Dashboard',planner:'Planner',tracker:'Tracker',toolkit:'Toolkit'};
 
-const CORE_VERSION='v59';
+const CORE_VERSION='v60';
 (()=>{const v=document.getElementById('versionBadge');if(v)v.textContent=CORE_VERSION;})();
 let projects=[],selectedId=null;
 function load(){const s=localStorage.getItem('core_rubric_v15');if(s){try{projects=JSON.parse(s);projects.forEach(p=>{if(p.order===undefined)p.order=99;if(p.schedWeek===undefined)p.schedWeek=0;if(p.durWeeks===undefined)p.durWeeks=null;if(p.effort<1)p.effort=1;if(p.effort>30)p.effort=30;if(!p.deps)p.deps=[];if(!p.assignedTo)p.assignedTo='byron';if(p.joeySchedWeek===undefined)p.joeySchedWeek=0;if(p.joeyDurWeeks===undefined)p.joeyDurWeeks=null;if(!p.notes)p.notes='';if(p.joeyEffort===undefined)p.joeyEffort=p.effort;if(p.desc===undefined)p.desc='';if(!getTC(p.type)&&!p.type?.startsWith('custom-'))p.type=normCategory(p.type)||'toolkit';// migrate Built → In Progress
@@ -314,7 +314,7 @@ let _pushDebounceTimer=null;
 function saveDuringDrag(){
   localStorage.setItem('core_rubric_v15',JSON.stringify(projects));
   clearTimeout(_pushDebounceTimer); // flush any pending drag debounce
-  _pushDebounceTimer=setTimeout(()=>pushConfig(),400);
+  _pushDebounceTimer=setTimeout(()=>{_pushDebounceTimer=null;pushConfig();},400); // null = nothing waiting (save-on-close reads this)
 }
 function orderedProjects(){return[...projects].sort((a,b)=>a.order-b.order);}
 
@@ -1877,8 +1877,8 @@ load();loadTaxonomy();syncTaxonomyFromProjects();loadListIndex();
 // Set version badge
 const _vb=document.getElementById('versionBadge');if(_vb)_vb.textContent=CORE_VERSION;
 initAuth();
-
-setInterval(pollForChanges, 30000);
+// v60: removed a setInterval on pollForChanges — that function never existed, so the line threw on every load
+// and nothing below it ran. initAuth() already polls with pollForRemoteChanges every 5s.
 
 // Live list probe now runs inside initAuth() via probeLiveLists()
 function hexRgba(hex,a){if(!hex||typeof hex!=='string'||hex.length<7)return`rgba(100,100,100,${a})`;return`rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${a})`;}
@@ -1890,9 +1890,12 @@ function hexRgba(hex,a){if(!hex||typeof hex!=='string'||hex.length<7)return`rgba
   }
 });
 window.addEventListener('beforeunload',()=>{
-  // On page close, use sendBeacon to guarantee the write completes.
-  // pushConfig() is async and won't finish before the page unloads.
-  clearTimeout(_pushDebounceTimer);
+  // v60: save on close ONLY when a drag save is still waiting (the 400ms debounce in saveDuringDrag).
+  // Every other edit saves immediately, so with nothing waiting this tab has nothing to add —
+  // and writing its copy anyway could overwrite someone else's newer save.
+  // pushConfig() is async and won't finish before the page unloads, hence the keepalive fetch.
+  if(!_pushDebounceTimer)return;
+  clearTimeout(_pushDebounceTimer); _pushDebounceTimer=null;
   if(!_spAccount||!_configItemId)return;
   try{
     const overrides=projects.map(p=>({
