@@ -1978,6 +1978,9 @@ body.admin-mode .fc-ms-row[data-capacity-section="design"]:not(.is-collapsed) .f
 .rev-detail-totals td{border-top:2px solid var(--navy);border-bottom:none;padding-top:7px;font-weight:700;font-size:11px;}
 .rev-detail-avg-row td{border-bottom:none;color:rgba(200,168,60,.95);font-weight:700;font-size:13px;padding-top:4px;}
 .rev-detail-avg-row td:first-child{font-size:10px;color:#a3a3a3;font-weight:500;}
+.rev-detail-ytd{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:2px solid var(--navy);}
+.rev-detail-ytd-lbl{font-size:10px;color:#a3a3a3;font-weight:500;}
+.rev-detail-ytd-val{font-size:13px;font-weight:700;color:rgba(200,168,60,.95);font-variant-numeric:tabular-nums;}
 .prod-rev-cell.has-rev{background:rgba(18,90,50,.55);}
 .prod-rev-cell.no-rev{background:rgba(120,20,20,.45);}
 .prod-rev-cell.current-wk{background:rgba(18,90,50,.75)!important;}
@@ -3755,7 +3758,7 @@ table.ops-table{width:auto;border-collapse:separate;border-spacing:0;font-varian
 // It used to be parsed out of <title>, but the tab now reads "Project Pipeline"
 // with no version in it. Everything downstream — both badges, the console log
 // tag, the snapshot stamp — reads this constant. Bump this one line per release.
-const CORE_VERSION = 'v1209';
+const CORE_VERSION = 'v1210';
 // Stamp the version badges the moment the constant exists — the auth overlay
 // shows before init runs, and the splash must always carry the version (the
 // overlay blocks the topbar when testing locally). Markup badges are empty by
@@ -7667,6 +7670,18 @@ function openRevDetail(w,cellEl){
   const avg=projs.length?total/projs.length:0;
   const avgJobSize=projs.length?projs.reduce((s,p)=>s+p.budget,0)/projs.length:0;
   const wkLabel=wkDate(w);
+  // v1210 — Revenue to Date: calendar-year cumulative through this week, per Byron.
+  // Same year-boundary math as _doRefreshRevenueRow's "yearRevenue", but keyed to the
+  // clicked week's own year/end rather than whatever year is currently scrolled into view.
+  const msW=7*24*3600*1000;
+  const wkYear=new Date(C.startDate.getTime()+w*msW).getFullYear();
+  const yearStartWk=Math.max(0,Math.ceil((new Date(wkYear,0,1).getTime()-C.startDate.getTime())/msW));
+  let toDate=0;
+  _revenueSources().forEach(({budget,cs,dur})=>{
+    const perWk=budget/dur;
+    const from=Math.max(cs,yearStartWk), to=Math.min(cs+dur-1,w);
+    if(to>=from) toDate+=(to-from+1)*perWk;
+  });
   let html=`<div class="rev-detail-hd"><span class="rev-detail-title">Week of ${esc(wkLabel)}</span><button class="rev-detail-close" data-close-rev-detail="1">&#215;</button></div><div class="rev-detail-body">`;
   if(!projs.length){
     html+=`<div class="rev-detail-empty">No active projects with budget this week.</div>`;
@@ -7675,6 +7690,7 @@ function openRevDetail(w,cellEl){
     projs.forEach(p=>{ html+=`<tr><td>${esc(p.name)}</td><td>${fmtK(p.budget)}</td><td>${p.dur}w</td><td class="rev-detail-num">${fmtK(p.weekly)}</td></tr>`; });
     html+=`</tbody><tfoot><tr class="rev-detail-totals"><td>${projs.length} project${projs.length===1?'':'s'}</td><td></td><td>Total</td><td class="rev-detail-num">${fmtK(total)}</td></tr><tr class="rev-detail-avg-row"><td colspan="3">Average / project</td><td class="rev-detail-num">${fmtK(avg)}</td></tr><tr class="rev-detail-avg-row"><td colspan="3">Avg Job Size</td><td class="rev-detail-num">${fmtK(avgJobSize)}</td></tr></tfoot></table>`;
   }
+  html+=`<div class="rev-detail-ytd"><span class="rev-detail-ytd-lbl">Revenue to Date (${wkYear})</span><span class="rev-detail-ytd-val">${fmtK(toDate)}</span></div>`;
   html+='</div>';
   panel.innerHTML=html;
   // Position: centered above the clicked cell, 5px gap below panel bottom to cell top

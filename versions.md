@@ -11,7 +11,7 @@ Last updated: 2026-12-17
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1209 |
+| Project Pipeline | `project-pipeline.html` | v1210 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v100 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
@@ -93,6 +93,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — Project Pipeline v1209 → v1210: added **Revenue to Date** to the Production screen's weekly revenue popover (click a week cell in the Revenue / Week row), per Byron. Calendar-year cumulative — Jan 1 of the clicked week's year through that week, resetting each new year — matching the "yearRevenue" convention the Production header bar already uses, so it answers "what had we earned by this week" for any week, past or future, not just today. Shows under the existing per-project table (or under the "no active projects" message on a lull week — still worth showing even when that week itself earned nothing).
 - **2026-12-16** — Selections · Design v118 → v119 and LC v47 → v48, per Byron: LC's Overview list for one project is now the Design screen's Selection sheet, the same page framed (`design.html?job=…&embed=sheet`), so grouping (room, category, tier), the status filter, search, room moves, parts (drag right, Tab / Shift+Tab) and drag work as on Design, for the same people. Design's top bar, header and tabs are hidden in the frame; the frame grows to the sheet's height. LC adds one column on the right, "Where it is" (its status button and dates); a click there, or on a row, opens LC's own panels (details, mark ordered, move). After an edit in the sheet LC fetches the project again. The ledger cards stay above; LC keeps + Add item and More (Receipts, Export to Excel). The All-projects overview keeps LC's own list.
 - **2026-12-16** — Selections · Design v117 → v118 and LC v46 → v47, per Byron: receipts on the Design screen, as one shared tool. A round receipt target (LC's) sits at the end of Design's tabs; clicking it, or dropping files on it, opens a side panel that frames `lc-portal.html?job=<job>&embed=receipts`. LC's new receipts-only mode hides its top bar, project header and tabs and shows only Receipts; Design hands it dropped files with `postMessage` (same origin only) once LC says it is ready. Uploading, reading, matching, the tax and shipping split and the review are LC's own code, so a change to receipts on LC applies to both. Also on Design: `window.spJobName()` exposes the open project's job code to the page code; it fixes a latent error in the PDF export title when a project has no name (`JOB` was out of scope there).
 - **2026-12-16** — Selections · LC v45 → v46, per Byron: on the Overview's Timeline, a stage with no date drew its dot below the line. It carried the class `empty`, which is also the page's empty-state class (40px top padding). Renamed to `nodate`; every dot now sits on the line.
