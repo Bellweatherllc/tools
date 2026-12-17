@@ -400,7 +400,7 @@
 
   <!-- ── Admin strip ── -->
   <div class="admin-strip">
-    <span class="admin-strip-msg">✎ Admin mode active — drag tiles to reorder, edit or add tools. Layout saves in this browser; editors and thumbnails save to SharePoint for everyone.</span>
+    <span class="admin-strip-msg">✎ Admin mode active — drag tiles to reorder, edit or add tools. Changes save to SharePoint for everyone.</span>
     <button class="btn btn-sm btn-ghost" id="createListBtn" onclick="createTileList()" hidden>Create the CORE_ToolTiles list</button>
     <button class="btn btn-sm btn-ghost" onclick="openArrange()">
       <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>
@@ -563,7 +563,7 @@
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <script src="lib/sherpa-auth.js"></script>
   <script>
-  const CORE_VERSION = 'v49';
+  const CORE_VERSION = 'v50';
   (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
 
   // ════════════════════════════════════════════════════════════════
@@ -731,8 +731,16 @@
     return s;
   }
 
+  // Layout is shared through SharePoint (see "Shared layout" below). localStorage
+  // keeps a copy so the page draws instantly, and holds changes made while signed out.
+  function saveLocal() {
+    try { localStorage.setItem(SK, JSON.stringify(state)); } catch (e) {}
+  }
+
   function save() {
-    localStorage.setItem(SK, JSON.stringify(state));
+    saveLocal();
+    setSync({ dirty: true });
+    scheduleLayoutPublish();
   }
 
   function deepClone(obj) {
@@ -740,7 +748,7 @@
   }
 
   async function resetToDefaults() {
-    if (!await askConfirm('Reset to defaults?', 'All edits, custom tiles, and section changes in this browser will be lost.', 'Reset')) return;
+    if (!await askConfirm('Reset to defaults?', 'All edits, custom tiles, and section changes will be lost — for everyone, once saved to SharePoint.', 'Reset')) return;
     state = mergeDefaults(deepClone(DEFAULTS));
     save();
     render();
@@ -1237,7 +1245,7 @@
   // Keyboard: Escape closes open modal
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      if (document.getElementById('cfOv').classList.contains('open')) { closeConfirm(false); return; }
+      if (document.getElementById('cfOv').classList.contains('open')) { closeConfirm(false, true); return; }
       document.querySelectorAll('.overlay.open').forEach(o => o.classList.remove('open'));
     }
   });
@@ -1248,23 +1256,27 @@
 
   let cfResolve = null;
 
-  function askConfirm(title, text, okLabel) {
+  function askConfirm(title, text, okLabel, cancelLabel, okClass) {
     document.getElementById('cfTitle').textContent = title;
     document.getElementById('cfText').textContent = text;
     document.getElementById('cfOk').textContent = okLabel || 'OK';
+    document.getElementById('cfOk').className = 'btn btn-sm ' + (okClass || 'btn-danger');
+    document.getElementById('cfCancel').textContent = cancelLabel || 'Cancel';
     document.getElementById('cfOv').classList.add('open');
     document.getElementById('cfCancel').focus();
     return new Promise(res => { cfResolve = res; });
   }
 
-  function closeConfirm(result) {
+  let cfDismissed = false;    // last confirm closed by Escape / clicking outside, not by a button
+  function closeConfirm(result, dismissed) {
+    cfDismissed = !!dismissed;
     document.getElementById('cfOv').classList.remove('open');
     if (cfResolve) { const r = cfResolve; cfResolve = null; r(result); }
   }
 
   document.getElementById('cfOk').addEventListener('click', () => closeConfirm(true));
   document.getElementById('cfCancel').addEventListener('click', () => closeConfirm(false));
-  document.getElementById('cfOv').addEventListener('click', function(e) { if (e.target === this) closeConfirm(false); });
+  document.getElementById('cfOv').addEventListener('click', function(e) { if (e.target === this) closeConfirm(false, true); });
 
   let toastTimer = null;
   function showToast(msg) {
@@ -1485,7 +1497,7 @@
     save();
     closeArrange();
     render();
-    showToast('Section order saved.');
+    showToast(spReady() ? 'Section order saved for everyone.' : 'Section order saved in this browser — sign in to share it.');
   }
 
   // ════════════════════════════════════════════════════════════════
@@ -1541,11 +1553,13 @@
         { name: 'EditorEmail', text: {} },
         { name: 'Thumbnail', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
         { name: 'ThumbFit', text: {} },
+        { name: 'Layout', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
       ],
       list: { template: 'genericList' },
     }) });
     sp.listExists = true;
     sp.hasFitCol = true;
+    sp.hasLayoutCol = true;
     document.getElementById('createListBtn').hidden = true;
     setConn('SharePoint', 'on');
   }
@@ -1600,7 +1614,8 @@
           .then(cols => {
             sp.listExists = true;
             sp.hasFitCol = cols.some(c => c.name === 'ThumbFit');
-            const sel = 'Title,EditorEmail,Thumbnail' + (sp.hasFitCol ? ',ThumbFit' : '');
+            sp.hasLayoutCol = cols.some(c => c.name === 'Layout');
+            const sel = 'Title,EditorEmail,Thumbnail' + (sp.hasFitCol ? ',ThumbFit' : '') + (sp.hasLayoutCol ? ',Layout' : '');
             return gAll(`${LISTS}/${TILE_LIST}/items?$expand=fields($select=${sel})&$top=999`);
           })
           .catch(e => { if (e && e.status === 404) { sp.listExists = false; return []; } throw e; }),
@@ -1608,9 +1623,11 @@
           .catch(e => { console.warn('Tool Index: could not read CORE_TeamMembers', e); return null; }),
       ]);
       const items = {};
+      sp.layout = null;
       rows.forEach(r => {
         const f = r.fields || {};
         if (!f.Title) return;
+        if (f.Title === LAYOUT_ID) { sp.layout = { itemId: r.id, data: parseLayout(f.Layout) }; return; }
         items[f.Title] = { itemId: r.id, editor: String(f.EditorEmail || '').trim().toLowerCase(), thumb: safeThumb(f.Thumbnail), fit: parseFit(f.ThumbFit) };
       });
       sp.items = items;
@@ -1623,6 +1640,7 @@
       sp.connected = true;
       cacheSp();
       setConn(sp.listExists ? 'SharePoint' : 'SharePoint · no tile list', sp.listExists ? 'on' : '');
+      await reconcileLayout();
       document.getElementById('createListBtn').hidden = sp.listExists !== false;
       render();
     } catch (e) {
@@ -1642,6 +1660,7 @@
           { name: 'EditorEmail', text: {} },
           { name: 'Thumbnail', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
           { name: 'ThumbFit', text: {} },
+          { name: 'Layout', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } },
         ],
         list: { template: 'genericList' },
       }) });
@@ -1670,6 +1689,119 @@
       sp.items[tileId] = { itemId: r.id, editor: editor || '', thumb: thumb || '', fit: fit || normFit() };
     }
     cacheSp();
+  }
+
+  // ── Shared layout ──────────────────────────────────────────────
+  // The whole layout (sections, order, tiles, base URL) is one item in
+  // CORE_ToolTiles: Title = LAYOUT_ID, Layout = JSON. SharePoint wins on load,
+  // except when this browser holds layout changes that were never shared
+  // (made before v50, or while signed out): then the person is asked which to keep.
+  const LAYOUT_ID = '__layout__';
+  const SYNC_KEY = SK + '-sync';   // {stamp: shared layout time this browser matches, dirty: unshared changes}
+  let publishTimer = null;
+  let signedOutNoted = false;
+
+  function getSync() {
+    try { return Object.assign({ stamp: null, dirty: false }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}')); }
+    catch (e) { return { stamp: null, dirty: false }; }
+  }
+  function setSync(patch) {
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(Object.assign(getSync(), patch))); } catch (e) {}
+  }
+
+  function parseLayout(txt) {
+    try {
+      const d = JSON.parse(txt || '');
+      return d && d.tiles && d.order && Array.isArray(d.sections) ? d : null;
+    } catch (e) { return null; }
+  }
+
+  // What a layout looks like, ignoring bookkeeping — to tell real differences apart
+  function fingerprint(s) {
+    return JSON.stringify({
+      sections: (s.sections || []).map(x => [x.id, x.title]),
+      order: Object.keys(s.order || {}).sort().map(k => [k, s.order[k]]),
+      tiles: Object.values(s.tiles || {}).map(t => [t.id, t.sec, t.label, t.url, t.desc || '']).sort(),
+      baseUrl: s.baseUrl || '',
+    });
+  }
+
+  function layoutOf(data) {
+    return mergeDefaults({ baseUrl: data.baseUrl || '', sections: deepClone(data.sections), tiles: deepClone(data.tiles),
+      order: deepClone(data.order), seenDefaults: data.seenDefaults ? deepClone(data.seenDefaults) : undefined });
+  }
+
+  function adoptShared() {
+    state = layoutOf(sp.layout.data);
+    saveLocal();
+    setSync({ stamp: sp.layout.data.at || null, dirty: false });
+    render();
+  }
+
+  async function reconcileLayout() {
+    if (sp.listExists !== true && sp.listExists !== false) return;
+    const shared = sp.layout && sp.layout.data;
+    const sync = getSync();
+    const localChanged = sync.dirty || (!sync.stamp && fingerprint(state) !== fingerprint(mergeDefaults(deepClone(DEFAULTS))));
+    const differs = !shared || fingerprint(state) !== fingerprint(layoutOf(shared));
+    if (localChanged && differs) {
+      const share = await askConfirm(
+        'Use this layout for everyone?',
+        shared
+          ? 'This browser has layout changes (sections, order or tiles) that were never shared. Use them for everyone, replacing the shared layout? Or switch this browser to the shared layout?'
+          : 'This browser has its own layout (sections, order or tiles you arranged here). Share it so everyone sees it on any computer? Or switch this browser back to the standard layout?',
+        'Use this layout for everyone', shared ? 'Use the shared layout' : 'Use the standard layout', 'btn-navy');
+      if (share) { await publishLayout(true); return; }
+      if (cfDismissed) return;   // not answered: keep this browser's layout, ask again next time
+      if (shared) { adoptShared(); return; }
+      state = mergeDefaults(deepClone(DEFAULTS));
+      saveLocal();
+      setSync({ stamp: null, dirty: false });
+      render();
+      return;
+    }
+    if (shared) adoptShared();
+    else setSync({ dirty: false });
+  }
+
+  function scheduleLayoutPublish() {
+    if (!spReady()) {
+      if (!signedOutNoted) { signedOutNoted = true; showToast('Not signed in: layout changes are saved in this browser until you sign in.'); }
+      return;
+    }
+    clearTimeout(publishTimer);
+    publishTimer = setTimeout(() => publishLayout(false), 600);
+  }
+
+  async function ensureLayoutColumn() {
+    if (sp.hasLayoutCol) return;
+    await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/columns`, { method: 'POST', body: JSON.stringify({
+      name: 'Layout', text: { allowMultipleLines: true, textType: 'plain', appendChangesToExistingText: false, linesForEditing: 6 } }) });
+    sp.hasLayoutCol = true;
+  }
+
+  async function publishLayout(announce) {
+    try {
+      await ensureTileList();
+      await ensureLayoutColumn();
+      let by = '';
+      try { by = ((SherpaAuth.getAccount() || {}).username || '').toLowerCase(); } catch (e) {}
+      const data = { v: 1, at: new Date().toISOString(), by, baseUrl: state.baseUrl || '', sections: state.sections,
+        order: state.order, tiles: state.tiles, seenDefaults: state.seenDefaults };
+      const body = { Layout: JSON.stringify(data) };
+      if (sp.layout && sp.layout.itemId) {
+        await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/items/${sp.layout.itemId}/fields`, { method: 'PATCH', body: JSON.stringify(body) });
+        sp.layout.data = data;
+      } else {
+        const r = await SherpaAuth.graph(`${LISTS}/${TILE_LIST}/items`, { method: 'POST', body: JSON.stringify({ fields: Object.assign({ Title: LAYOUT_ID }, body) }) });
+        sp.layout = { itemId: r.id, data };
+      }
+      setSync({ stamp: data.at, dirty: false });
+      if (announce) showToast('Layout shared — everyone now sees it.');
+    } catch (e) {
+      console.error(e);
+      showToast(e && e.status === 403 ? 'SharePoint said no: you need edit access to CORE_ToolTiles to change the shared layout.' : 'Layout saved in this browser only — could not share it: ' + (e.message || e));
+    }
   }
 
   // ── Thumbnail fit ──────────────────────────────────────────────
