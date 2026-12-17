@@ -51,7 +51,7 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v28 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v8 |
-| FBA Matrix | `fba-matrix.html` | v15 |
+| FBA Matrix | `fba-matrix.html` | v16 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -59,9 +59,9 @@ Last updated: 2026-12-17
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
-| CORE System Map | `core-system-map.html` | v22 |
+| CORE System Map | `core-system-map.html` | v23 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
-| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v1 |
+| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v2 |
 
 ## Manuals
 
@@ -94,6 +94,10 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — **Shared sign-in screen** (Byron: option B, in black). `lib/sherpa-auth.js` gains `SherpaAuth.showGate({ tool, version })` / `hideGate()`: full-screen Limestone `#282828`, Linen monogram, Swear Display tool name, one line, Cotton "Sign in with Microsoft" button, red version. States: ready, "Opening Microsoft…" while redirecting, "Couldn't sign in." after a failed redirect, "You're signed out." after `signOut()`. Fonts and logo load from absolute Pages URLs under their own font-family names, so they don't clash with a tool's own. Existing tools are unaffected until they call it.
+- **2026-12-17** — **FBA Matrix v15 → v16: moved to the shared app registration.** Sign-in now goes through `lib/sherpa-auth.js` (shared CORE app `84b37f0e…`, redirect, `localStorage`) instead of its own registration (`465003c6…`), popup and `sessionStorage`; MSAL v3 from jsdelivr replaced by 2.38.0 from alcdn like every other tool. Signing in to any CORE tool now signs in FBA Matrix too, and Sign out signs out of all of them. Signed out, it shows the new shared sign-in screen; the in-page box now only says "Loading from SharePoint…" or shows a load error. `User.Read` scope dropped (nothing used it). Version badge no longer flashes a stale `v1` before the script stamps it. Needs `https://bellweatherllc.github.io/tools/fba-matrix.html` as an SPA redirect URI on the shared app.
+- **2026-12-17** — CORE System Map v22 → v23: FBA Matrix uses `sherpa-auth`; the old app registration note updated; `sherpa-auth` description mentions `showGate()`.
+- **2026-12-17** — Sign-in Screen prototype v1 → v2: option B shown in black and marked chosen; notes FBA Matrix moved.
 - **2026-12-17** — Sign-in Screen prototype v1 (`prototypes/sign-in.html`, new): inventory of all 34 tools' signed-out screens (screenshots in `prototypes/sign-in-shots/`), grouped by look (7) and by auth setup (5, including Scout Board's and FBA Matrix's separate Azure app registrations), plus three spare options for one shared sign-in screen (A Cotton, B Navy, C In the tool) with tool-name, state and phone-width controls. Prototype only; no live tool changed.
 - **2026-12-17** — Project Pipeline v1209 → v1210: added **Revenue to Date** to the Production screen's weekly revenue popover (click a week cell in the Revenue / Week row), per Byron. Calendar-year cumulative — Jan 1 of the clicked week's year through that week, resetting each new year — matching the "yearRevenue" convention the Production header bar already uses, so it answers "what had we earned by this week" for any week, past or future, not just today. Shows under the existing per-project table (or under the "no active projects" message on a lull week — still worth showing even when that week itself earned nothing).
 - **2026-12-16** — Selections · Design v118 → v119 and LC v47 → v48, per Byron: LC's Overview list for one project is now the Design screen's Selection sheet, the same page framed (`design.html?job=…&embed=sheet`), so grouping (room, category, tier), the status filter, search, room moves, parts (drag right, Tab / Shift+Tab) and drag work as on Design, for the same people. Design's top bar, header and tabs are hidden in the frame; the frame grows to the sheet's height. LC adds one column on the right, "Where it is" (its status button and dates); a click there, or on a row, opens LC's own panels (details, mark ordered, move). After an edit in the sheet LC fetches the project again. The ledger cards stay above; LC keeps + Add item and More (Receipts, Export to Excel). The All-projects overview keeps LC's own list.
