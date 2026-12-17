@@ -889,7 +889,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v49';
+const CORE_VERSION = 'v50';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1889,9 +1889,9 @@ function selSheetSync(){
 }
 function selSheetSend(){
   const f=document.querySelector("#selSheet iframe"); if(!SS.ready||!f||!f.contentWindow) return;
-  const rows={}; for(const r of items) if(r.Job===job) rows[r.id]=stHtml(r);
-  const k=JSON.stringify(rows); if(k===SS.sent) return; SS.sent=k;
-  f.contentWindow.postMessage({type:"bw-sheet-lc",rows},location.origin);
+  const rows={}, rough=[]; for(const r of items) if(r.Job===job){ rows[r.id]=stHtml(r); if(phaseOf(r)==="rough") rough.push(r.id); }   // v50: rough-ins for the sheet's Rough-ins grouping
+  const k=JSON.stringify([rows,rough]); if(k===SS.sent) return; SS.sent=k;
+  f.contentWindow.postMessage({type:"bw-sheet-lc",rows,rough},location.origin);
 }
 window.addEventListener("message",e=>{
   const f=document.querySelector("#selSheet iframe"); if(EMBED||e.origin!==location.origin||!f||e.source!==f.contentWindow) return;
@@ -2369,9 +2369,14 @@ const MS=[["demo","Demo"],["rough","Rough-in"],["drywall","Insulation/Drywall"],
 const MSL0=Object.fromEntries(MS);
 function customLabel(k){for(const n in JOBS){const c=(JOBS[n].customMs||[]).find(x=>x.k===k);if(c)return c.label}return k}
 const MSL=new Proxy(MSL0,{get:(t,k)=>typeof k==="string"?(t[k]??customLabel(k)):t[k]});
+/* v50 (Byron, 2026-12-17): rough-ins by name: drains, exhaust (bath) fans, pocket door kits, rough-in valves (any line naming a valve,
+   trim-and-valve lines too), shower pans, bathtubs, Famco vents. Ceiling fans are not (their box is, the fan is hung at trim). An item's
+   "Needed for" overrides this either way. */
+const ROUGH_RE=/\bdrains?\b|\bexhaust fans?\b|\bbath(room)? fans?\b|\bpocket doors?\b|\bvalves?\b|\bshower pans?\b|\b(bath)?tubs?\b|\bfamco\b|\brough[- ]?ins?\b/i;
+const isRoughName=i=>{const t=String(i.Title||"");return ROUGH_RE.test(t)&&!(/\btrim\b/i.test(t)&&!/\b(valves?|drains?)\b/i.test(t))};   // a trim kit is rough-in only when it names a valve
 function defaultPhase(i){
   const c=String(i.Category||""), t=String(i.type||"").toLowerCase();
-  if(c===ROUGH)return "rough";
+  if(c===ROUGH||isRoughName(i))return "rough";
   if(c.startsWith("1.")||c.startsWith("2."))return "rough";
   if(c.startsWith("3."))return /pocket|framing/.test(t)?"rough":"trim";
   if(c.startsWith("4."))return "fixtures";

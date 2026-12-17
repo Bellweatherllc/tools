@@ -1796,7 +1796,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v120';
+const CORE_VERSION = 'v121';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -2725,8 +2725,10 @@ function calcText(calc, qty) {
 function roomOrder() { const m = new Map(); for (const it of S.items) { const r = it.Location || "Unassigned", o = num(it.order) || 0; if (!m.has(r) || o < m.get(r)) m.set(r, o); } return m; }
 function groupItems(list, mode) {
   const ro = roomOrder(), g = new Map();
-  for (const it of list) { const k = mode === "category" ? divNum(it.Category) : mode === "tier" ? (tierOf(it) || 9) : (it.Location || "Unassigned"); if (!g.has(k)) g.set(k, []); g.get(k).push(it); }
+  for (const it of list) { const k = mode === "rough" ? (SE.rough.has(it.id) ? 0 : 1) : mode === "category" ? divNum(it.Category) : mode === "tier" ? (tierOf(it) || 9) : (it.Location || "Unassigned"); if (!g.has(k)) g.set(k, []); g.get(k).push(it); }
   const keys = [...g.keys()].sort((a, b) => mode !== "room" ? a - b : ((ro.get(a) ?? 0) - (ro.get(b) ?? 0)) || String(a).localeCompare(String(b)));
+  const rr = (a, b) => ((ro.get(a.Location || "Unassigned") ?? 0) - (ro.get(b.Location || "Unassigned") ?? 0)) || String(a.Location || "").localeCompare(String(b.Location || "")) || ((num(a.order) || 0) - (num(b.order) || 0));
+  if (mode === "rough") return keys.map(k => ({ key:k, mode, items: g.get(k).sort(rr) }));   // v121: LC's Rough-in grouping, by room inside
   return keys.map(k => ({ key:k, mode, items: g.get(k).sort((a, b) => mode !== "room"
       ? ((num(a.sheetPos) ?? 1e9) - (num(b.sheetPos) ?? 1e9)) || ((ro.get(a.Location || "Unassigned") ?? 0) - (ro.get(b.Location || "Unassigned") ?? 0)) || ((num(a.order) || 0) - (num(b.order) || 0))
       : (num(a.order) || 0) - (num(b.order) || 0)) }));
@@ -2808,7 +2810,7 @@ async function ptOut(id) {
   if (roomSeq) ptSaveOrder(place(roomSeq), "room");
   if (sheetSeq) ptSaveOrder(place(sheetSeq), "sheet");
 }
-const grpLabel = g => g.mode === "category" ? `<span class="grp-code">${divCode(g.key)}</span>${esc(divName(g.key))}`
+const grpLabel = g => g.mode === "rough" ? (g.key === 0 ? "Rough-in" : "Everything else") : g.mode === "category" ? `<span class="grp-code">${divCode(g.key)}</span>${esc(divName(g.key))}`
   : g.mode === "tier" ? (g.key === 9 ? "No tier assigned" : `Tier ${TROM(g.key)}${tierDateN(g.key) ? `<span class="grp-code" style="margin-left:12px">${fmtDate(tierDateN(g.key))}</span>` : ""}`)
   : esc(g.key);
 const rooms = () => [...roomOrder().entries()].sort((a, b) => a[1] - b[1]).map(e => e[0]);
@@ -3092,7 +3094,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const p = 
    and dates) as HTML per item; a click on it, or on a row, is handed back to LC, which runs its own order, location and detail panels. */
 const SHEET_EMBED = new URLSearchParams(location.search).get("embed") === "sheet" && window.parent !== window;
 if (SHEET_EMBED) document.documentElement.classList.add("sheet-embed");
-const SE = { rows: {}, said: false, h: 0, t: 0 };
+const SE = { rows: {}, rough: new Set(), said: false, h: 0, t: 0 };
 const sePost = d => { try { parent.postMessage(d, location.origin); } catch (_) {} };
 function seReady() { if (!SHEET_EMBED || SE.said || !S.loaded) return; SE.said = true; sePost({ type: "bw-sheet-ready", job: curJob() }); seSize(); }
 function seSize() { if (!SHEET_EMBED) return; const m = document.querySelector("main.wrap"); if (!m) return;
@@ -3101,7 +3103,7 @@ function seChanged() { if (!SHEET_EMBED) return; clearTimeout(SE.t); SE.t = setT
 if (SHEET_EMBED) {
   if (window.ResizeObserver) new ResizeObserver(seSize).observe(document.body);
   window.addEventListener("message", e => { if (e.origin !== location.origin || e.source !== window.parent) return; const d = e.data || {};
-    if (d.type === "bw-sheet-lc" && d.rows && typeof d.rows === "object") { SE.rows = d.rows; if (S.loaded && S.view === "sheet" && !document.querySelector(".dh.dragging,tr.dragging")) renderContent(); } });
+    if (d.type === "bw-sheet-lc" && d.rows && typeof d.rows === "object") { SE.rows = d.rows; SE.rough = new Set(Array.isArray(d.rough) ? d.rough.map(String) : []); if (S.loaded && S.view === "sheet" && !document.querySelector(".dh.dragging,tr.dragging")) renderContent(); } });
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".lc-col [data-markord],.lc-col [data-quickloc],.lc-col [data-detail]"); if (!b) return;
     e.preventDefault(); e.stopImmediatePropagation(); const act = b.dataset.markord ? "markord" : b.dataset.quickloc ? "quickloc" : "detail";
     sePost({ type: "bw-sheet-act", act, id: b.dataset[act] }); }, true);
@@ -3118,7 +3120,7 @@ function renderTabs() {
 function renderToolbar() {
   const t = $("#toolbar");
   const search = `<input class="input search" type="search" placeholder="Search selections" aria-label="Search selections" value="${esc(S.search)}" data-search>`;
-  const grp = key => `<div class="seg" role="group" aria-label="Group by"><button type="button" aria-pressed="${S[key] === "room"}" data-act="group" data-k="${key}" data-g="room">By room</button><button type="button" aria-pressed="${S[key] === "category"}" data-act="group" data-k="${key}" data-g="category">By category</button>${key === "sheetGroup" ? `<button type="button" aria-pressed="${S[key] === "tier"}" data-act="group" data-k="${key}" data-g="tier">By tier</button>` : ""}</div>`;
+  const grp = key => `<div class="seg" role="group" aria-label="Group by"><button type="button" aria-pressed="${S[key] === "room"}" data-act="group" data-k="${key}" data-g="room">By room</button><button type="button" aria-pressed="${S[key] === "category"}" data-act="group" data-k="${key}" data-g="category">By category</button>${key === "sheetGroup" && !SHEET_EMBED ? `<button type="button" aria-pressed="${S[key] === "tier"}" data-act="group" data-k="${key}" data-g="tier">By tier</button>` : ""}${key === "sheetGroup" && SHEET_EMBED ? `<button type="button" aria-pressed="${S[key] === "rough"}" data-act="group" data-k="${key}" data-g="rough">Rough-ins</button>` : ""}</div>`;
   if (S.view === "tracker") {
     const lk = isLocked();
     t.innerHTML = `${grp("group")}${search}<span class="spacer"></span>
@@ -3126,6 +3128,7 @@ function renderToolbar() {
       ${lk ? `<button class="btn icon-btn locked" data-act="unlock" data-confirm="Click again to unlock" data-tip="Allowances are locked. Click to unlock." aria-label="Unlock allowances">${LOCK_SVG}</button>` : `<button class="btn icon-btn" data-act="lock" data-tip="Allowances are unlocked. Click to lock." aria-label="Lock allowances">${UNLOCK_SVG}</button>`}`;
   } else if (S.view === "sheet" || S.view === "selections") {
     const f = S.view === "selections" ? [["all","All"],["selected","Selected"],["pending","Pending"]] : [["all","All"],["nochoice","Needs choices"],["open","Choices ready"],["decided","Decided (needs details)"],["considering","Considering"],["selected","Selected"]];
+    if (SHEET_EMBED) { t.innerHTML = `${grp("sheetGroup")}${search}`; return; }   // v121: LC's copy: grouping and search only
     t.innerHTML = `${grp("sheetGroup")}<select class="input" style="width:auto" aria-label="Filter by status" data-filter>${f.map(([k, l]) => `<option value="${k}" ${S.filter === k ? "selected" : ""}>${l}</option>`).join("")}</select>${search}${S.view === "sheet" && !clientUI() ? `<span class="spacer"></span><button class="btn" data-act="pdf-team" data-tip="Save this Selection sheet as a PDF, as shown (filter and grouping included)">Export PDF</button>` : ""}`;
   } else if (S.view === "meetings") {
     t.innerHTML = S.prepId ? "" : `<span class="spacer"></span><button class="btn primary" data-act="new-meeting">Plan a meeting</button>`;
@@ -3686,34 +3689,35 @@ function sheetHtml() {
   const counts = { nochoice:0, open:0, considering:0, selected:0 };
   S.items.forEach(it => counts[statusOf(it)]++);
   let h = `<div style="height:14px"></div>`;
-  if (!ro && !isLocked() && S.items.length) h += `<p class="banner">Allowances aren’t locked yet. You can add choices now, but allowances may still change.</p>`;
+  if (!ro && !SHEET_EMBED && !isLocked() && S.items.length) h += `<p class="banner">Allowances aren’t locked yet. You can add choices now, but allowances may still change.</p>`;
   const td0 = S.settings.tierDates || {};
-  if (!ro && S.items.length && !(td0[1] || td0[2] || td0[3])) h += `<p class="banner">Deadlines come from the three selection tiers. This project has no tier dates in the Pipeline yet; once they are set there they show here. <a class="btn small" href="${PIPELINE_URL}" target="_blank" rel="noopener" style="margin-left:8px">Open the Pipeline</a></p>`;
+  if (!ro && !SHEET_EMBED && S.items.length && !(td0[1] || td0[2] || td0[3])) h += `<p class="banner">Deadlines come from the three selection tiers. This project has no tier dates in the Pipeline yet; once they are set there they show here. <a class="btn small" href="${PIPELINE_URL}" target="_blank" rel="noopener" style="margin-left:8px">Open the Pipeline</a></p>`;
   if (!S.items.length) return h + (ro ? `<div class="empty"><h3>Your selections will gather here</h3><p>As you make decisions with your designer, each one is recorded on this page.</p></div>` : `<div class="empty"><h3>No selections yet</h3><p>Selections come from the budget tracker. Build it first, then come back here to add choices.</p><button class="btn" data-act="view" data-v="tracker">Go to the budget tracker</button></div>`);
   if (!list.length) return h + `<div class="empty"><p>Nothing matches this filter.</p></div>`;
   const groups = groupItems(list, S.sheetGroup);
-  h += `<div class="scroll"><table class="sheet"><thead><tr><th>Selection</th><th>${S.sheetGroup === "category" ? "Location" : "Category"}</th><th class="num">Allowance</th><th class="num">Final price</th><th class="num">Delta</th><th>Deadline</th><th>Status</th>${SHEET_EMBED ? `<th class="lc-col">Where it is</th>` : ""}</tr></thead><tbody>`;
+  h += `<div class="scroll"><table class="sheet"><thead><tr><th>Selection</th><th>${S.sheetGroup === "category" || S.sheetGroup === "rough" ? "Location" : "Category"}</th>${SHEET_EMBED ? `<th class="lc-col">Where it is</th>` : `<th class="num">Allowance</th><th class="num">Final price</th><th class="num">Delta</th><th>Deadline</th><th>Status</th>`}</tr></thead><tbody>`;
   for (const g of groups) {
     const gIds = new Set(g.items.map(x => x.id));
     const sel = g.items.filter(i => ro ? isChosen(i) : statusOf(i) === "selected").length, dcd = ro ? 0 : g.items.filter(i => statusOf(i) === "decided").length;
     const gA = g.items.filter(isDollar).reduce((t, it) => t + (num(it.AllowanceCents) || 0), 0), gPr = g.items.map(chosenCents).filter(p => p != null);
     const gDs = g.items.map(remaining).filter(r => r != null), gD = gDs.reduce((t, r) => t + r, 0);
-    h += `<tr class="grp"><td colspan="2"><span class="grp-title">${grpLabel(g)}</span><span class="grp-meta">${sel} of ${g.items.length} selected${dcd ? `, ${dcd} decided` : ""}</span></td>
+    if (SHEET_EMBED) { h += `<tr class="grp"><td colspan="3"><span class="grp-title">${grpLabel(g)}</span><span class="grp-meta">${g.items.length} ${g.items.length === 1 ? "item" : "items"}</span></td></tr>`; }   // v121: LC's copy has no money, deadline or status
+    else h += `<tr class="grp"><td colspan="2"><span class="grp-title">${grpLabel(g)}</span><span class="grp-meta">${sel} of ${g.items.length} selected${dcd ? `, ${dcd} decided` : ""}</span></td>
       <td class="num grp-num">${money(gA)}</td><td class="num grp-num">${gPr.length ? money(gPr.reduce((t, p) => t + p, 0)) : `<span class="muted">—</span>`}</td>
       <td class="num grp-num ${gDs.length ? dCls(gD) : ""}">${gDs.length ? money(gD) : `<span class="muted">—</span>`}</td>
-      <td colspan="${SHEET_EMBED ? 3 : 2}"></td></tr>`;   // v112 (Byron): no Low / Medium / High on the team sheet
+      <td colspan="2"></td></tr>`;   // v112 (Byron): no Low / Medium / High on the team sheet
     for (const e of nestList(g.items)) {   // v116: parts under their line
       const it = e.it, c = chosen(it), r = remaining(it), st = statusOf(it);
       const td = tierDate(it), late = !!(td && st !== "selected" && st !== "decided" && td < today());
-      const dh = !ro;   // v116: every grouping (room writes the room order, category and tier the sheet order)
+      const dh = !ro && S.sheetGroup !== "rough";   // v121: none in LC's Rough-in grouping (its order is LC's); v116: every grouping (room writes the room order, category and tier the sheet order)
       h += `<tr class="row${ro ? "" : " ap-edge-" + apprOf(it)}${e.kid ? " pt-kid" : ""}" data-act="open" data-id="${esc(it.id)}" data-g="${esc(String(g.key))}" tabindex="0">
         <td class="pt-td${dh ? " has-dh" : ""}">${dh ? `<span class="dh" draggable="true" data-drag="${esc(it.id)}" data-tip="Drag to move" data-tip-d="Drag right to make it part of the line above" aria-hidden="true">⠿</span>` : ""}${ptCtl(e, ro)}<div class="t-title">${esc(it.Title || "Untitled")}${ptCount(e)}${clientUI() ? "" : cmBadge(it.id)}${!ro && it.followUp && st !== "selected" ? ` <span class="tag" data-tip="${esc(it.followUp.note || "")}">Find elsewhere</span>` : ""}</div>${!ro && it.Choices && it.Choices.length && st !== "selected" && st !== "decided" ? `<div class="t-sub">${it.Choices.length} ${it.Choices.length === 1 ? "choice" : "choices"}</div>` : ""}${ro ? "" : ptAway(e, gIds)}</td>
-        <td class="muted">${S.sheetGroup === "category" ? esc(it.Location || "") : `${divCode(it.Category)} ${esc(divName(it.Category))}`}</td>
-        <td class="num">${isDollar(it) ? money(it.AllowanceCents || 0) : `<span class="muted">${esc(allowText(it))}</span>`}</td>
+        <td class="muted">${S.sheetGroup === "category" || S.sheetGroup === "rough" ? esc(it.Location || "") : `${divCode(it.Category)} ${esc(divName(it.Category))}`}</td>
+        ${SHEET_EMBED ? `<td class="lc-col">${SE.rows[it.id] || ""}</td>` : `<td class="num">${isDollar(it) ? money(it.AllowanceCents || 0) : `<span class="muted">${esc(allowText(it))}</span>`}</td>
         <td class="num">${chosenCents(it) != null ? money(chosenCents(it)) : `<span class="muted">—</span>`}</td>
         <td class="num ${r == null ? "" : r < 0 ? "overtext" : "oktext"}">${r == null ? `<span class="muted">—</span>` : money(r)}</td>
         <td style="white-space:nowrap">${ro ? `<span class="${late ? "overtext" : ""}">${td ? fmtDate(td) : `<span class="muted">—</span>`}</span>` : `<select class="input tier-sel ${late ? "overtext" : ""}" data-tier="${esc(it.id)}" aria-label="Deadline for ${esc(it.Title || "selection")}">${deadlineOptions(it)}</select>`}</td>
-        <td style="white-space:nowrap">${apprBadge(it, ro)}${!ro && st === "decided" ? ` <span class="tag" data-tip="The client decided. Add the final details, then finalize.">Finalize</span>` : ""}</td>${SHEET_EMBED ? `<td class="lc-col">${SE.rows[it.id] || ""}</td>` : ""}</tr>`;
+        <td style="white-space:nowrap">${apprBadge(it, ro)}${!ro && st === "decided" ? ` <span class="tag" data-tip="The client decided. Add the final details, then finalize.">Finalize</span>` : ""}</td>`}</tr>`;
     }
   }
   h += `</tbody>`;
@@ -3728,7 +3732,7 @@ function sheetHtml() {
       return `<div class="ss-k ss-bud" data-tip="Selections budget from Sales (Budget Tracker)" data-tip-d="Compared with approved prices plus the allowances still open"><span>Budget</span><b>${money(tb)}</b><small class="${d < 0 ? "overtext" : "oktext"}">${d === 0 ? "on budget" : d < 0 ? money(-d) + " over" : money(d) + " under"}</small></div>`; })()}
 </div>`;
   const at = h.indexOf(`<div class="scroll">`);
-  h = h.slice(0, at) + sum + h.slice(at);
+  if (!SHEET_EMBED) h = h.slice(0, at) + sum + h.slice(at);
   return h + `</table></div><div style="height:48px"></div>`;
 }
 
