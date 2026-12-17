@@ -40,7 +40,7 @@ The add-row at the top of the Roster tab takes a name, an email, and a departmen
 
 ### Changing the Role menu
 
-Click the **✎** next to **Role** in the roster's column headings to open **Manage roles**. There you can add a role, rename one, move roles up or down (that's the order the menu shows them in), and remove one. Click **Save** when you're done.
+Click the red **pencil** next to **Role** in the roster's column headings to open **Manage roles**. There you can add a role, rename one, drag roles by their **⋮⋮** handle into the order the menu shows them in (or press Alt + ↑ / ↓ while in a name), and remove one. Click **Save** when you're done.
 
 - **Renaming** a role also updates everyone who has it.
 - **Removing** works only for a role no one has. The count beside each role shows how many people have it; give those people another role first.

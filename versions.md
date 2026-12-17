@@ -55,7 +55,7 @@ Last updated: 2026-12-17
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
-| Team Members | `team-members.html` | v42 |
+| Team Members | `team-members.html` | v43 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
@@ -465,6 +465,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — Team Members v43: Manage roles pencil is a red icon; roles reorder by drag and drop (⋮⋮ handle; Alt + ↑/↓ from the keyboard) instead of arrow buttons.
 - **2026-12-17** — Team Members v42: **Manage roles** (✎ beside Role in the roster headings) — add, rename, reorder and remove the Role menu's choices, saved to the `Role` column of `CORE_TeamMembers`. Renaming updates everyone who has the role; a role in use can't be removed; renaming or removing a name other tools look for (…mechanic…, Logistics Coordinator, Marketing Coordinator) warns first. Manual updated.
 - **2026-12-17** — BW Tool Index v52: fixes “SharePoint error” on a `CORE_ToolTiles` list missing a column (e.g. made by hand): reads ask only for columns that exist, and `EditorEmail` / `Thumbnail` / `ThumbFit` / `Layout` are created the first time something is saved to them. This error had blocked the Editor dropdown and the “Use this layout for everyone?” question. Clicking “SharePoint error” now shows SharePoint’s own message.
 - **2026-12-17** — BW Tool Index v51: a signed-out browser holding unshared layout changes shows a notice under the page title with a Sign in button (the “Use this layout for everyone?” question needs sign-in).
