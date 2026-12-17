@@ -33,10 +33,10 @@ Last updated: 2026-12-17
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v192 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v19 |
-| Selections · Design | `selections/design.html` | v122 |
+| Selections · Design | `selections/design.html` | v123 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v52 |
+| Selections · LC | `selections/lc-portal.html` | v53 |
 | Selections · Field Mechanic | `selections/field-view.html` | v44 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v24 |
@@ -94,6 +94,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — Selections · Design v122 → v123 and LC v52 → v53, per Byron (a receipt added on Design didn't show on LC, or the other way): it was always one tool and one set of records (Design's Receipts panel frames LC's receipts screen), but each page read receipts once. LC now reads the open projects again when you come back to its tab (after 10 s away) and the project on screen once a minute (not while typing); a receipt deleted elsewhere disappears; Design reads the receipts again each time its panel reopens.
 - **2026-12-17** — Selections · LC v51 → v52, per Byron (the project panel should pull the map pin and the team from the Pipeline): the project team now comes from the Pipeline's project record (`CORE_Projects` SalesPerson, DesignerName + SecondaryDesigner, PMName, LogisticsCoordinator1 + 2), read-only in the job details ("From the Pipeline. Change it there."). LC can't change any role: one left blank on the Pipeline shows "Not set" and is surfaced there. FM is the only role typed in LC (the Pipeline doesn't track it). Roles typed in LC before are no longer shown. The job details show the Pipeline's address with its map pin (Latitude/Longitude, opens Google Maps), or offer to set the pin when the Pipeline has none.
 - **2026-12-17** — Selections · Design v121 → v122, LC v50 → v51, Warehouse v23 → v24, Field v43 → v44 and the top bar's Search all projects (`lib/selections-nav.js`), per Byron (search every text field, including notes, in every search box): every word typed must appear somewhere in the item's text — its fields, every option (name, description, maker, model, finish, size, install notes), BuilderTrend's notes, the team's internal notes, LC's and the warehouse's notes (receiving, damage, rough-in, check-in), comments, and the receipt's order number on LC. Ids, links, dates and money are left out. The client's page searches only what the client can see (the options shown to them, the designer's note, the room note, client-facing comments). Library searches (products, not selections) are unchanged.
 - **2026-12-17** — Selections · Design v120 → v121 and LC v49 → v50, per Byron: LC's copy of the Selection sheet shows only Selection, Location and Where it is: no Allowance, Final price, Delta, Deadline or Status, no totals, no allowance or tier-date notices, no status filter, PDF button or tier grouping (hidden in code for LC's copy; Design's own sheet is unchanged). New "Rough-ins" grouping on LC's copy: Rough-in first (by room), then Everything else. Rough-in by name: drains, exhaust / bath fans (not ceiling fans), pocket door kits, any line naming a valve (trim-and-valve lines too; a trim kit without a valve is not), shower pans, bathtubs / tubs, Famco vents; an item's "Needed for" in LC overrides it. The same rule now sets these items' default phase on LC's Timeline grouping and order-by dates.
