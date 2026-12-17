@@ -87,7 +87,7 @@ Like the Access matrix, each toggle saves immediately.
 
 **A tool I expect to see as a column on the Access tab isn't there.** The column only appears once the matching SharePoint field exists on the CORE_TeamMembers list. Ask Byron to add it.
 
-**I don't see a Sign Out button.** Team Members doesn't have one — it isn't needed day to day. Signing out of your Bellweather Microsoft account (or closing the browser) signs you out everywhere, including here.
+**I don't see a Sign Out button.** Team Members doesn't have one — it isn't needed day to day. Every CORE tool shares one sign-in, and it stays signed in after you close the browser. Signing out in any CORE tool that has a Sign out button signs you out of all of them, including this one. On a shared computer, sign out when you're done.
 
 **What's the difference between "inactive" and "delete"?** Inactive hides someone from active lists but keeps every setting intact, ready to switch back on. Delete removes the person and everything tied to them, permanently. When in doubt, use inactive.
 

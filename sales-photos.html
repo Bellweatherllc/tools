@@ -23,9 +23,6 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 .header-version{font-size:10px;color:#ef4444;font-weight:500;letter-spacing:.05em;}
 .linkbtn{background:none;border:none;color:var(--teak);text-decoration:underline;font-size:13px;font-family:inherit;padding:6px 0;}
 main{max-width:560px;margin:0 auto;padding:16px;}
-.gate{background:var(--marble);border-radius:14px;padding:32px 22px;text-align:center;margin-top:40px;}
-.gate h1{font-family:'Swear Text',serif;font-size:22px;font-weight:500;margin-bottom:8px;}
-.gate p{font-size:14px;color:var(--slate);margin-bottom:22px;line-height:1.5;}
 .big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;border:none;border-radius:12px;background:var(--navy);color:var(--marble);font:600 17px 'TT Norms Pro',-apple-system,sans-serif;}
 .big:disabled{opacity:.5}
 .big svg{width:22px;height:22px}
@@ -104,11 +101,6 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
   <button class="linkbtn" id="signOutBtn" style="display:none">Sign out</button>
 </div>
 <main>
-  <div class="gate" id="gate">
-    <h1>Sales Photos</h1>
-    <p id="gateMsg">Sign in with your Bellweather Microsoft account to add photos to a project.</p>
-    <button class="big" id="signInBtn">Sign in</button>
-  </div>
 
   <!-- 1. pick a project -->
   <section id="pickView" style="display:none">
@@ -157,6 +149,7 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 </main>
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script>
 'use strict';
 // SALES PHOTOS — a bare-bones phone page: sign in, pick a project, add photos from the
@@ -166,11 +159,10 @@ label.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text
 // v2: phones not enrolled in company device management can't get SharePoint access (Conditional Access "Set up your
 // device"). So this page signs in with Microsoft for identity only (openid/profile — no file or site access) and the
 // salesPhotos Azure Function reads projects and writes the photos with its own access.
-const CORE_VERSION='v7';
+const CORE_VERSION='v8';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const FN='https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/salesPhotos';
-const AUTH={clientId:'84b37f0e-b149-4089-9bdc-fc654715db23',tenantId:'ff0e3f46-615a-4a22-8a80-4bb83d627785'};   // public ids (lib/sherpa-auth.js)
 const ID_SCOPES=['openid','profile'];
 const ACTIVE=['Lead','DA Signed','CA Signed'];
 const HIDDEN=['Archive','Cancelled','Lost'];
@@ -181,20 +173,13 @@ const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 let PROJECTS=[], me={name:'',email:'',teamName:''}, current=null;
 
 // ── sign-in: identity only ──
-let msalApp=null, account=null;
-async function authInit(){
-  msalApp=new msal.PublicClientApplication({auth:{clientId:AUTH.clientId,authority:'https://login.microsoftonline.com/'+AUTH.tenantId,redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});
-  const r=await msalApp.handleRedirectPromise().catch(e=>{ console.error(e); return null; });
-  account=(r&&r.account)||msalApp.getAllAccounts().find(x=>x.tenantId===AUTH.tenantId)||msalApp.getAllAccounts()[0]||null;
-}
-const signIn=()=>msalApp.loginRedirect({scopes:ID_SCOPES,prompt:'select_account'});
+// v8: through lib/sherpa-auth.js (shared app, shared sign-in, shared sign-in screen), still identity only:
+// the screen signs in with openid/profile, and SherpaAuth.getIdToken() feeds the Azure Function.
+const GATE={tool:'Sales Photos',version:CORE_VERSION,scopes:ID_SCOPES};
 async function idToken(){
-  try{
-    let r=await msalApp.acquireTokenSilent({scopes:ID_SCOPES,account});
-    if(!r.idToken||((r.idTokenClaims||{}).exp||0)*1000<Date.now()+5*60e3) r=await msalApp.acquireTokenSilent({scopes:ID_SCOPES,account,forceRefresh:true});
-    return r.idToken;
-  }catch(e){
-    if(e instanceof msal.InteractionRequiredAuthError){ signIn(); throw new Error('Signing in again…'); }
+  try{ return await SherpaAuth.getIdToken(); }
+  catch(e){
+    if(e instanceof msal.InteractionRequiredAuthError){ SherpaAuth.showGate(GATE); throw new Error('Sign in again to continue.'); }
     throw e;
   }
 }
@@ -477,16 +462,9 @@ $('otherBtn').addEventListener('click',showPick);
 window.addEventListener('beforeunload',e=>{ if(busy()||$('noteIn').value.trim()){ e.preventDefault(); e.returnValue=''; } });
 
 async function main(){
-  try{ await authInit(); }catch(e){ $('gateMsg').textContent='Sign-in couldn’t start — '+(e.message||e); return; }
-  if(!account){
-    $('signInBtn').addEventListener('click',()=>{
-      $('signInBtn').disabled=true; $('gateMsg').textContent='Signing in…';
-      signIn().catch(e=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+e.message; });
-    });
-    return;
-  }
-  $('gate').style.display='none';
-  $('signOutBtn').style.display=''; $('signOutBtn').addEventListener('click',()=>msalApp.logoutRedirect({account}));
+  try{ await SherpaAuth.init(); }catch(e){ console.error(e); SherpaAuth.showGate(GATE); return; }
+  if(!SherpaAuth.isSignedIn()){ SherpaAuth.showGate(GATE); return; }
+  $('signOutBtn').style.display=''; $('signOutBtn').addEventListener('click',()=>SherpaAuth.signOut());
   $('pickView').style.display=''; $('plist').innerHTML='<div class="pempty">Loading projects…</div>';
   try{ await loadProjects(); }
   catch(e){ $('plist').innerHTML=`<div class="pempty">Couldn’t load projects — ${esc(e.message||e)}</div>`; return; }

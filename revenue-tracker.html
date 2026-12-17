@@ -27,17 +27,6 @@
 body{font-family:'TT Norms Pro',-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:14px;}
 
 /* ── Auth overlay ── */
-#authOverlay{position:fixed;inset:0;background:var(--navy);z-index:1000;display:flex;align-items:center;justify-content:center;}
-.auth-card{text-align:center;max-width:340px;padding:30px;}
-.auth-card img{height:54px;margin-bottom:18px;}
-.auth-title{font-family:'Swear Text',serif;font-size:21px;color:#fff;font-weight:500;margin-bottom:4px;}
-.auth-ver{font-size:9px;font-weight:700;letter-spacing:.10em;color:#ef4444;margin-bottom:26px;}
-.auth-btn{background:var(--gold);color:var(--navy);border:none;padding:11px 34px;border-radius:6px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
-.auth-btn:hover{background:var(--gold-light);}
-.auth-btn:disabled{opacity:.5;cursor:default;}
-#authStatus{margin-top:16px;font-size:12px;color:rgba(255,255,255,.6);min-height:18px;}
-#authStatus.err{color:#e89090;}
-.auth-spinner{display:none;margin:14px auto 0;width:22px;height:22px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ── Topbar ── */
@@ -162,19 +151,6 @@ table.tbl{width:100%;border-collapse:collapse;background:var(--surface);border:1
 </head>
 <body>
 
-<div id="authOverlay">
-  <div class="auth-card">
-    <img src="https://bellweatherllc.github.io/tools/logos/Monogram-Linen.svg" alt="Bellweather">
-    <div class="auth-title">BW Revenue Tracker</div>
-    <div class="auth-ver">VERSION <span id="authVersionBadge"></span></div>
-    <button class="auth-btn" id="authSignInBtn" onclick="doSignIn()">Sign in with Microsoft</button>
-    <div class="auth-spinner" id="authSpinner"></div>
-    <div id="authStatus"></div>
-    <div style="margin-top:22px;font-size:10px;color:rgba(255,255,255,.35);word-break:break-all;" id="redirectReadout"></div>
-    <a href="javascript:resetSignIn()" style="display:inline-block;margin-top:10px;font-size:11px;color:rgba(255,255,255,.5);">Reset sign-in state</a>
-  </div>
-</div>
-
 <div class="topbar" id="topbar" style="display:none;">
   <img src="https://bellweatherllc.github.io/tools/logos/Monogram-Linen.svg" alt="Bw">
   <div class="tb-div"></div>
@@ -234,17 +210,14 @@ table.tbl{width:100%;border-collapse:collapse;background:var(--surface);border:1
 
 <div id="toasts"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"></script>
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 'use strict';
 // ════════════════════════════════════ CONFIG
-const VERSION='v12';
-(()=>{ const a=document.getElementById('authVersionBadge'); if(a) a.textContent=VERSION.replace(/^v/i,'');
-       const v=document.getElementById('versionBadge');     if(v) v.textContent=VERSION; })();
-const MSAL_CLIENT_ID='84b37f0e-b149-4089-9bdc-fc654715db23';
-const MSAL_TENANT='ff0e3f46-615a-4a22-8a80-4bb83d627785';
-const SP_SCOPES=['https://graph.microsoft.com/Sites.ReadWrite.All','https://graph.microsoft.com/User.Read'];
+const VERSION='v13';
+(()=>{ const v=document.getElementById('versionBadge'); if(v) v.textContent=VERSION; })();
 const GRAPH='https://graph.microsoft.com/v1.0';
 const BWC_LISTS=GRAPH+'/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
 const OPS_SECURE_LISTS=GRAPH+'/sites/bellweather.sharepoint.com:/sites/OperationsSecure:/lists';
@@ -260,48 +233,20 @@ let REVENUE=[];         // from CORE_Revenue: {spId, jobKey, wipName, period:'YY
 let FORECAST=null;      // built from PROJECTS
 let ACTUALS=null;       // built from REVENUE
 
-// ════════════════════════════════════ MSAL
-const msalApp=new msal.PublicClientApplication({
-  auth:{ clientId:MSAL_CLIENT_ID, authority:'https://login.microsoftonline.com/'+MSAL_TENANT,
-         redirectUri:location.origin+location.pathname },
-  cache:{ cacheLocation:'localStorage', storeAuthStateInCookie:false }
-});
-document.addEventListener('DOMContentLoaded',()=>{ const rr=document.getElementById('redirectReadout'); if(rr) rr.textContent='Redirect URI in use: '+location.origin+location.pathname; });
-function setAuthStatus(msg,isErr){ const el=document.getElementById('authStatus'); el.textContent=msg||''; el.className=isErr?'err':''; }
-function clearMsalState(){
-  // All CORE tools share this origin's localStorage — a failed sign-in on ANY tool can
-  // strand MSAL's interaction flag and block every other tool's login.
-  let n=0;
+// ════════════════════════════════════ AUTH
+// v13: shared lib/sherpa-auth.js — the shared CORE app, one sign-in across every tool, and the
+// shared sign-in screen. (The redirect-URI readout and "Reset sign-in state" link are gone with the old screen.)
+const authReady=SherpaAuth.init();
+// A failed sign-in on any CORE tool can strand MSAL's interaction flag in this origin's storage and
+// block the next sign-in. At the sign-in screen nothing can be in progress, so any such flag is stale.
+function clearStaleMsalInteraction(){
   [localStorage,sessionStorage].forEach(st=>{
-    for(let i=st.length-1;i>=0;i--){ const k=st.key(i); if(k&&/^msal\./i.test(k)){ st.removeItem(k); n++; } }
-  });
-  return n;
-}
-function resetSignIn(){ const n=clearMsalState(); setAuthStatus('Cleared '+n+' cached sign-in keys — reloading…'); setTimeout(()=>location.reload(),700); }
-function doSignIn(){
-  const btn=document.getElementById('authSignInBtn'), sp=document.getElementById('authSpinner');
-  if(btn)btn.disabled=true; if(sp)sp.style.display='block';
-  // Proactively clear a stranded interaction flag from a previous failed attempt on this origin
-  [localStorage,sessionStorage].forEach(st=>{
-    for(let i=st.length-1;i>=0;i--){ const k=st.key(i); if(k&&k.indexOf('interaction.status')>-1) st.removeItem(k); }
-  });
-  setAuthStatus('Signing in…');
-  // Watchdog: loginRedirect should navigate away within seconds. If we're still here, say why that matters.
-  const watchdog=setTimeout(()=>{
-    setAuthStatus('Still here after 8s — the browser never left for Microsoft. Try "Reset sign-in state" below; if that fails, the network may be blocking login.microsoftonline.com.',true);
-    if(btn)btn.disabled=false; if(sp)sp.style.display='none';
-  },8000);
-  msalApp.loginRedirect({scopes:SP_SCOPES}).catch(e=>{
-    clearTimeout(watchdog);
-    setAuthStatus('Sign-in failed: '+(e.errorCode||'')+' '+e.message,true);
-    if(btn)btn.disabled=false; if(sp)sp.style.display='none';
+    try{ for(let i=st.length-1;i>=0;i--){ const k=st.key(i); if(k&&k.indexOf('interaction.status')>-1) st.removeItem(k); } }catch(_){}
   });
 }
 async function getToken(){
-  const acct=msalApp.getAllAccounts()[0];
-  if(!acct) throw new Error('No account — sign in first');
-  try{ const r=await msalApp.acquireTokenSilent({scopes:SP_SCOPES,account:acct}); return r.accessToken; }
-  catch(e){ await msalApp.acquireTokenRedirect({scopes:SP_SCOPES,account:acct}); throw new Error('Redirecting for token…'); }
+  await authReady;
+  return SherpaAuth.getToken();   // silent, popup fallback
 }
 
 // ════════════════════════════════════ GRAPH HELPERS
@@ -923,10 +868,9 @@ function syncRender(){
 
 // ════════════════════════════════════ BOOT
 async function boot(){
-  document.getElementById('authOverlay').style.display='none';
   document.getElementById('topbar').style.display='flex';
   document.getElementById('loadStatus').style.display='block';
-  const acct=msalApp.getAllAccounts()[0];
+  const acct=SherpaAuth.getAccount();
   document.getElementById('acctChip').textContent=acct?(acct.username||''):'';
   try{
     setSave('busy','Loading…');
@@ -958,18 +902,11 @@ async function boot(){
     toast('Load failed: '+e.message,'err');
   }
 }
-msalApp.handleRedirectPromise().then(resp=>{
-  if(resp&&resp.account) msalApp.setActiveAccount(resp.account);
-  const acct=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-  if(acct){ msalApp.setActiveAccount(acct); boot(); }
-  else setAuthStatus('');
-}).catch(e=>{
-  // Stale redirect errors from a previous failed attempt can land here.
-  // If a valid cached account exists anyway, proceed; otherwise show the real error.
-  const acct=msalApp.getActiveAccount()||msalApp.getAllAccounts()[0];
-  if(acct){ msalApp.setActiveAccount(acct); boot(); return; }
-  setAuthStatus('Auth error: '+(e.errorCode||'')+' '+e.message,true);
-});
+// SherpaAuth.init() handles the redirect's return; a stale redirect error with a cached account still signs in.
+authReady.then(()=>{
+  if(SherpaAuth.isSignedIn()) boot();
+  else { clearStaleMsalInteraction(); SherpaAuth.showGate({ tool:'Revenue Tracker', version:VERSION }); }
+}).catch(e=>{ console.error('[auth]',e); SherpaAuth.showGate({ tool:'Revenue Tracker', version:VERSION }); });
 </script>
 </body>
 </html>

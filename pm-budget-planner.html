@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="https://bellweatherllc.github.io/tools/logos/favicon.svg?v=6">
 <link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 @font-face{font-family:'TT Norms Pro';src:url('https://bellweatherllc.github.io/tools/fonts/TT_Norms_Pro_Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}
@@ -26,19 +27,10 @@
 body{font-family:'TT Norms Pro',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:12px;}
 
 /* ---------- Auth overlay ---------- */
-#authOverlay{position:fixed;inset:0;background:var(--navy);display:flex;align-items:center;justify-content:center;z-index:9999;}
-.auth-box{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;}
-.auth-title{font-family:'Swear Text',serif;font-size:18px;font-weight:700;color:var(--gl);letter-spacing:.02em;}
-.auth-subtitle{font-size:11px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.35);}
-.auth-version{font-size:10px;font-weight:600;letter-spacing:.08em;color:#ef4444;}
-.auth-sign-in{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:rgba(216,182,79,.18);color:var(--gold);border:1px solid rgba(216,182,79,.40);border-radius:6px;padding:10px 28px;cursor:pointer;transition:background .14s,border-color .14s;margin-top:4px;}
-.auth-sign-in:hover{background:rgba(216,182,79,.30);border-color:rgba(216,182,79,.65);}
-.auth-status{font-size:11px;color:rgba(255,255,255,.50);min-height:16px;}
 
 /* ---------- Header ---------- */
 .app-header{background:var(--navy);padding:8px 18px;display:flex;align-items:center;gap:12px;position:fixed;top:0;left:0;right:0;z-index:400;box-shadow:0 2px 14px rgba(0,0,0,.22);}
 .bw-logo{height:22px;width:auto;display:block;}
-.auth-logo{height:44px;width:auto;opacity:.90;}
 .hdr-title{font-family:'Swear Text',serif;color:rgba(255,255,255,.85);font-size:14px;}
 /* Version badge — red, matches Project Updates / project-pipeline exactly */
 .proto-badge{font-size:10px;font-weight:600;letter-spacing:.08em;color:#ef4444;}
@@ -267,17 +259,6 @@ tr.col-hdr td.fx{text-align:center;}
 </head>
 <body>
 
-<div id="authOverlay">
-  <div class="auth-box">
-    <img class="auth-logo" src="https://bellweatherllc.github.io/tools/logos/Monogram-Linen.svg" alt="Bellweather">
-    <div class="auth-title">PM Budget Planner</div>
-    <div class="auth-subtitle">Bellweather CORE</div>
-    <div class="auth-version" id="authVersionBadge"></div>
-    <button class="auth-sign-in" onclick="doSignIn()">Sign in with Microsoft</button>
-    <div class="auth-status" id="authStatus"></div>
-  </div>
-</div>
-
 <header class="app-header">
   <img class="bw-logo" src="https://bellweatherllc.github.io/tools/logos/Monogram-Linen.svg" alt="Bellweather">
   <span class="hdr-title">PM Budget Planner</span>
@@ -381,8 +362,8 @@ tr.col-hdr td.fx{text-align:center;}
    parse (values + threaded comments), verification view,
    SharePoint list provisioning.
    ========================================================= */
-const CORE_VERSION = 'v70';
-(function(){const b=document.getElementById('versionBadge'),a=document.getElementById('authVersionBadge');if(b)b.textContent=CORE_VERSION;if(a)a.textContent=CORE_VERSION;})();
+const CORE_VERSION = 'v71';
+(function(){const b=document.getElementById('versionBadge');if(b)b.textContent=CORE_VERSION;})();
 
 const BUDGET_CHANGELOG = [
   { v:'v69', date:'2026-10-19', notes:'The v68 debugProject diagnostic logged to console only, and it came back blank — likely a console log-level filter hiding console.log. Now shows the same info as an on-page banner (fixed to the top of the screen) so it’s visible regardless of console settings.' },
@@ -456,16 +437,12 @@ const BUDGET_CHANGELOG = [
 ];
 
 /* ---------- Auth ---------- */
-const MSAL_CONFIG = { auth:{ clientId:'84b37f0e-b149-4089-9bdc-fc654715db23',
-  authority:'https://login.microsoftonline.com/ff0e3f46-615a-4a22-8a80-4bb83d627785',
-  redirectUri: window.location.origin + window.location.pathname },
-  cache:{ cacheLocation:'localStorage', storeAuthStateInCookie:false } };
-const SCOPES = ['https://graph.microsoft.com/Sites.ReadWrite.All'];
+// v71: shared lib/sherpa-auth.js — one sign-in across every CORE tool; signed out shows the shared sign-in screen.
 const MANAGE_SCOPES = ['https://graph.microsoft.com/Sites.Manage.All'];
 const SP_LISTS = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
 const SP_SITE  = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
 
-let msalApp = null, accessToken = '', currentUser = '', currentUserEmail = '';
+let accessToken = '', currentUser = '', currentUserEmail = '';
 let adminModeOn = false;
 function toggleAdminMode(){
   adminModeOn = !adminModeOn;
@@ -544,26 +521,18 @@ function urlOf(v){ return typeof v === 'string' ? v : (v && v.Url) || ''; }
 window.addEventListener('DOMContentLoaded', initAuth);
 
 async function initAuth(){
-  msalApp = new msal.PublicClientApplication(MSAL_CONFIG);
-  try{
-    const r = await msalApp.handleRedirectPromise();
-    if(r && r.accessToken){ accessToken = r.accessToken; onAuthenticated(r.account); return; }
-  }catch(e){ console.warn('[auth]', e.message); setAuthStatus(e.message); }
-  const accs = msalApp.getAllAccounts();
-  if(accs.length){
-    try{
-      const r = await msalApp.acquireTokenSilent({ scopes:SCOPES, account:accs[0] });
-      accessToken = r.accessToken; onAuthenticated(accs[0]);
-    }catch(e){ setAuthStatus('Session expired — sign in again.'); }
-  }
+  await SherpaAuth.init();
+  if(!SherpaAuth.isSignedIn()){ SherpaAuth.showGate({ tool:'PM Budget Planner', version:CORE_VERSION }); return; }
+  try{ await freshToken(); }
+  catch(e){ console.warn('[auth]', e.message); SherpaAuth.showGate({ tool:'PM Budget Planner', version:CORE_VERSION }); return; }
+  onAuthenticated(SherpaAuth.getAccount());
 }
-function doSignIn(){ msalApp.loginRedirect({ scopes:SCOPES }); }
-function setAuthStatus(msg){ document.getElementById('authStatus').textContent = msg || ''; }
+// Every Graph call gets a current token (SherpaAuth renews it silently), so a long-open tab doesn't go stale.
+async function freshToken(){ accessToken = await SherpaAuth.getToken(); return accessToken; }
 function onAuthenticated(account){
   currentUser = account.name || account.username;
   currentUserEmail = (account.username || '').toLowerCase();
   document.getElementById('hdrUser').textContent = currentUser;
-  document.getElementById('authOverlay').style.display = 'none';
   initRoleThenProjects();
 }
 // Role must resolve before the project list renders — the non-admin picker is
@@ -603,24 +572,20 @@ async function loadRole(){
   }catch(e){ console.warn('role', e); isBudgetAdmin = false; }
 }
 async function getManageToken(){
-  const accs = msalApp.getAllAccounts();
-  try{
-    const r = await msalApp.acquireTokenSilent({ scopes:MANAGE_SCOPES, account:accs[0] });
-    return r.accessToken;
-  }catch(e){
-    // Interactive consent for the elevated scope
-    msalApp.acquireTokenRedirect({ scopes:MANAGE_SCOPES });
-    return null;
-  }
+  // Elevated scope for Setup (creating lists/columns). SherpaAuth asks silently, then by popup for consent.
+  try{ return await SherpaAuth.getToken(MANAGE_SCOPES); }
+  catch(e){ console.warn('[auth] elevated token', e); setStatus('provStatus', 'Couldn\u2019t get permission to create lists: ' + (e.message || e)); return null; }
 }
 
 /* ---------- Graph helpers ---------- */
 async function graphGet(url, token){
+  if(!token) await freshToken();
   const res = await fetch(url, { headers:{ Authorization:'Bearer ' + (token || accessToken) } });
   if(!res.ok){ const t = await res.text(); throw new Error('Graph GET ' + res.status + ': ' + t.slice(0,300)); }
   return res.json();
 }
 async function graphPost(url, body, token){
+  if(!token) await freshToken();
   const res = await fetch(url, { method:'POST',
     headers:{ Authorization:'Bearer ' + (token || accessToken), 'Content-Type':'application/json' },
     body: JSON.stringify(body) });
@@ -628,6 +593,7 @@ async function graphPost(url, body, token){
   return res.json();
 }
 async function graphPatch(url, body){
+  await freshToken();
   const res = await fetch(url, { method:'PATCH',
     headers:{ Authorization:'Bearer ' + accessToken, 'Content-Type':'application/json' },
     body: JSON.stringify(body) });
@@ -635,6 +601,7 @@ async function graphPatch(url, body){
   return res.json();
 }
 async function graphDelete(url){
+  await freshToken();
   const res = await fetch(url, { method:'DELETE', headers:{ Authorization:'Bearer ' + accessToken } });
   if(!res.ok && res.status !== 204){ const t = await res.text(); throw new Error('Graph DELETE ' + res.status + ': ' + t.slice(0,300)); }
 }
@@ -831,6 +798,7 @@ async function downloadDriveItem(meta){
     if(!res.ok) throw new Error('Download failed: ' + res.status);
     return res.arrayBuffer();
   }
+  await freshToken();
   const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + meta.parentReference.driveId + '/items/' + meta.id + '/content',
     { headers:{ Authorization:'Bearer ' + accessToken } });
   if(!res.ok) throw new Error('Download failed: ' + res.status);
