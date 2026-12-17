@@ -58,7 +58,7 @@ Last updated: 2026-12-17
 | Team Members | `team-members.html` | v41 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v50 |
+| BW Tool Index | `bw-tool-index.html` | v51 |
 | CORE System Map | `core-system-map.html` | v22 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -463,6 +463,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — BW Tool Index v51: a signed-out browser holding unshared layout changes shows a notice under the page title with a Sign in button (the “Use this layout for everyone?” question needs sign-in).
 - **2026-12-17** — BW Tool Index v50: the layout (sections, order, tiles, base URL) is **shared through SharePoint** — one `__layout__` item in `CORE_ToolTiles`, new `Layout` column (added automatically). Admin changes save for everyone; SharePoint's layout loads on every computer. A browser holding layout changes that were never shared (made before v50, or while signed out) asks “Use this layout for everyone?” — dismissing keeps it and asks again.
 - **2026-12-17** — Core Admin retired: `core-admin.html` moved to `archive/`. Tool Index v49 drops its tile (saved layouts drop it too); CORE System Map v22 drops its entry. Nothing else linked to it.
 - **2026-12-17** — BW Tool Index v48: thumbnail fit controls in Edit Tool — **Fill / Fit whole / Fit width / Fit height**, **Position** (center, top, bottom, left, right), **Zoom** 100–300% and **Backdrop** (linen, white, dark), previewed live. Uploads now keep the whole image (shrunk, not cropped). Settings save in a new `ThumbFit` column on `CORE_ToolTiles`, added automatically the first time a fit is saved.
