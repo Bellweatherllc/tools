@@ -458,6 +458,7 @@ h2{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.1;margi
 .jobname:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .team .tlabel{width:100%;font-family:var(--serif);font-size:15px;color:var(--ink-2);margin-bottom:2px}
 .formhead{font-family:var(--serif);font-weight:500;font-size:18px;margin:18px 0 8px}
+.field.pipe .pipev{font-size:15px;padding:4px 0}.field.pipe small{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
 .where .muted{color:var(--muted);font-style:italic}
 .facts.money{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-2)}
 
@@ -885,7 +886,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v51';
+const CORE_VERSION = 'v52';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1042,7 +1043,7 @@ const CORE_VERSION = 'v51';
   let projP=null; const PROJ=new Map(), PLANS=new Map(); let _custDrive=null;
   function loadProjects(){
     if(projP) return projP;
-    projP=gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,ClientName,ShortDescription,PipelineStage,Address,Latitude,Longitude,GeocodedAddress,MatterportUrl,SPFolderItemId,LogisticsCoordinator1,LogisticsCoordinator2,DocLinkMeta)&$top=999`)
+    projP=gAll(`${LISTS}/CORE_Projects/items?$expand=fields($select=Title,JobCode,ProjectName,ClientName,ShortDescription,PipelineStage,Address,Latitude,Longitude,GeocodedAddress,MatterportUrl,SPFolderItemId,LogisticsCoordinator1,LogisticsCoordinator2,SalesPerson,DesignerName,SecondaryDesigner,PMName,DocLinkMeta)&$top=999`)
       .then(rows=>{ for(const r of rows){ const c=String(r.fields.JobCode||'').trim().toUpperCase(); if(c) PROJ.set(c,{spId:String(r.id),f:r.fields}); } })
       .catch(e=>{ console.warn('Selections: could not read CORE_Projects',e); });
     return projP;
@@ -1057,7 +1058,12 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
   function cpView(name){
     const p=cpFor(name); if(!p) return {cp:false};
     const f=p.f; const meta=parseJ(f.DocLinkMeta);
-    return {cp:true,projectName:projLabel(f,f.JobCode||name)||null,lc:fullName(f.LogisticsCoordinator1),lc2:fullName(f.LogisticsCoordinator2),address:f.Address||null,
+    /* v52 (Byron, 2026-12-17): the project team comes from the Pipeline (CORE_Projects SalesPerson, DesignerName + SecondaryDesigner, PMName,
+       LogisticsCoordinator1 + 2). A role the Pipeline leaves blank keeps what was typed here; FM is LC's own (the Pipeline has no per-project FM). */
+    const both=(a,b)=>[fullName(a),fullName(b)].filter(Boolean).join(', ')||null;
+    const pipe={sales:fullName(f.SalesPerson),designer:both(f.DesignerName,f.SecondaryDesigner),pm:fullName(f.PMName),lc:both(f.LogisticsCoordinator1,f.LogisticsCoordinator2)};
+    for(const k of Object.keys(pipe)) if(!pipe[k]) delete pipe[k];
+    return {cp:true,...pipe,pipe,projectName:projLabel(f,f.JobCode||name)||null,lc2:fullName(f.LogisticsCoordinator2),address:f.Address||null,
       lat:num(f.Latitude),lng:num(f.Longitude),geoFor:f.GeocodedAddress||null,mp:f.MatterportUrl||null,folderId:f.SPFolderItemId||null,links:meta.links||{}};
   }
   async function custDrive(){
@@ -1306,7 +1312,7 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
   async function saveJob(slug,op,data){
     const js=await loadJobs(); let j=js.find(x=>String(x.name).toLowerCase().replace(/[^a-z0-9]+/g,'-')===slug)||(data&&js.find(x=>x.name===data.name));
     const name=(data&&data.name)||(j&&j.name); if(!name) throw Object.assign(new Error('Job needs a name'),{code:'invalid'});
-    const extra={...(jobExtra.get(name)||{}),...(op==='update'?data:clone(data)||{})}; const archived=!!extra.archived; delete extra.archived; delete extra.name; delete extra.createdAt; for(const k of ['cp','projectName','lc','lc2','lat','lng','geoFor','mp','folderId','links']) delete extra[k];
+    const extra={...(jobExtra.get(name)||{}),...(op==='update'?data:clone(data)||{})}; const archived=!!extra.archived; delete extra.archived; delete extra.name; delete extra.createdAt; for(const k of ['cp','pipe','projectName','lc2','lat','lng','geoFor','mp','folderId','links']) delete extra[k];
     if(j){ if(j.archived!==archived){ await patch('CORE_SelectionJobs',j.spId,{Archived:archived}); j.archived=archived; } }
     else{ const r=await post('CORE_SelectionJobs',{Title:name,Job:name,Archived:archived}); j={spId:String(r.id),name,archived,createdAt:Date.now()}; js.push(j); }
     jobExtra.set(name,extra);
@@ -2418,17 +2424,17 @@ function timelineBlock(j){
 function teamBlock(j){
   const d=JOBS[j]||{}; const set=TEAM.filter(([k])=>d[k]);
   if(!set.length)return "";
-  return `<div class="team"><span class="tlabel">Project team</span>${set.map(([k,l])=>`<span><em>${l}</em> ${esc(d[k])}</span>`).join("")}</div>`;
+  return `<div class="team"><span class="tlabel">Project team</span>${set.map(([k,l])=>`<span${d.pipe&&d.pipe[k]?` data-tip="From the Pipeline"`:""}><em>${l}</em> ${esc(d[k])}</span>`).join("")}</div>`;
 }
 function jobFields(d){
   return `<label class="field"><span>Neighborhood</span><input id="jNbhd" value="${esc(d.neighborhood||"")}" placeholder="e.g. Fishtown"></label>
   <label class="field"><span>Current plans link (SharePoint)</span><input id="jPlans" type="url" value="${esc(d.plans||"")}" placeholder="Paste the link to the latest plan set"></label>
   <label class="field"><span>Matterport / 3D scan link</span><input id="jScan" type="url" value="${esc(d.scan||"")}" placeholder="https://my.matterport.com/show/?m=…"></label>
   <h4 class="formhead">Project team</h4>
-  ${TEAM.map(([k,l])=>`<label class="field"><span>${l}</span><input id="jT_${k}" value="${esc(d[k]||"")}" placeholder="Name"></label>`).join("")}`;
+  ${TEAM.map(([k,l])=>d.pipe&&d.pipe[k]?`<div class="field pipe"><span>${l}</span><div class="pipev">${esc(d.pipe[k])}<small>From the Pipeline. Change it there.</small></div></div>`:`<label class="field"><span>${l}</span><input id="jT_${k}" value="${esc(d[k]||"")}" placeholder="Name"></label>`).join("")}`;
 }
 function readJobFields(){let sc=$("#jScan").value.trim()||null;if(sc&&!/^https?:\/\//i.test(sc))sc="https://"+sc;let pl=($("#jPlans")&&$("#jPlans").value.trim())||null;if(pl&&!/^https?:\/\//i.test(pl))pl="https://"+pl;
-const o={neighborhood:($("#jNbhd").value.trim()||null),scan:sc,plans:pl};if(pl&&pl!==((JOBS[Object.keys(JOBS).find(k=>JOBS[k].plans===pl)]||{}).plans))o.plansName=decodeURIComponent(pl.split("/").pop()).replace(/\.pdf$/i,"");TEAM.forEach(([k])=>{o[k]=$("#jT_"+k).value.trim()||null});return o}
+const o={neighborhood:($("#jNbhd").value.trim()||null),scan:sc,plans:pl};if(pl&&pl!==((JOBS[Object.keys(JOBS).find(k=>JOBS[k].plans===pl)]||{}).plans))o.plansName=decodeURIComponent(pl.split("/").pop()).replace(/\.pdf$/i,"");TEAM.forEach(([k])=>{const el=$("#jT_"+k);if(el)o[k]=el.value.trim()||null});return o}
 let selMode=false, moreOpen=false, dMoreOpen=false, bMoreOpen=false, roomF=null, rScope="all", rSub="in"; const rClosed=new Set(); let pStage=null, trips=[], tMoreOpen=false;
 const JCOL=["#4a6b52","#9a4a33","#86662a","#4d6478","#7a5a78","#5f6b3a"];
 function jobColor(n){const ks=Object.keys(JOBS).sort((a,b)=>((JOBS[a]||{}).createdAt||0)-((JOBS[b]||{}).createdAt||0));const i=ks.indexOf(n);return JCOL[(i<0?0:i)%JCOL.length]} const picked=new Set();
@@ -2489,7 +2495,7 @@ function openEditJob(n){
   const d=JOBS[n]; if(!d)return;
   $("#sheet").innerHTML=`<h3 id="sheetTitle">${esc(n)} – job details</h3><div class="meta">For reference – shows at the top of the project for everyone.</div>
   <label class="field"><span>Project name</span><input id="jName2" value="${esc(n)}"></label>
-  <label class="field"><span>Address</span><input id="jAddr" value="${esc(d.address||"")}"></label>
+  ${d.cp&&d.address?`<div class="field pipe"><span>Address</span><div class="pipev">${esc(d.address)} ${mapUrl(n)?`<a class="maplink" href="${esc(mapUrl(n))}" target="_blank" rel="noopener" data-tip="Open the pin in Google Maps">${ICON_PIN}Map</a>`:`<button type="button" class="link" data-linkpop="map" data-lpjob="${esc(n)}">Set the map pin</button>`}<small>From the Pipeline${mapUrl(n)?", with its map pin":""}. Change it there.</small></div></div>`:`<label class="field"><span>Address</span><input id="jAddr" value="${esc(d.address||"")}"></label>`}
   <label class="field"><span>Client</span><input id="jClient" value="${esc(d.client||"")}"></label>
   ${jobFields(d)}
   <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-savejobinfo="${esc(n)}">Save</button></div>`;
@@ -3078,7 +3084,7 @@ document.addEventListener("click",async e=>{
   else if(t.dataset.taskdel){const id=t.dataset.taskdel;const tk=tasks.find(x=>x.id===id);if(!tk)return;const {id:_i,...data}=tk;try{await db.collection("tasks").doc(id).delete();undoToast("Task deleted",async()=>{await db.collection("tasks").doc(id).set(data)})}catch(e){toast("Didn't delete \u2013 try again")}}
   else if(t.dataset.savejobinfo){
     const n=t.dataset.savejobinfo; if(!db||!canEditSel){toast("Only designers and LCs can edit job details");return}
-    const patch={address:$("#jAddr").value.trim()||null,client:$("#jClient").value.trim()||null,...readJobFields()};
+    const patch={...($("#jAddr")?{address:$("#jAddr").value.trim()||null}:{}),client:$("#jClient").value.trim()||null,...readJobFields()};
     const nn=($("#jName2")&&$("#jName2").value.trim())||n;
     if(nn!==n&&JOBS[nn]){toast("There's already a project called "+nn);return}
     closeSheet();
