@@ -885,7 +885,7 @@ nav.views>button:first-child{margin-left:0}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v50';
+const CORE_VERSION = 'v51';
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1979,7 +1979,7 @@ function overview(){
   return (isArch(job)?`<div class="archbanner">This project is archived. Everything is still here to look back on. An admin can bring it back from the Admin switch in the top bar.</div>`:"")+`<p class="lede">Green means it's in. Rough-in items sit at the top because they have to arrive before walls close.</p>
   <div class="ledger ${job!=="All"?"single":""}">${led}</div>
   ${roomF?`<div class="roomchip">Showing <b>${esc(roomF)}</b> only <button data-roomclear aria-label="Show all install locations">×</button></div>`:""}
-  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search item, SKU, vendor or room" aria-label="Search">
+  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search anything: item, SKU, vendor, room, notes" aria-label="Search">
   ${canEditSel?`<button class="btn small" data-additem>+ Add item</button>`:""}
   <label class="pick-sel"><span>Sort</span><select data-groupsel aria-label="Sort by">${[["cat","Category"],["room","Install location"],["storage","Current location"],["timeline","Timeline"]].map(([k,v])=>`<option value="${k}" ${groupBy===k?"selected":""}>${v}</option>`).join("")}</select></label>
   <label class="pick-sel"><span>Show</span><select data-filtersel aria-label="Show">${Object.entries(F).map(([k,v])=>`<option value="${k}" ${filter===k?"selected":""}>${v}</option>`).join("")}</select></label>
@@ -1992,7 +1992,21 @@ function overview(){
 </div>
   ${body||`<div class="empty"><b>Nothing matches.</b>Clear the search or pick a different filter.</div>`}`;
 }
-function match(i){if(!query)return true;const q=query.toLowerCase();const on=(receipts.find(x=>(x.itemIds||[]).includes(i.id))||{}).orderNo;return [i.Title,i.sku,i.vendor,i.Location,i.type,i.color,i.Job,on].some(v=>String(v||"").toLowerCase().includes(q))}
+/* v51 (Byron, 2026-12-17: "search for every text field, including notes", on every search box): every word typed must appear somewhere
+   in the line's text: its fields, the chosen option (name, description, maker, model, finish, size, install notes), line items, BuilderTrend's
+   notes, LC's notes (receiving, damage, rough-in), comments, the job and the receipt's order number. Ids, links, dates and money are left out. */
+const SRCH_SKIP=/^(id|spId|edited|_cleared)$|(Id|Key|Url|url|Cents|cents|At|Date|Email|email)$/;
+function srchText(v,out,d){
+  out=out||[];d=d||0;if(v==null||d>8)return out;
+  if(typeof v==="string"){const t=v.trim();if(!t||t.length>6000||/^(https?:|data:|blob:)/i.test(t)||/^[0-9a-f-]{16,}$/i.test(t)||/^\d{4}-\d\d-\d\d(T|$)/.test(t))return out;
+    if(/^[[{]/.test(t)){try{return srchText(JSON.parse(t),out,d+1)}catch(e){/* not JSON: plain text */}}out.push(t);return out}
+  if(Array.isArray(v)){for(const x of v)srchText(x,out,d+1);return out}
+  if(typeof v==="object")for(const k of Object.keys(v))if(!SRCH_SKIP.test(k))srchText(v[k],out,d+1);
+  return out;
+}
+function match(i){if(!query)return true;const ws=query.toLowerCase().split(/\s+/).filter(Boolean);if(!ws.length)return true;
+  const on=(receipts.find(x=>(x.itemIds||[]).includes(i.id))||{}).orderNo;
+  const h=srchText(i,[on||"",String(i.Job||"")]).join(" \n ").toLowerCase();return ws.every(w=>h.includes(w))}
 
 function expectedDate(i){if(!i.OrderDate)return null;const ld=leadDays(i.LeadTime);const d=new Date(i.OrderDate+"T12:00:00");d.setDate(d.getDate()+(ld==null?14:ld));return {d:d.toISOString().slice(0,10),assumed:ld==null}}
 function receive(){
@@ -2046,7 +2060,7 @@ function receive(){
   const retView=rvJobs.length?`<p class="lede">Damaged, wrong or short deliveries for your LC to follow up, and items going back to the vendor. Mark each one once it's sorted.</p>`+(rScope==="all"?rvJobs.map(n=>{const d=D.filter(i=>i.Job===n).length,r=R.filter(i=>i.Job===n).length;return jobBox(n,rvInner(n),[d?d+" flagged":"",r?r+" to return":""].filter(Boolean).join(" · "))}).join(""):rvInner(job)):`<div class="empty"><b>Nothing flagged or waiting to go back.</b>Damaged, wrong or short deliveries and items to return or cancel will show up here.</div>`;
   const doneHtml=G2.length?`<div class="shelf"><h4>Recently returned or cancelled</h4>${G2.map(r=>`<div class="card"><div><div class="meta">${esc(r.Job)} · ${esc(r.Location||"")}</div><div class="title">${esc(r.Title)}</div><div class="note">${r.returnNeeded==="cancel"?"Cancelled":"Returned"} ${fmtDate(r.returnedAt)}${r.returnNote?" · "+esc(r.returnNote):""}</div></div></div>`).join("")}</div>`:"";
   return `<div class="recvview"><div class="rscope"><label class="pick-sel"><span>Showing</span><select data-rscope aria-label="Which projects"><option value="all" ${rScope==="all"?"selected":""}>${cur().kind==="all"?"All Projects":"All in "+esc(cur().name)}</option>${byRecent(Object.keys(JOBS).filter(n=>!isArch(n)&&(inView(n)||n===job))).map(n=>`<option value="job:${esc(n)}" ${rScope==="job"&&job===n?"selected":""}>${esc(PN(n))} only</option>`).join("")}</select></label></div>`+subTabs+(rSub==="ret"?retView+doneHtml:`<h2>Check in a delivery</h2><p class="lede">Everything ordered that hasn't arrived${rScope==="all"?", by project,":""} grouped by order with the soonest expected first${late?` \u2013 <span class="late">${late} order${late>1?"s":""} overdue</span>`:""}.</p>
-  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search by item, SKU, vendor or order # on the box" aria-label="Search"></div>
+  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search anything: item, SKU, vendor, order # on the box, notes" aria-label="Search"></div>
   <div class="list">${body||`<div class="empty"><b>Nothing waiting.</b>Every ordered item${rScope==="all"?(cur().kind==="all"?"":" in "+esc(cur().name)):" on "+esc(job)} has been checked in.</div>`}</div>
   ${recent.length?`<div class="shelf"><h4>Recently checked in</h4>${recent.map(r=>`<div class="card"><div><div class="meta">${rScope==="all"?esc(r.Job)+" · ":""}${esc(r.OnHandLocation||"")}${r.Location?" · "+esc(r.Location):""}</div><div class="title">${esc(r.Title)}</div><div class="note">Checked in ${fmtTs(r.receivedAt)}${r.ReceivedBy?" by "+who(r.ReceivedBy):""}${r.condition&&r.condition!=="OK"?` · <span class="swap">${esc(r.condition)}</span>`:""}</div></div><button class="btn ghost" data-undo-recv="${r.id}">Undo</button></div>`).join("")}</div>`:""}`)+`</div>`;
 }
@@ -2097,7 +2111,7 @@ function pull(){
     ${r.condition&&r.condition!=="OK"?`<div class="note swap">${esc(r.condition)}${r.damageNote?": "+esc(r.damageNote):""} \u2013 check with your LC before taking it</div>`:""}${setWarn(r)}</span></label>
     ${trip&&canWrite?`<button class="tripbtn ${inTrip.has(r.id)?"on":""}" data-tripadd="${r.id}">${inTrip.has(r.id)?"\u2713 Added":"+ Add"}</button>`:""}</div>`;
   return `<div class="pullview">${pScopeSel()}<p class="lede">${left} item${left===1?"":"s"} waiting at Stokley${pStage!=="all"?" for "+esc(MSL[pStage]):""}, grouped by bay. Check each one off as it goes on the truck.</p>
-  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search item or room" aria-label="Search">${stageSel}${trip?"":tripBox}</div>
+  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search anything: item, room, notes" aria-label="Search">${stageSel}${trip?"":tripBox}</div>
   ${trip?tripBox:""}
   ${shelves.map(s=>{const rows=L.filter(i=>(i.OnHandLocation||"No location noted")===s);return `<div class="shelf"><h4>${esc(s)}</h4><p>${rows.length} item${rows.length===1?"":"s"}</p>${rows.map(row).join("")}</div>`}).join("")
     ||`<div class="empty"><b>Nothing to pull${pStage!=="all"?" for "+esc(MSL[pStage]):""}.</b>${pStage!=="all"?"Try <b>Everything</b> in the For menu.":"No received items for "+esc(job)+" are waiting at the warehouse."}</div>`}
@@ -3352,7 +3366,7 @@ function pullView(){
   const n=boxes.length; boxes=boxes.join("");
   const stageSel=`<label class="pick-sel"><span>For</span><select data-pvstage aria-label="Stage"><option value="all" ${pvStage==="all"?"selected":""}>Everything</option><option value="next" ${pvStage==="next"?"selected":""}>Each project's next stage</option></select></label>`;
   return `<div class="pullview">${pScopeSel()}<h2>Pull for site</h2><p class="lede">${total} item${total===1?"":"s"} waiting at Stokley across ${n} project${n===1?"":"s"}${pvStage==="next"?", for each project's next stage":""}, grouped by bay. Check each one off as it goes on the truck, or open a project to build a pull list.</p>
-  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search item or room" aria-label="Search">${stageSel}</div>
+  <div class="toolbar"><input id="q" class="search" type="search" placeholder="Search anything: item, room, notes" aria-label="Search">${stageSel}</div>
   ${boxes||`<div class="empty"><b>Nothing to pull${pvStage==="next"?" for the next stages":""}.</b>${pvStage==="next"?"Try <b>Everything</b> in the For menu.":"No received items for "+(v.kind==="all"?"any project":"the projects in "+esc(v.name))+" are waiting at the warehouse."}</div>`}</div>`;
 }
 document.addEventListener("change",e=>{

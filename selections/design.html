@@ -1796,7 +1796,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v121';
+const CORE_VERSION = 'v122';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -2885,7 +2885,25 @@ function picSoon() {
     renderDrawerSafe();
   }, 200);
 }
-function matches(it) { const q = S.search.trim().toLowerCase(); if (!q) return true; return `${it.Title || ""} ${it.Location || ""} ${divName(it.Category)} ${(chosen(it) || {}).Title || ""}`.toLowerCase().includes(q); }
+/* v122 (Byron, 2026-12-17: "search for every text field, including notes", on every search box): every word typed must appear
+   somewhere in the item's text: its own fields and DesignData, every option (name, description, maker, model, finish, notes),
+   BuilderTrend's notes, the team's internal note and option notes, and the item's comments. Ids, links, dates and money are left out. */
+const SRCH_SKIP = /^(id|spId|history|approval|createdAt)$|(Id|Key|Url|url|Cents|cents|At|Date|Email|email)$/;
+function srchText(v, out, d) {
+  out = out || []; d = d || 0; if (v == null || d > 8) return out;
+  if (typeof v === "string") { const t = v.trim(); if (!t || t.length > 6000 || /^(https?:|data:|blob:)/i.test(t) || /^[0-9a-f-]{16,}$/i.test(t) || /^\d{4}-\d\d-\d\dT/.test(t)) return out;
+    if (/^[[{]/.test(t)) { try { return srchText(JSON.parse(t), out, d + 1); } catch (e) { /* not JSON: plain text */ } } out.push(t); return out; }
+  if (Array.isArray(v)) { for (const x of v) srchText(x, out, d + 1); return out; }
+  if (typeof v === "object") for (const k of Object.keys(v)) if (!SRCH_SKIP.test(k)) srchText(v[k], out, d + 1);
+  return out;
+}
+const srchWords = q => String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+const srchHit = (ws, parts) => { if (!ws.length) return true; const h = parts.join(" \n ").toLowerCase(); return ws.every(w => h.includes(w)); };
+function selHay(it) {   // the team's text for one item
+  const io = (S.internal || {})[it.id], cm = CM.rows ? cmFor(it.id) : [];
+  return srchText(it, [divName(it.Category)]).concat(io ? srchText(io) : [], cm.map(r => r.body || ""));
+}
+function matches(it) { return srchHit(srchWords(S.search), selHay(it)); }
 
 async function fillNames(root) {
   const els = [...(root || document).querySelectorAll("[data-uid]")];
@@ -3118,7 +3136,7 @@ function renderTabs() {
 }
 function renderToolbar() {
   const t = $("#toolbar");
-  const search = `<input class="input search" type="search" placeholder="Search selections" aria-label="Search selections" value="${esc(S.search)}" data-search>`;
+  const search = `<input class="input search" type="search" placeholder="Search anything, notes too" aria-label="Search selections" value="${esc(S.search)}" data-search>`;
   const grp = key => `<div class="seg" role="group" aria-label="Group by"><button type="button" aria-pressed="${S[key] === "room"}" data-act="group" data-k="${key}" data-g="room">By room</button><button type="button" aria-pressed="${S[key] === "category"}" data-act="group" data-k="${key}" data-g="category">By category</button>${key === "sheetGroup" && !SHEET_EMBED ? `<button type="button" aria-pressed="${S[key] === "tier"}" data-act="group" data-k="${key}" data-g="tier">By tier</button>` : ""}${key === "sheetGroup" && SHEET_EMBED ? `<button type="button" aria-pressed="${S[key] === "rough"}" data-act="group" data-k="${key}" data-g="rough">Rough-ins</button>` : ""}</div>`;
   if (S.view === "tracker") {
     const lk = isLocked();
@@ -5560,12 +5578,12 @@ async function gxMove(oid, toId) {
 function gxMoveDlg(oid) {
   const from = byId(GX.sel), o = from && (from.Choices || []).find(x => x.id === oid); if (!o) return;
   const list = q => { q = String(q || "").toLowerCase().trim();
-    const rs = rooms(), its = S.items.filter(it => it.id !== from.id && (!q || (it.Title + " " + (it.Location || "")).toLowerCase().includes(q)));
+    const rs = rooms(), qw = srchWords(q), its = S.items.filter(it => it.id !== from.id && srchHit(qw, selHay(it)));
     const by = rs.map(r => [r, its.filter(it => (it.Location || "Unassigned") === r)]).filter(x => x[1].length);
     its.filter(it => !rs.includes(it.Location || "Unassigned")).forEach(it => { let g = by.find(x => x[0] === (it.Location || "Unassigned")); if (!g) by.push(g = [it.Location || "Unassigned", []]); g[1].push(it); });
     return by.length ? by.map(([r, L]) => `<div class="gx-mvg"><div class="gx-mvr">${esc(r)}</div>${L.map(it => `<button class="gx-mvi" data-act="gx-move-to" data-oid="${esc(oid)}" data-to="${esc(it.id)}">${esc(it.Title)}<span>${(it.Choices || []).length} option${(it.Choices || []).length === 1 ? "" : "s"}</span></button>`).join("")}</div>`).join("") : `<p class="muted">No selection matches.</p>`; };
   openDlg(`<div class="d-in"><div class="d-head"><div><h2>Move “${esc(o.Title)}”</h2><div class="d-kicker">From ${esc(from.Location ? from.Location + " · " : "")}${esc(from.Title)}. Pick the selection it belongs to.</div></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">
-    <input class="input gx-mvq" id="gxMvQ" type="search" placeholder="Find a selection or room" aria-label="Find a selection or room"><div class="gx-mvl" id="gxMvL">${list("")}</div></div></div>`);
+    <input class="input gx-mvq" id="gxMvQ" type="search" placeholder="Find a selection: any text, notes too" aria-label="Find a selection or room"><div class="gx-mvl" id="gxMvL">${list("")}</div></div></div>`);
   const q = $("#gxMvQ"); if (q) { q.focus(); q.oninput = () => { const b = $("#gxMvL"); if (b) b.innerHTML = list(q.value); }; }
 }
 function gxReadForm(prev, it) { const d = {}; document.querySelectorAll("#gx [data-gxf]").forEach(i => { d[i.dataset.gxf] = i.value.trim(); });
@@ -6011,11 +6029,11 @@ function gxPickHtml() {
       <div class="gp-foot"><button class="btn gx-q" data-act="gp-projx">Back</button></div></div>`;
   }
   if (!K.sel) { const last = gxLastSel(); K.sel = last && byId(last) ? last : ""; }
-  const q = K.q.trim().toLowerCase(), hit = it => !q || (it.Title + " " + (it.Location || "")).toLowerCase().includes(q);
+  const qw = srchWords(K.q), hit = it => srchHit(qw, selHay(it));
   const groups = rooms().map(r => [r, S.items.filter(it => (it.Location || "Unassigned") === r && hit(it))]).filter(g => g[1].length);
   const cur = byId(K.sel);
   return `<div class="gp-in">${head}<div class="gp-lab">Project</div><div class="gp-proj"><b>${esc(pname)}</b><button class="btn gx-q" data-act="gp-projopen">Change</button></div>
-    <div class="gp-lab">Selection</div><input class="input" id="gpQ" type="search" placeholder="Search selections" aria-label="Search selections" value="${esc(K.q)}">
+    <div class="gp-lab">Selection</div><input class="input" id="gpQ" type="search" placeholder="Search anything, notes too" aria-label="Search selections" value="${esc(K.q)}">
     <div class="gp-list">${groups.map(([r, L]) => `<div class="gp-room">${esc(r)}</div>${L.map(it => { const n = (it.Choices || []).length;
       return `<button class="gp-row${it.id === K.sel ? " on" : ""}" data-act="gp-sel" data-id="${esc(it.id)}" aria-pressed="${it.id === K.sel}"><span>${esc(it.Title)}</span><small>${gxApproved(it) ? "Approved" : n ? n + " option" + (n > 1 ? "s" : "") : "No options yet"}</small></button>`; }).join("")}`).join("") || `<p class="muted">No selection matches.</p>`}</div>
     <div class="gp-foot"><button class="btn gx-q" data-act="gp-cancel">Cancel</button><span class="spacer"></span><button class="btn gx-pri" data-act="gp-add" ${cur && !K.busy ? "" : "disabled"}>${K.busy ? "Adding…" : cur ? "Add to " + esc(cur.Title) : "Choose a selection"}</button></div></div>`;
@@ -6400,7 +6418,11 @@ const CV_CHEV = `<svg class="cv-chev" viewBox="0 0 10 6" aria-hidden="true"><pat
 const CV_LENS = `<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 function cvMatches(q) {
   const ws = String(q || "").toLowerCase().split(/\s+/).filter(Boolean); if (!ws.length) return [];
-  const hay = it => { const c = chosen(it), sp = c ? cvSpec(c) : {}; return [cvItem(it), it.Title, cvRoom(it), cvGroupOf(cvRoom(it)), c ? chosenTitle(it) : "", sp.maker, sp.model, sp.finish, sp.size, c && c.why].join(" ").toLowerCase(); };
+  /* v122: everything the client can see on the item, and nothing else: every option shown to them (name, designer's note, maker,
+     model, finish, size), the room's note, and the item's client-facing comments */
+  const rn = (S.settings || {}).roomNotes || {}, hay = it => { const os = [chosen(it)].concat(alsoChosen(it), cvOpts(it)).filter(Boolean);
+    return [cvItem(it), it.Title, cvRoom(it), cvGroupOf(cvRoom(it)), chosen(it) ? chosenTitle(it) : "", rn[roomKey(cvRoom(it))] || ""]
+      .concat(...os.map(c => { const sp = cvSpec(c); return [c.Title, c.why, sp.maker, sp.model, sp.finish, sp.size]; }), (CM.rows ? cmFor(it.id, true) : []).map(r => r.body || "")).join(" ").toLowerCase(); };
   return S.items.filter(cvShown).filter(it => { const h = hay(it); return ws.every(w => h.includes(w)); });
 }
 function cvResultsHtml() {
