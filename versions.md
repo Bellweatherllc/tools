@@ -11,7 +11,7 @@ Last updated: 2026-12-15
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1209 |
+| Project Pipeline | `project-pipeline.html` | v1210 |
 | Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v96 |
 | Intake & Estimating | `intake-estimating.html` | v30 |
@@ -92,6 +92,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-17** — Project Pipeline v1209 → v1210: added **Revenue to Date** to the Production screen's weekly revenue popover (click a week cell in the Revenue / Week row), per Byron. Calendar-year cumulative — Jan 1 of the clicked week's year through that week, resetting each new year — matching the "yearRevenue" convention the Production header bar already uses, so it answers "what had we earned by this week" for any week, past or future, not just today. Shows under the existing per-project table (or under the "no active projects" message on a lull week — still worth showing even when that week itself earned nothing).
 
 - **2026-12-16** — Project Pipeline v1208 → v1209: removed a dead call to `buildOvStrip()` in `buildProjTimeline()`, surfaced by the new `scripts/check-script.sh` delivery check (v1208's eslint no-undef addition). `buildOvStrip` never existed in this file — the per-row `ovTimeoff` time-off overlay it belonged to was dead code, since no call site ever passed `ovTimeoff` anything but `undefined`/`null`, and the real time-off overlay (the `.timeoff-overlay-cap` + `appendTimeoffStrips()`/`renderTimeoffOverlay()` system, rendered once per person group, not per project row) already does this job. Removed the unreachable block; `ovTimeoff` stays an accepted-but-unused parameter for call-site compat, same as `grpNudgeY` already was.
 
