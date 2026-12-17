@@ -59,7 +59,7 @@ Last updated: 2026-12-17
 | Team Members | `team-members.html` | v41 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v46 |
+| BW Tool Index | `bw-tool-index.html` | v47 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -462,6 +462,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — BW Tool Index v47: page background a little lighter, `#BEC2C7` (was `#ABAFB5`).
 - **2026-12-17** — BW Tool Index v46: page background is medium gray `#ABAFB5` (was Cotton); text sitting directly on it darkened to stay readable.
 - **2026-12-17** — BW Tool Index v45: **Connections** button on each tile opens the SharePoint lists the tool uses, the tools it links to, and the tools that link to it. Found automatically: `build-tool-versions.js` now records each page's `lists`, `links` and `title` in `tool-versions.json` (System Map, Core Roadmap and the index itself are skipped as catalogs).
 - **2026-12-17** — BW Tool Index v44: thumbnail drop zone fixed — it accepts images as soon as you're signed in (the `CORE_ToolTiles` list is created on the first save instead of needing the admin-strip button first), says why when it can't (signed out / SharePoint error), and a dropped image can no longer open in its own browser page.
