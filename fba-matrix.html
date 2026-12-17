@@ -688,7 +688,7 @@
 // can tell which build they're looking at (e.g. after a GitHub Pages re-upload).
 // This script tag runs after #version-tag already exists in the DOM, so no need
 // to wait for DOMContentLoaded (which may have already fired by this point anyway).
-const CORE_VERSION = 17;
+const CORE_VERSION = 18;
 document.getElementById("version-tag").textContent = "v" + CORE_VERSION;
 
 const STATUS_LABEL = {good:"FBA Achieved", warning:"In Progress", critical:"Not Started"};
@@ -739,7 +739,7 @@ function reviewStatusOf(sop){
   // Some SOPs are static enough that they don't need a recurring review cadence —
   // Documented alone counts as FBA for these, skipping the Last Reviewed/Cadence check.
   if (sop.noReview) return "current";
-  if (!sop.lastReviewed) return "none";
+  if (!sop.lastReviewed || !sop.cadenceDays) return "none"; // no cadence set yet = nothing to review against
   const daysUntilDue = daysBetween(startOfToday(), nextReviewDate(sop));
   if (daysUntilDue < 0) return "overdue";
   // Monthly SOPs get a 7-day "Due Soon" warning — a 30-day window would flag them Due Soon permanently.
@@ -755,7 +755,7 @@ function nextReviewDate(sop){
 // Next Review column: N/A (no recurring review), Pending (not documented / never reviewed), or the date.
 function nextReviewCell(sop){
   if (sop.doc && sop.noReview) return `<span class="next-review na">N/A</span>`;
-  if (!sop.doc || !sop.lastReviewed) return `<span class="next-review pending">Pending</span>`;
+  if (!sop.doc || !sop.lastReviewed || !sop.cadenceDays) return `<span class="next-review pending">Pending</span>`;
   const d = nextReviewDate(sop);
   const overdue = reviewStatusOf(sop) === "overdue";
   const label = d.toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"});
@@ -996,7 +996,7 @@ function renderHandbookSopRow(step, sop){
 
   const dis = WRITE_ENABLED ? "" : "disabled";
   const noReview = !!sop.noReview;
-  const cadenceSelect = `<select data-cadence="${key}" ${dis}>${CADENCE_OPTIONS.map(c => `<option value="${c.days}" ${c.days===sop.cadenceDays?"selected":""}>${c.label}</option>`).join("")}</select>`;
+  const cadenceSelect = `<select data-cadence="${key}" ${dis}><option value="" ${sop.cadenceDays == null ? "selected" : ""}>—</option>${CADENCE_OPTIONS.map(c => `<option value="${c.days}" ${c.days===sop.cadenceDays?"selected":""}>${c.label}</option>`).join("")}</select>`;
 
   return `
     <div class="handbook-sop-row admin" data-sopkey="${key}">
@@ -1410,7 +1410,7 @@ function wireHandbookAdminControls(){
       if (!sop) return;
       el.disabled = true;
       try {
-        await updateSopField(sop, "cadenceDays", +e.target.value);
+        await updateSopField(sop, "cadenceDays", e.target.value === "" ? null : +e.target.value);
         renderAll(); renderHandbook();
       } catch (err) {
         toast("error", `Couldn't save Cadence: ${err.message}`);
@@ -2131,11 +2131,12 @@ async function graphGetAll(url, token){
 // Maps SharePoint Cadence choice text -> days, using CADENCE_OPTIONS as the source of truth.
 function cadenceDaysFromLabel(label){
   const match = CADENCE_OPTIONS.find(c => c.label === label);
-  return match ? match.days : 90;
+  return match ? match.days : null; // blank or unrecognized = not set ("—")
 }
 function cadenceLabelFromDays(days){
+  if (days == null) return null; // "—" clears the Cadence column
   const match = CADENCE_OPTIONS.find(c => c.days === days);
-  return match ? match.label : "Quarterly";
+  return match ? match.label : null;
 }
 
 // ---------------- toast (per style guide: no native alert/confirm) ----------------
@@ -2373,9 +2374,9 @@ async function patchSop(sop, local, graphBody){
 
 async function createSop(step, name){
   const item = await graphWrite("POST", `https://graph.microsoft.com/v1.0/sites/${SITE_ID}/lists/${SOPS_LIST_ID}/items`, {
-    fields: { Title: name, SignificantStepLookupId: step.realId, Documented: false, Cadence: "Quarterly" },
+    fields: { Title: name, SignificantStepLookupId: step.realId, Documented: false },
   });
-  const sop = { realId: item.id, name, doc: false, lastReviewed: null, cadenceDays: 90, detailHtml: "", links: [], simpleOnly: false, noReview: false, resps: [], sortOrder: null };
+  const sop = { realId: item.id, name, doc: false, lastReviewed: null, cadenceDays: null, detailHtml: "", links: [], simpleOnly: false, noReview: false, resps: [], sortOrder: null };
   step.sops.push(sop);
   return sop;
 }

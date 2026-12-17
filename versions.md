@@ -51,7 +51,7 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
-| FBA Matrix | `fba-matrix.html` | v17 |
+| FBA Matrix | `fba-matrix.html` | v18 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -93,6 +93,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-17** — **FBA Matrix v17 → v18: Cadence can be blank**, per Joey. The Cadence dropdown gains "—" (not set), shown when the `Cadence` column is empty or unrecognized (previously shown as Quarterly). Choosing "—" clears the column. New SOPs are created with no Cadence (previously Quarterly). A documented SOP with no cadence and no "No recurring review needed" reads Pending (nothing to review against), and its Next Review shows Pending.
 
 - **2026-12-17** — Selections · Design v122 → v123 and LC v52 → v53, per Byron (a receipt added on Design didn't show on LC, or the other way): it was always one tool and one set of records (Design's Receipts panel frames LC's receipts screen), but each page read receipts once. LC now reads the open projects again when you come back to its tab (after 10 s away) and the project on screen once a minute (not while typing); a receipt deleted elsewhere disappears; Design reads the receipts again each time its panel reopens.
 - **2026-12-17** — Selections · LC v51 → v52, per Byron (the project panel should pull the map pin and the team from the Pipeline): the project team now comes from the Pipeline's project record (`CORE_Projects` SalesPerson, DesignerName + SecondaryDesigner, PMName, LogisticsCoordinator1 + 2), read-only in the job details ("From the Pipeline. Change it there."). LC can't change any role: one left blank on the Pipeline shows "Not set" and is surfaced there. FM is the only role typed in LC (the Pipeline doesn't track it). Roles typed in LC before are no longer shown. The job details show the Pipeline's address with its map pin (Latitude/Longitude, opens Google Maps), or offer to set the pin when the Pipeline has none.
