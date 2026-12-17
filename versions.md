@@ -51,7 +51,7 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
-| FBA Matrix | `fba-matrix.html` | v17 |
+| FBA Matrix | `fba-matrix.html` | v18 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -93,6 +93,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-17** — **FBA Matrix v17 → v18: Cadence can be blank**, per Joey. The Cadence dropdown gains "—" (not set), shown when the `Cadence` column is empty or unrecognized (previously shown as Quarterly). Choosing "—" clears the column. New SOPs are created with no Cadence (previously Quarterly). A documented SOP with no cadence and no "No recurring review needed" reads Pending (nothing to review against), and its Next Review shows Pending.
 
 - **2026-12-17** — Selections · Design v121 → v122, LC v50 → v51, Warehouse v23 → v24, Field v43 → v44 and the top bar's Search all projects (`lib/selections-nav.js`), per Byron (search every text field, including notes, in every search box): every word typed must appear somewhere in the item's text — its fields, every option (name, description, maker, model, finish, size, install notes), BuilderTrend's notes, the team's internal notes, LC's and the warehouse's notes (receiving, damage, rough-in, check-in), comments, and the receipt's order number on LC. Ids, links, dates and money are left out. The client's page searches only what the client can see (the options shown to them, the designer's note, the room note, client-facing comments). Library searches (products, not selections) are unchanged.
 - **2026-12-17** — Selections · Design v120 → v121 and LC v49 → v50, per Byron: LC's copy of the Selection sheet shows only Selection, Location and Where it is: no Allowance, Final price, Delta, Deadline or Status, no totals, no allowance or tier-date notices, no status filter, PDF button or tier grouping (hidden in code for LC's copy; Design's own sheet is unchanged). New "Rough-ins" grouping on LC's copy: Rough-in first (by room), then Everything else. Rough-in by name: drains, exhaust / bath fans (not ceiling fans), pocket door kits, any line naming a valve (trim-and-valve lines too; a trim kit without a valve is not), shower pans, bathtubs / tubs, Famco vents; an item's "Needed for" in LC overrides it. The same rule now sets these items' default phase on LC's Timeline grouping and order-by dates.
