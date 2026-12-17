@@ -22,17 +22,6 @@
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:'Outfit',sans-serif;background:var(--cotton);color:var(--limestone);min-height:100vh;}
 
-/* AUTH */
-.auth-overlay{position:fixed;inset:0;background:var(--navy);display:flex;align-items:center;justify-content:center;z-index:1000;}
-.auth-overlay.hidden{display:none;}
-.auth-box{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.13);border-radius:12px;padding:40px 48px;text-align:center;max-width:400px;width:90%;}
-.auth-logo{height:28px;margin-bottom:20px;}
-.auth-title{font-size:18px;font-weight:400;color:var(--cotton);margin-bottom:4px;}
-.auth-title em{font-family:'Lora',serif;font-style:italic;color:var(--teak);}
-.auth-sub{font-size:12px;color:#8A9BBF;margin-bottom:24px;line-height:1.6;}
-.auth-btn{background:var(--cotton);color:var(--navy);border:none;font-size:13px;font-weight:600;padding:12px 28px;border-radius:6px;cursor:pointer;font-family:inherit;width:100%;}
-.auth-btn:hover{background:#e8e4e0;}
-.auth-err{font-size:11px;color:#EF9A9A;margin-top:10px;min-height:16px;}
 
 /* TOPBAR */
 .topbar{background:var(--limestone);display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:50px;position:sticky;top:0;z-index:300;}
@@ -238,18 +227,6 @@ body{font-family:'Outfit',sans-serif;background:var(--cotton);color:var(--limest
 </head>
 <body>
 
-<div class="auth-overlay" id="auth-overlay">
-  <div class="auth-box">
-    <img src="https://bellweatherllc.github.io/tools/logos/HorizontalLogo-W.svg" class="auth-logo" alt="Bellweather"
-      onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-    <div style="display:none;font-family:'Lora',serif;font-style:italic;font-size:20px;color:var(--cotton);margin-bottom:16px;">Bellweather</div>
-    <div class="auth-title">Core Process <em>Impact Scoring</em></div>
-    <div class="auth-sub">Sign in with your Bellweather Microsoft account to continue.</div>
-    <button class="auth-btn" id="signin-btn" onclick="signIn()">Sign in with Microsoft</button>
-    <div class="auth-err" id="auth-err"></div>
-  </div>
-</div>
-
 <div class="topbar">
   <div class="topbar-left">
     <img src="https://bellweatherllc.github.io/tools/logos/HorizontalLogo-W.svg" class="topbar-logo" alt="Bellweather"
@@ -268,7 +245,7 @@ body{font-family:'Outfit',sans-serif;background:var(--cotton);color:var(--limest
     <button class="admin-btn" id="admin-btn" onclick="toggleAdmin()">Admin</button>
     <button class="signout-btn" onclick="signOut()">Sign out</button>
     <span class="tbadge" style="background:var(--mahogany);color:var(--teak);">CORE</span>
-    <span style="font-size:10px;font-weight:600;letter-spacing:0.06em;color:#ef4444;">v8</span>
+    <span id="ver-badge" style="font-size:10px;font-weight:600;letter-spacing:0.06em;color:#ef4444;"></span>
   </div>
 </div>
 
@@ -354,23 +331,19 @@ body{font-family:'Outfit',sans-serif;background:var(--cotton);color:var(--limest
   <button class="export-btn" onclick="doExport()">Export &#8599;</button>
 </div>
 
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script>
-// ── MSAL INIT (before main script) ───────────────────────────────────────────
-function onMSALReady(){ if(typeof initMSAL === 'function'){ initMSAL(); init(); } }
-</script>
-<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.0/lib/msal-browser.min.js"
-  onload="onMSALReady()"
-  onerror="document.getElementById('auth-err').textContent='Auth library failed to load. Please refresh.';">
-</script>
-<script>
+const CORE_VERSION = 9;
+(function(){ var b = document.getElementById('ver-badge'); if(b) b.textContent = 'v' + CORE_VERSION; })();
+
 // ── CONFIG ────────────────────────────────────────────────────────────────────
+// Sign-in: shared lib/sherpa-auth.js (shared CORE app, redirect, localStorage) since v9.
+// SharePoint REST tokens come from the same sign-in via SherpaAuth.SHAREPOINT_SCOPES.
 const CONFIG = {
-  clientId: '84b37f0e-b149-4089-9bdc-fc654715db23',
-  tenantId: 'ff0e3f46-615a-4a22-8a80-4bb83d627785',
   spSite: 'https://bellweather.sharepoint.com/sites/BWCore',
   spScoreList: 'CP_ProcessScoring',
-  spSessionList: 'CP_ScoringSession',
-  scopes: ['https://bellweather.sharepoint.com/.default']
+  spSessionList: 'CP_ScoringSession'
 };
 
 const SCORERS = ['Joey','Will','Ryan','Melissa','Byron'];
@@ -450,7 +423,6 @@ const PROCESSES = [
 const TOTAL = PROCESSES.reduce(function(a,p){ return a + p.sections.reduce(function(b,s){ return b + s.bullets.length; }, 0); }, 0);
 
 // ── STATE ─────────────────────────────────────────────────────────────────────
-var msalInstance = null;
 var accessToken = null;
 var currentUser = null;
 var scorer = null;
@@ -532,45 +504,9 @@ function allComplete(r){ return SCORERS.every(function(s){ return isComplete(s, 
 
 function getBudgetUsed(r){ return Object.keys((cscores[r][scorer]||{})).filter(function(k){ return (cscores[r][scorer][k]||{}).picked; }).length; }
 
-// ── MSAL ──────────────────────────────────────────────────────────────────────
-function initMSAL(){
-  if(msalInstance) return;
-  msalInstance = new msal.PublicClientApplication({
-    auth:{
-      clientId: CONFIG.clientId,
-      authority: 'https://login.microsoftonline.com/' + CONFIG.tenantId,
-      redirectUri: window.location.origin + window.location.pathname
-    },
-    cache:{cacheLocation:'sessionStorage', storeAuthStateInCookie:false}
-  });
-}
-
-async function signIn(){
-  var errEl = document.getElementById('auth-err');
-  var btnEl = document.getElementById('signin-btn');
-  try{
-    btnEl.disabled = true;
-    errEl.textContent = 'Signing in...';
-    if(typeof msal === 'undefined'){ errEl.textContent = 'Auth library not loaded. Please hard-refresh (Ctrl+Shift+R).'; btnEl.disabled = false; return; }
-    if(!msalInstance) initMSAL();
-    var result = await msalInstance.loginPopup({scopes: CONFIG.scopes, prompt: 'select_account'});
-    await handleAuth(result);
-  } catch(e){
-    console.error('Sign-in error:', e);
-    if(e.errorCode === 'popup_window_error' || (e.message && e.message.includes('popup'))){
-      errEl.textContent = 'Popup blocked. Please allow popups for this site and try again.';
-    } else if(e.errorCode === 'user_cancelled'){
-      errEl.textContent = 'Sign-in cancelled.';
-    } else {
-      errEl.textContent = 'Sign-in failed: ' + (e.message || e.errorCode || 'Unknown error');
-    }
-    btnEl.disabled = false;
-  }
-}
-
-async function handleAuth(result){
-  currentUser = result.account;
-  accessToken = result.accessToken;
+// ── AUTH (shared SherpaAuth) ─────────────────────────────────────────────────
+async function handleAuth(account){
+  currentUser = account;
   var email = currentUser.username.toLowerCase();
   scorer = SCORER_MAP[email];
   if(!scorer){
@@ -582,7 +518,6 @@ async function handleAuth(result){
     scorer = SCORERS.find(function(s){ return s.toLowerCase() === fn.toLowerCase(); }) || fn;
   }
   console.log('Signed in as:', email, '-> scorer:', scorer);
-  document.getElementById('auth-overlay').classList.add('hidden');
   document.getElementById('user-name').textContent = currentUser.name;
   if(scorer === 'Joey') document.getElementById('admin-btn').style.display = 'block';
   setSP(true);
@@ -593,16 +528,12 @@ async function handleAuth(result){
 }
 
 async function getToken(){
-  try{
-    var r = await msalInstance.acquireTokenSilent({scopes: CONFIG.scopes, account: currentUser});
-    accessToken = r.accessToken; return accessToken;
-  } catch(e){
-    var r = await msalInstance.acquireTokenPopup({scopes: CONFIG.scopes});
-    accessToken = r.accessToken; return accessToken;
-  }
+  accessToken = await SherpaAuth.getToken(SherpaAuth.SHAREPOINT_SCOPES);
+  return accessToken;
 }
 
-function signOut(){ msalInstance.logoutPopup(); document.getElementById('auth-overlay').classList.remove('hidden'); }
+// Signs out of every CORE tool in this browser (one shared sign-in); returns to the sign-in screen.
+function signOut(){ SherpaAuth.signOut(); }
 
 // ── SHAREPOINT ────────────────────────────────────────────────────────────────
 function setSP(ok, err){
@@ -1194,21 +1125,27 @@ function doExport(){
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
 async function init(){
-  initMSAL();
-  var accounts = msalInstance.getAllAccounts();
-  if(accounts.length > 0){
-    try{
-      var result = await msalInstance.acquireTokenSilent({scopes: CONFIG.scopes, account: accounts[0]});
-      await handleAuth(result);
-    } catch(e){
-      console.log('Silent auth failed, showing sign-in');
-    }
+  try{
+    await SherpaAuth.init();
+  } catch(e){
+    console.error('Sign-in library failed to load:', e);
+    setSP(false, true);
+    return;
+  }
+  if(!SherpaAuth.isSignedIn()){
+    SherpaAuth.showGate({ tool: 'Core Process Impact Scoring', version: CORE_VERSION });
+    return;
+  }
+  try{
+    await getToken();
+    await handleAuth(SherpaAuth.getAccount());
+  } catch(e){
+    console.error('SharePoint sign-in failed:', e);
+    setSP(false, true);
   }
 }
 
-window.addEventListener('load', function(){
-  if(typeof msal !== 'undefined' && !msalInstance){ initMSAL(); init(); }
-});
+init();
 </script>
 </body>
 </html>

@@ -511,7 +511,7 @@
   <header class="page">
     <div>
       <div class="brand-word">Bellweather Design-Build</div>
-      <h1>Core Process FBA Matrix <span class="version-tag" id="version-tag">v1</span></h1>
+      <h1>Core Process FBA Matrix <span class="version-tag" id="version-tag"></span></h1>
       <p class="sub">Documenting and tracking “Followed By All” for our Significant Steps</p>
       <div class="fba-counter signed-in-only" id="fba-counter"></div>
     </div>
@@ -540,8 +540,7 @@
 
 
   <div class="gate no-print" id="gate">
-    <h2>Sign in to load live data</h2>
-    <p>Click "Sign in with Microsoft" above and use your Bellweather account to pull the real Core Process / Significant Step / SOP data from SharePoint.</p>
+    <h2 id="gate-title">Loading from SharePoint…</h2>
     <div id="gate-error"></div>
   </div>
 
@@ -682,13 +681,14 @@
   <footer class="note no-print">Connected to BWCore SharePoint via Microsoft Graph — changes in Admin mode save immediately</footer>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3/lib/msal-browser.min.js" crossorigin="anonymous"></script>
+<script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script>
 // Bump this on every meaningful revision — shown in the topbar badge so Joey/anyone
 // can tell which build they're looking at (e.g. after a GitHub Pages re-upload).
 // This script tag runs after #version-tag already exists in the DOM, so no need
 // to wait for DOMContentLoaded (which may have already fired by this point anyway).
-const CORE_VERSION = 15;
+const CORE_VERSION = 17;
 document.getElementById("version-tag").textContent = "v" + CORE_VERSION;
 
 const STATUS_LABEL = {good:"FBA Achieved", warning:"In Progress", critical:"Not Started"};
@@ -703,16 +703,9 @@ const CADENCE_OPTIONS = [
 let STEPS = [];
 const WRITE_ENABLED = true; // phase 2: live editing + Significant Step/SOP creation, writing straight to SharePoint via Graph.
 
-// ---------------- Azure AD / Graph config ----------------
-const MSAL_CONFIG = {
-  auth: {
-    clientId: "465003c6-00cb-4e8b-a7f3-7b3a2edf04d7",
-    authority: "https://login.microsoftonline.com/ff0e3f46-615a-4a22-8a80-4bb83d627785",
-    redirectUri: window.location.origin + window.location.pathname,
-  },
-  cache: { cacheLocation: "sessionStorage" }, // NOTE: sessionStorage, not localStorage — see console warning below if this ever needs to change.
-};
-const GRAPH_SCOPES = ["User.Read", "Sites.ReadWrite.All"];
+// ---------------- Graph config ----------------
+// Sign-in is the shared lib/sherpa-auth.js (shared CORE app registration, redirect, localStorage),
+// since v16. Before that this tool had its own (now retired) app registration and a popup.
 const SITE_PATH = "bellweather.sharepoint.com:/sites/BWCore";
 const LIST_NAME_STEPS = "FBA-Significant Steps";
 const LIST_NAME_SOPS = "FBA-SOPs";
@@ -2073,9 +2066,8 @@ function wireSeatsTab(){
   });
 }
 
-// ---------------- Auth (MSAL) + Graph data loading ----------------
-const msalInstance = new msal.PublicClientApplication(MSAL_CONFIG);
-const msalReady = msalInstance.initialize(); // MSAL v3 requires this before any other call; awaited wherever needed below.
+// ---------------- Auth (shared SherpaAuth) + Graph data loading ----------------
+const authReady = SherpaAuth.init(); // handles the sign-in redirect's return; awaited wherever needed below.
 let graphAccount = null;
 
 function setConn(state, text){
@@ -2109,6 +2101,7 @@ function showGateError(err){
   const box = document.getElementById("gate-error");
   const message = (err && err.message) ? err.message : String(err);
   console.error("FBA Matrix load error:", err);
+  document.getElementById("gate-title").textContent = "Couldn’t load live data";
   box.innerHTML = `<div class="gate-error">Something went wrong loading live data. Copy this and send it back to continue debugging:\n\n${escapeHtml(message)}</div>`;
   document.getElementById("gate").style.display = "block";
   document.getElementById("app-content").style.display = "none";
@@ -2493,14 +2486,8 @@ let tokenPromise = null;
 async function acquireGraphToken(){
   if (tokenPromise) return tokenPromise;
   tokenPromise = (async () => {
-    const request = { scopes: GRAPH_SCOPES, account: graphAccount };
-    try {
-      const result = await msalInstance.acquireTokenSilent(request);
-      return result.accessToken;
-    } catch (e) {
-      const result = await msalInstance.acquireTokenPopup(request);
-      return result.accessToken;
-    }
+    await authReady;
+    return SherpaAuth.getToken(); // silent, popup fallback if the session has lapsed
   })();
   try {
     return await tokenPromise;
@@ -2509,26 +2496,18 @@ async function acquireGraphToken(){
   }
 }
 
+// Redirect sign-in: the page navigates to Microsoft and reloads signed in; initAuth picks it up.
 async function signIn(){
   const btn = document.getElementById("signin-btn");
   btn.disabled = true;
   setConn("connecting", "Signing in…");
   try {
-    await msalReady;
-    const loginResult = await msalInstance.loginPopup({ scopes: GRAPH_SCOPES });
-    graphAccount = loginResult.account;
-    msalInstance.setActiveAccount(graphAccount);
-    document.getElementById("signin-btn").style.display = "none";
-    document.getElementById("signout-btn").style.display = "inline";
-    showSignedInTooltip(graphAccount);
-    applyAdminGate();
-    const token = await acquireGraphToken();
-    await loadDataFromGraph(token);
+    await authReady;
+    await SherpaAuth.signIn();
   } catch (e) {
+    btn.disabled = false;
     setConn("error", "Sign-in failed");
     showGateError(e);
-  } finally {
-    btn.disabled = false;
   }
 }
 
@@ -2550,27 +2529,30 @@ function signOut(){
   const status = document.getElementById("conn-status");
   status.removeAttribute("data-tip");
   status.removeAttribute("aria-label");
-  if (account) msalInstance.logoutPopup({ account }).catch(() => {});
+  // Signs out of every CORE tool in this browser (they share one sign-in); comes back to the sign-in screen.
+  if (account) SherpaAuth.signOut();
+  else SherpaAuth.showGate({ tool: "Core Process FBA Matrix", version: CORE_VERSION });
 }
 
 document.getElementById("signin-btn").addEventListener("click", signIn);
 document.getElementById("signout-btn").addEventListener("click", signOut);
 
-// On load: pick up an already-signed-in account (e.g. page refresh) without forcing a fresh popup.
+// On load: signed in (another CORE tool, a refresh, or back from the sign-in redirect) → load;
+// signed out → the shared sign-in screen.
 (async function initAuth(){
   try {
-    await msalReady;
-    const accounts = msalInstance.getAllAccounts();
-    if (accounts.length > 0) {
-      graphAccount = accounts[0];
-      msalInstance.setActiveAccount(graphAccount);
-      document.getElementById("signin-btn").style.display = "none";
-      document.getElementById("signout-btn").style.display = "inline";
-      showSignedInTooltip(graphAccount);
-      applyAdminGate();
-      const token = await acquireGraphToken();
-      await loadDataFromGraph(token);
+    await authReady;
+    if (!SherpaAuth.isSignedIn()) {
+      SherpaAuth.showGate({ tool: "Core Process FBA Matrix", version: CORE_VERSION });
+      return;
     }
+    graphAccount = SherpaAuth.getAccount();
+    document.getElementById("signin-btn").style.display = "none";
+    document.getElementById("signout-btn").style.display = "inline";
+    showSignedInTooltip(graphAccount);
+    applyAdminGate();
+    const token = await acquireGraphToken();
+    await loadDataFromGraph(token);
   } catch (e) {
     setConn("error", "Auto sign-in failed");
     showGateError(e);

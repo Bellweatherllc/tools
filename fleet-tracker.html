@@ -218,7 +218,7 @@ legend{font:500 17px/1.3 var(--serif);padding:0;margin-bottom:8px;color:var(--na
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 .snapnote{background:var(--soft);border-radius:8px;padding:10px 14px;font-size:14px;margin:0 0 18px}
 .snapnote a{color:var(--navy);font-weight:600}
-/* CORE chrome: version badge (always #ef4444), signed-in chip, sign-in / no-access screens, setup */
+/* CORE chrome: version badge (always #ef4444), signed-in chip, checking-access / no-access screen, setup. Sign-in itself is SherpaAuth.showGate. */
 .ver{font:700 11px/1 var(--sans);letter-spacing:.08em;color:#ef4444;vertical-align:middle;margin-left:4px}
 .who{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .gate{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -244,11 +244,10 @@ legend{font:500 17px/1.3 var(--serif);padding:0;margin-bottom:8px;color:var(--na
 </head>
 <body>
 <div id="tt"></div>
-<div class="gate" id="authGate">
+<div class="gate" id="authGate" hidden>
   <div class="gate-card">
     <h1 class="wordmark">Bell<i>w</i>eather Fleet</h1>
     <span class="ver" id="authVersionBadge"></span>
-    <div id="gateBody"><button type="button" class="btn primary" id="signInBtn">Sign in with Microsoft</button></div>
     <p id="gateMsg"></p>
   </div>
 </div>
@@ -478,7 +477,7 @@ legend{font:500 17px/1.3 var(--serif);padding:0;margin-bottom:8px;color:var(--na
    Until the FleetRole column exists, PipelineRole admins are Fleet admins
    (bootstrap only, so someone can run Setup).
    ═══════════════════════════════════════════════════════════════════════ */
-const CORE_VERSION = 'v6';
+const CORE_VERSION = 'v7';
 (()=>{['versionBadge','authVersionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 
 /* tooltip engine: data-tip (+ optional data-tip-d detail line) */
@@ -1346,8 +1345,8 @@ $('exportBtn').onclick=exportXLSX;
 
 /* ── boot: sign-in → FleetRole → SharePoint ── */
 const BLOB_DOWNLOADS={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}};
-function gate(msg,showBtn){ $('authGate').hidden=false; $('signInBtn').hidden=!showBtn; $('gateMsg').innerHTML=msg||''; }
-$('signInBtn').onclick=()=>{ $('signInBtn').disabled=true; $('gateMsg').textContent='Signing in…'; SherpaAuth.signIn().catch(e=>{ $('signInBtn').disabled=false; $('gateMsg').textContent='Sign-in failed: '+e.message; }); };
+// Signed out → the shared sign-in screen. Signed in → this card shows "Checking access…", no-access and errors.
+function gate(msg){ $('authGate').hidden=false; $('gateMsg').innerHTML=msg||''; }
 function renderWho(){
   const w=$('whoChip'); w.hidden=false;
   w.innerHTML=`<span>${esc(access.name||access.email)} · ${access.role==='admin'?'Admin':'View only'}</span><button type="button" class="linkbtn" id="signOutBtn">Sign out</button>`;
@@ -1355,14 +1354,14 @@ function renderWho(){
 }
 async function fleetMain(){
   await SherpaAuth.init();
-  if(!SherpaAuth.isSignedIn()) return gate('',true);
-  $('gateMsg').textContent='Checking access…'; $('signInBtn').hidden=true;
+  if(!SherpaAuth.isSignedIn()){ SherpaAuth.showGate({ tool:'Bellweather Fleet', version:CORE_VERSION }); return; }
+  gate('Checking access…');
   try{ await resolveAccess(); }
-  catch(e){ return gate('Couldn’t read the CORE roster: '+esc(spErr(e)),false); }
+  catch(e){ return gate('Couldn’t read the CORE roster: '+esc(spErr(e))); }
   if(!access.role){
     const who=esc(SherpaAuth.getAccount()&&SherpaAuth.getAccount().username||'');
     const why=access.err==='not-on-roster'?`You’re signed in as <b>${who}</b>, which isn’t on the CORE roster.`:access.err==='inactive'?'Your roster entry is marked inactive.':'You don’t have Fleet access yet.';
-    return gate(why+' Ask a CORE admin to set <b>Fleet</b> for you on the Team Members → Access tab.',false);
+    return gate(why+' Ask a CORE admin to set <b>Fleet</b> for you on the Team Members → Access tab.');
   }
   $('authGate').hidden=true;
   canWrite=access.role==='admin';
@@ -1427,7 +1426,7 @@ $('anchorBtn').onclick=async()=>{ const b=$('anchorBtn'); b.disabled=true;
   try{ const r=await runAnchor(setupLog); setupLog(`Anchored ${r.ok} link${r.ok===1?'':'s'} on ${r.done} vehicle${r.done===1?'':'s'}.`+(r.fail.length?`\nCouldn’t find ${r.fail.length} file${r.fail.length===1?'':'s'} (moved, renamed or no access):\n  `+r.fail.join('\n  '):'')); }
   catch(e){ setupLog('Failed: '+spErr(e)); } finally{ b.disabled=false; } };
 
-fleetMain().catch(e=>{ console.error(e); gate('Error: '+esc(spErr(e)),true); });
+fleetMain().catch(e=>{ console.error(e); gate('Error: '+esc(spErr(e))); });
 </script>
 </body>
 </html>

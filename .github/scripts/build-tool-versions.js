@@ -9,6 +9,9 @@
 // constant if it has one, otherwise the first badge element that holds "vN".
 // Modified: the last commit touching the page. A manual's words live in its .md
 // (the .html only loads it), so a manual takes the later of its .html and .md.
+// Lists: SharePoint list names (CORE_Xxx) in the page and the repo lib/ scripts
+// it loads. Links: other pages in this repo that the page (or those scripts)
+// links to. Catalog pages that name everything are skipped for both.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -41,8 +44,50 @@ function version(src) {
   return b ? b[1] : null;
 }
 
+// CORE_ + a capital + at least one lowercase letter: list names (CORE_Projects,
+// CORE_Budget_Config), not constants (CORE_VERSION).
+const LIST_RX = /\bCORE_[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9_]*\b/g;
+const LINK_RX = /["'(=]((?:https:\/\/bellweatherllc\.github\.io\/tools\/)?[A-Za-z0-9_\-./]+\.html)(?=[?#"')\s])/g;
+const SITE = 'https://bellweatherllc.github.io/tools/';
+// Catalogs name every list and link every page; the Tool Index links every page.
+const CATALOGS = new Set(['core-system-map.html', 'core_roadmap.html', 'bw-tool-index.html']);
+
+function title(src) {
+  const m = src.match(/<title>([^<]*)<\/title>/i);
+  return m ? m[1].replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ').trim() : null;
+}
+
+function localLibs(rel, src) {
+  const dir = path.posix.dirname(rel), out = [];
+  for (const m of src.matchAll(/<script[^>]+src=["']([^"'?#]+\.js)[^"']*["']/g)) {
+    let u = m[1];
+    if (u.startsWith(SITE)) u = u.slice(SITE.length);
+    else if (/^https?:/.test(u)) continue;
+    const p = u.startsWith(SITE) ? u : path.posix.normalize(path.posix.join(dir, u));
+    if (fs.existsSync(path.join(ROOT, p))) out.push(p);
+  }
+  return out;
+}
+
+function connections(rel, src, known) {
+  if (CATALOGS.has(rel)) return { lists: [], links: [] };
+  const dir = path.posix.dirname(rel);
+  const texts = [src].concat(localLibs(rel, src).map(l => fs.readFileSync(path.join(ROOT, l), 'utf8')));
+  const lists = new Set(), links = new Set();
+  for (const t of texts) {
+    for (const m of t.matchAll(LIST_RX)) lists.add(m[0]);
+    for (const m of t.matchAll(LINK_RX)) {
+      const p = m[1].startsWith(SITE) ? m[1].slice(SITE.length) : path.posix.normalize(path.posix.join(dir, m[1]));
+      if (p !== rel && known.has(p)) links.add(p);
+    }
+  }
+  return { lists: [...lists].sort(), links: [...links].sort() };
+}
+
 const files = {};
-for (const rel of pages(ROOT).sort()) {
+const allPages = pages(ROOT).sort();
+const known = new Set(allPages);
+for (const rel of allPages) {
   const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   let modified = lastCommit(rel);
   const md = rel.replace(/\.html$/, '.md');
@@ -51,7 +96,7 @@ for (const rel of pages(ROOT).sort()) {
     if (mdTime && (!modified || Date.parse(mdTime) > Date.parse(modified))) modified = mdTime;
   }
   if (!modified) continue;  // not committed yet
-  files[rel] = { version: version(src), modified };
+  files[rel] = Object.assign({ version: version(src), modified, title: title(src) }, connections(rel, src, known));
 }
 
 const out = JSON.stringify({ files }, null, 1) + '\n';

@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="https://bellweatherllc.github.io/tools/logos/apple-touch-icon.png?v=6">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&display=swap" rel="stylesheet">
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <style>
   :root {
     --navy:#282828; --slate:#3d4f6f; --steel:#6b7d9e; --silver:#a8b5cc;
@@ -392,7 +393,7 @@
         <span class="toggle-track"></span>
       </label>
       <span id="gear-icon" style="font-size:18px;line-height:18px;height:18px;display:flex;align-items:center;color:rgba(255,255,255,0.35);transition:color 0.2s">⚙</span>
-      <span class="header-version">v100</span>
+      <span class="header-version" id="ver-badge"></span>
     </div>
     <div class="header-divider"></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -588,6 +589,8 @@
 <div id="autosave-badge" class="autosave-badge"><span class="autosave-dot"></span><span id="autosave-badge-text">Autosave on</span></div>
 
 <script>
+const CORE_VERSION = 101;
+(function(){ const b = document.getElementById('ver-badge'); if (b) b.textContent = 'v' + CORE_VERSION; })();
 // ══════════════════════════════════════════════════ DEFAULTS ═══
 const DEFAULT_BLOCKS = [
   {
@@ -719,9 +722,7 @@ function switchTab(name){
 
 // ══════════════════════════════════════════════════ SHAREPOINT ═
 const SP_CONFIG = {
-  clientId: '84b37f0e-b149-4089-9bdc-fc654715db23',
-  tenantId: 'ff0e3f46-615a-4a22-8a80-4bb83d627785',
-  redirectUri: 'https://bellweatherllc.github.io/tools/levels-of-development.html',
+  // Sign-in: the shared lib/sherpa-auth.js (shared CORE app, one sign-in across every tool) since v101.
   graphBase: 'https://graph.microsoft.com/v1.0',
   projectsUrl:    'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Projects/items?$expand=fields&$select=id,fields&$top=500',
   projectsItemUrl:'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists/CORE_Projects/items',
@@ -901,7 +902,6 @@ function getCompletedMockAssessments(){
   });
 }
 
-let msalInstance = null;
 let graphToken   = null;
 let spProjects   = [MOCK_PROJECT];   // live list from SharePoint — sample project until a real fetch replaces it
 let spLoaded     = false;
@@ -917,63 +917,37 @@ let currentUser  = {name:'', dept:'', email:'', isAdmin:false};
 let currentProjectId = ''; // shared across Assess/Raw Results/Analysis so switching tabs keeps the project selected
 let _deepLinkTab = ''; // v2026-11-24: ?tab=<id> seeded before sign-in, applied once real project data loads (see fetchProjects())
 
-async function initMsal() {
-  if (msalInstance) return;
-  msalInstance = new msal.PublicClientApplication({
-    auth: {
-      clientId:    SP_CONFIG.clientId,
-      authority:   `https://login.microsoftonline.com/${SP_CONFIG.tenantId}`,
-      redirectUri: SP_CONFIG.redirectUri
-    },
-    // v2026-11-24: localStorage (was sessionStorage) — same clientId/tenantId/scope
-    // as project-pipeline.html, so a Pipeline sign-in is already sitting in this
-    // origin's localStorage by the time someone opens LOD from a Pipeline hover
-    // card. getAllAccounts() below now finds it and skips the interactive prompt.
-    cache: { cacheLocation: 'localStorage' }
-  });
-  await msalInstance.initialize();
-
-  // Handle redirect return
-  const result = await msalInstance.handleRedirectPromise();
-  if (result) graphToken = result.accessToken;
-
-  const accounts = msalInstance.getAllAccounts();
-  if (accounts.length > 0) {
-    try {
-      const resp = await msalInstance.acquireTokenSilent({
-        scopes: ['https://graph.microsoft.com/Sites.ReadWrite.All'],
-        account: accounts[0]
-      });
-      graphToken = resp.accessToken;
-      setConnected(true);
-      fetchCurrentUser();
-      fetchProjects();
-    } catch {
-      showAuthBanner();
-    }
-  } else {
+// Signed in (any CORE tool, a refresh, or back from the redirect) → load; signed out → the shared
+// sign-in screen. The sample project stays in the list after sign-in for demos.
+async function initAuth() {
+  try { await SherpaAuth.init(); } catch (e) { console.error('Sign-in setup failed:', e); }
+  let signedIn = false;
+  try { signedIn = SherpaAuth.isSignedIn(); } catch (e) { signedIn = false; }
+  if (!signedIn) {
+    showAuthBanner();
+    SherpaAuth.showGate({ tool: 'Levels of Development', version: CORE_VERSION });
+    return;
+  }
+  try {
+    graphToken = await getToken();
+    setConnected(true);
+    fetchCurrentUser();
+    fetchProjects();
+  } catch {
     showAuthBanner();
   }
 }
 
 async function signIn() {
   try {
-    await msalInstance.loginRedirect({
-      scopes: ['https://graph.microsoft.com/Sites.ReadWrite.All']
-    });
+    await SherpaAuth.signIn();
   } catch (err) {
     showToast('Sign-in error: ' + (err.message || 'Unknown error'));
   }
 }
 
 async function getToken() {
-  const accounts = msalInstance.getAllAccounts();
-  if (!accounts.length) throw new Error('Not signed in');
-  const resp = await msalInstance.acquireTokenSilent({
-    scopes: ['https://graph.microsoft.com/Sites.ReadWrite.All'],
-    account: accounts[0]
-  });
-  return resp.accessToken;
+  return SherpaAuth.getToken(); // silent, popup fallback
 }
 
 // Graph error bodies are JSON like {error:{code,message}} — surface that instead of
@@ -1052,9 +1026,8 @@ async function fetchAssessmentsForProject(pid){
 
 async function fetchCurrentUser() {
   try {
-    const accounts = msalInstance.getAllAccounts();
-    if (!accounts.length) return;
-    const acct = accounts[0];
+    const acct = SherpaAuth.getAccount();
+    if (!acct) return;
     const cl = acct.idTokenClaims || {};
     const email = acct.username || '';
     currentUser.email = email;
@@ -2876,7 +2849,7 @@ async function copyAssessLink(){
   if(tabQp) _deepLinkTab = tabQp; // applied once fetchProjects() has real data — see there
 })();
 renderAssessBlocks();
-initMsal();
+initAuth();
 // Autosave triggers: typing a note, or picking a rating (delegated — the
 // dimension rows themselves are re-rendered, but this container isn't).
 document.getElementById('open-notes').addEventListener('input', scheduleAutosave);

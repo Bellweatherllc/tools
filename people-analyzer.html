@@ -946,19 +946,10 @@
   }
 </style>
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 </head>
 <body>
-
-<!-- Login Overlay -->
-<div id="loginOverlay" style="display:flex;align-items:center;justify-content:center;position:fixed;inset:0;background:var(--snow);z-index:9999;">
-  <div style="text-align:center;max-width:400px;padding:40px;">
-    <div style="margin-bottom:24px;font-family:'Fraunces',serif;font-size:28px;color:var(--navy);">People Analyzer</div>
-    <p style="color:var(--steel);margin-bottom:24px;font-size:14px;">Sign in with your Bellweather Microsoft account to connect to SharePoint.</p>
-    <button onclick="login()" class="btn btn-primary" style="font-size:15px;padding:12px 32px;">Sign in with Microsoft</button>
-    <div id="loginError" style="color:var(--red);margin-top:16px;font-size:13px;display:none;"></div>
-  </div>
-</div>
 
 <div id="appContainer" style="display:none;">
 
@@ -1327,7 +1318,7 @@
 </div><!-- end appContainer -->
 
 <script>
-const CORE_VERSION = 'v28';
+const CORE_VERSION = 'v29';
 // Core Values wording: NEW_Core_Values_v2 (revised 08-03-26). Update this date when the descriptors change.
 const CORE_VALUES_REVISED = 'Aug 3, 2026';
 (() => { const v = document.getElementById('versionBadge'); if (v) v.textContent = CORE_VERSION; })();
@@ -1384,12 +1375,8 @@ const SP_CONFIG = {
   siteUrl: 'https://bellweather.sharepoint.com/sites/OperationsSecure',
   bwCoreSiteUrl: 'https://bellweather.sharepoint.com/sites/BWCore',
   lists: { employees: 'CORE_TeamMembers', evaluations: 'PA_Evaluations', sessions: 'PA_Sessions', history: 'PA_ReviewHistory' },
-  clientId: '84b37f0e-b149-4089-9bdc-fc654715db23',
-  tenantId: 'ff0e3f46-615a-4a22-8a80-4bb83d627785',
-  redirectUri: 'https://bellweatherllc.github.io/tools/people-analyzer.html',
 };
 
-let msalInstance = null;
 let accessToken = null;
 let isOnline = false;
 
@@ -1400,38 +1387,7 @@ function employeeApiUrl() {
   return `${SP_CONFIG.bwCoreSiteUrl}/_api/web/lists/getbytitle('${SP_CONFIG.lists.employees}')`;
 }
 
-async function initMsal() {
-  if (msalInstance) return;
-  msalInstance = new msal.PublicClientApplication({
-    auth: {
-      clientId: SP_CONFIG.clientId,
-      authority: `https://login.microsoftonline.com/${SP_CONFIG.tenantId}`,
-      redirectUri: SP_CONFIG.redirectUri
-    },
-    cache: { cacheLocation: 'sessionStorage' }
-  });
-  await msalInstance.initialize();
-  await msalInstance.handleRedirectPromise();
-}
-
-async function login() {
-  try {
-    document.getElementById('loginError').style.display = 'none';
-    if (!msalInstance) await initMsal();
-    await msalInstance.loginRedirect({
-      scopes: ['https://bellweather.sharepoint.com/AllSites.Manage']
-    });
-  } catch (err) {
-    console.error('Login failed:', err);
-    const el = document.getElementById('loginError');
-    el.textContent = 'Login failed: ' + (err.message || 'Unknown error. Please try again.');
-    el.style.display = 'block';
-  }
-}
-
-
 function showApp() {
-  document.getElementById('loginOverlay').style.display = 'none';
   document.getElementById('appContainer').style.display = 'block';
   updateConnStatus();
   populateEmployeeDropdown();
@@ -1462,14 +1418,10 @@ function updateConnStatus() {
   }
 }
 
+// SharePoint REST token on the shared sign-in (AllSites.Manage). Who can see what is decided by
+// SharePoint permissions on OperationsSecure and the PeopleAnalyzerRole column, not by the sign-in.
 async function getToken() {
-  const accounts = msalInstance.getAllAccounts();
-  if (accounts.length === 0) throw new Error('No accounts signed in');
-  const resp = await msalInstance.acquireTokenSilent({
-    scopes: ['https://bellweather.sharepoint.com/AllSites.Manage'],
-    account: accounts[0]
-  });
-  return resp.accessToken;
+  return SherpaAuth.getToken(SherpaAuth.SHAREPOINT_SCOPES);
 }
 
 async function spFetch(url, options = {}) {
@@ -4846,43 +4798,32 @@ function showToast(msg) {
 
 // ── Init ──
 setupDropZone();
+// Sign-in is the shared lib/sherpa-auth.js (shared CORE app, redirect, localStorage: one sign-in
+// covers every CORE tool). Signed out → the shared sign-in screen (SherpaAuth.showGate).
 (async function autoInit() {
   try {
-    if (msalInstance) return;
-    msalInstance = new msal.PublicClientApplication({
-      auth: {
-        clientId: SP_CONFIG.clientId,
-        authority: `https://login.microsoftonline.com/${SP_CONFIG.tenantId}`,
-        redirectUri: SP_CONFIG.redirectUri
-      },
-      cache: { cacheLocation: 'sessionStorage' }
-    });
-    await msalInstance.initialize();
-
-    // Handle redirect response (returns non-null if coming back from login)
-    const redirectResult = await msalInstance.handleRedirectPromise();
-
-    const accounts = msalInstance.getAllAccounts();
-    if (accounts.length > 0) {
-      try {
-        const resp = await msalInstance.acquireTokenSilent({
-          scopes: ['https://bellweather.sharepoint.com/AllSites.Manage'],
-          account: accounts[0]
-        });
-        accessToken = resp.accessToken;
-        isOnline = true;
-        await loadAllData();
-        resolveCurrentUser(accounts[0]);
-        showApp();
-        applyAccess();
-        showUserChip(accounts[0]);
-        warnIfHodCantSeeAll();
-        await loadReviewHistory();
-        if (currentUser.isAdmin) populateEmployeeDropdown();   // annual scorer assignments are now known
-      } catch (silentErr) {
-        console.log('Silent token failed, user will need to click sign in.');
-      }
+    await SherpaAuth.init();
+    if (!SherpaAuth.isSignedIn()) {
+      SherpaAuth.showGate({ tool: 'People Analyzer', version: CORE_VERSION });
+      return;
     }
+    const account = SherpaAuth.getAccount();
+    try {
+      accessToken = await getToken();
+    } catch (tokenErr) {
+      console.error('SharePoint token failed:', tokenErr);
+      SherpaAuth.showGate({ tool: 'People Analyzer', version: CORE_VERSION });
+      return;
+    }
+    isOnline = true;
+    await loadAllData();
+    resolveCurrentUser(account);
+    showApp();
+    applyAccess();
+    showUserChip(account);
+    warnIfHodCantSeeAll();
+    await loadReviewHistory();
+    if (currentUser.isAdmin) populateEmployeeDropdown();   // annual scorer assignments are now known
   } catch (err) {
     console.log('Init error:', err);
   }

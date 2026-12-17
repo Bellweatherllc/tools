@@ -18,7 +18,7 @@ The Pipeline lives at [a web address](https://bellweatherllc.github.io/tools/pro
 
 ### Signing in
 
-The Pipeline uses your regular Bellweather Microsoft account — the same one you use for email. When you open the page you'll see a **Sign in with Microsoft** button. Click it, pick your Bellweather account if asked, and the board loads.
+The Pipeline uses your regular Bellweather Microsoft account — the same one you use for email. When you open the page you'll see the black CORE sign-in screen with a **Sign in with Microsoft** button. Click it, pick your Bellweather account if asked, and the board loads. Every CORE tool shares one sign-in, so if you're already signed in to any of them the board opens straight away.
 
 What you can see and do on the board depends on your role, which is set up ahead of time. If you sign in and something you expect to see is missing, that's usually a role question — ask Byron.
 
@@ -219,11 +219,11 @@ The Pipeline is developed in conversation with Claude (an AI assistant), in a pr
 
 The Pipeline protects itself in several ways, and most trouble announces itself clearly. Work by symptom:
 
-#### Sign-in keeps bouncing to Microsoft, or the page won't load past the sign-in screen
+#### Sign-in fails, or the page won't load past sign-in
 
-**What's happening:** The page couldn't get a valid sign-in token. It will retry at most three times, then stop and display the real underlying error on the sign-in screen instead of looping forever.
+**What's happening:** The page couldn't get a valid sign-in token. If Microsoft needs you to confirm your sign-in, a small Microsoft window opens (allow popups for the site if your browser blocks it). If it still fails, the page stops and shows the real underlying error with a **Reload** button instead of looping. A failed sign-in shows "Couldn't sign in" on the sign-in screen.
 
-**What to do:** Read the error message on the sign-in screen and write it down word for word — that message is the diagnosis. Check whether Microsoft 365 itself is having an outage (if email is also down, that's your answer — wait it out). Otherwise, send the exact message to whoever is fixing. If the message mentions permissions or the application, the Microsoft registration may have been changed — that's Byron and Joey's territory.
+**What to do:** Read the error message and write it down word for word — that message is the diagnosis. Check whether Microsoft 365 itself is having an outage (if email is also down, that's your answer — wait it out). Otherwise, send the exact message to whoever is fixing. If the message mentions permissions or the application, the Microsoft registration may have been changed — that's Byron and Joey's territory.
 
 #### Changes aren't saving
 

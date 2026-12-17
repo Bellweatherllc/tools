@@ -4,64 +4,64 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-17
 
 ## Live tools
 
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1209 |
-| Projects Manager | `core-projects-manager.html` | v90 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v100 |
-| Intake & Estimating | `intake-estimating.html` | v30 |
+| Project Pipeline | `project-pipeline.html` | v1211 |
+| Projects Manager | `core-projects-manager.html` | v91 (`MGR_VERSION`) |
+| Levels of Development | `levels-of-development.html` | v101 |
+| Intake & Estimating | `intake-estimating.html` | v31 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
-| DA Writer | `da-writer.html` | v19 |
-| Scope Outline Writer | `scope-outline-writer.html` | v14 |
-| CA Writer | `ca-writer.html` | v16 (CA Scope; Agreement PDF still to build) |
-| Project Messages | `project-messages.html` | v10 |
-| Sales Photos | `sales-photos.html` | v7 |
-| Scout Board | `scout-board.html` | v15 |
+| DA Writer | `da-writer.html` | v20 |
+| Scope Outline Writer | `scope-outline-writer.html` | v15 |
+| CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
+| Project Messages | `project-messages.html` | v11 |
+| Sales Photos | `sales-photos.html` | v8 |
+| Scout Board | `scout-board.html` | v17 |
 | **PM Workbook & Budget** | | |
-| PM Workbook | `pm-workbook.html` | v85 |
-| PM Budget Planner | `pm-budget-planner.html` | v70 |
-| Change Order Estimator | `change-order-estimator.html` | v7 |
+| PM Workbook | `pm-workbook.html` | v86 |
+| PM Budget Planner | `pm-budget-planner.html` | v71 |
+| Change Order Estimator | `change-order-estimator.html` | v8 |
 | **Finance** | | |
-| Revenue Tracker | `revenue-tracker.html` | v12 |
-| WIP Tracker | `wip-tracker.html` | v32 |
+| Revenue Tracker | `revenue-tracker.html` | v13 |
+| WIP Tracker | `wip-tracker.html` | v33 |
 | **Permits** | | |
-| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v191 |
+| Permit & Zoning Tracker | `permit-zoning-tracker.html` | v192 |
 | **Selections** | | |
-| Selections List Setup | `selections/selections-setup.html` | v18 |
+| Selections List Setup | `selections/selections-setup.html` | v19 |
 | Selections · Design | `selections/design.html` | v121 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
 | Selections · LC | `selections/lc-portal.html` | v50 |
-| Selections · Field Mechanic | `selections/field-view.html` | v42 |
+| Selections · Field Mechanic | `selections/field-view.html` | v43 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
-| Selections · Warehouse | `selections/warehouse.html` | v22 |
-| Selections · Device Viewer | `selections/device-viewer.html` | v9 |
+| Selections · Warehouse | `selections/warehouse.html` | v23 |
+| Selections · Device Viewer | `selections/device-viewer.html` | v10 |
 | Selections (home) | `selections/index.html` | v28 |
-| Selections · Sales | `selections/sales.html` | v28 |
-| Selections · Trades | `selections/trades.html` | v4 |
+| Selections · Sales | `selections/sales.html` | v29 |
+| Selections · Trades | `selections/trades.html` | v5 |
 | **Operations** | | |
-| Fleet Tracker | `fleet-tracker.html` | v4 |
+| Fleet Tracker | `fleet-tracker.html` | v7 |
 | **Analyzers** | | |
-| Project Hours Analyzer | `project-hours-analyzer.html` | v58 |
-| People Analyzer | `people-analyzer.html` | v28 |
+| Project Hours Analyzer | `project-hours-analyzer.html` | v59 |
+| People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
-| CP Process Scoring | `cp-process-scoring.html` | v8 |
-| FBA Matrix | `fba-matrix.html` | v15 |
+| CP Process Scoring | `cp-process-scoring.html` | v9 |
+| FBA Matrix | `fba-matrix.html` | v17 |
 | **SharePoint & Admin** | | |
-| SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
+| SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
-| Core Admin | `core-admin.html` | v7 |
-| Team Members | `team-members.html` | v41 |
-| Core Roadmap | `core_roadmap.html` | v58 |
+| Team Members | `team-members.html` | v44 |
+| Core Roadmap | `core_roadmap.html` | v60 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v42 |
-| CORE System Map | `core-system-map.html` | v21 |
+| BW Tool Index | `bw-tool-index.html` | v52 |
+| CORE System Map | `core-system-map.html` | v24 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
+| Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
 ## Manuals
 
@@ -86,6 +86,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 | File | Removed in |
 |---|---|
+| `core-admin.html` (moved to `archive/`; Team Members is the roster editor) | Tool Index v49, System Map v22 |
 | `selections/clients.html`, `selections/clients-manual.html` / `.md` (placeholder, moved to `archive/`) | Selections home v5 |
 | `Bellweather-Scope-Tool.html`, `design-deliverables.html` | System Map v6 |
 | `design-intake.html`, `timecard-analyzer.html` | System Map v4 |
@@ -94,7 +95,34 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 ## Log
 
 - **2026-12-17** — Selections · Design v120 → v121 and LC v49 → v50, per Byron: LC's copy of the Selection sheet shows only Selection, Location and Where it is: no Allowance, Final price, Delta, Deadline or Status, no totals, no allowance or tier-date notices, no status filter, PDF button or tier grouping (hidden in code for LC's copy; Design's own sheet is unchanged). New "Rough-ins" grouping on LC's copy: Rough-in first (by room), then Everything else. Rough-in by name: drains, exhaust / bath fans (not ceiling fans), pocket door kits, any line naming a valve (trim-and-valve lines too; a trim kit without a valve is not), shower pans, bathtubs / tubs, Famco vents; an item's "Needed for" in LC overrides it. The same rule now sets these items' default phase on LC's Timeline grouping and order-by dates.
-- **2026-12-17** — Selections · Design v119 → v120 and LC v48 → v49, per Byron: a line's parts show both ways in the details. Design's details panel lists a line's parts ("Parts (n)") or names the line a part belongs to, each a link that opens it. On the Selection sheet, when grouping by category or tier puts a part and its line in different groups, the part says "Part of …" and the line names its parts listed elsewhere (by room they stay indented together, as before). LC's details ("Parts of this line" / "Part of …") now use the same link as Design's indent: LC's "Goes with" is renamed "Part of", reads and writes Design's link (DesignData partOf, read fresh and merged so Design's other details are kept), and offers only lines in the same room that aren't parts themselves, as on Design. An older LC-only "Goes with" shows only where Design has none.
+- **2026-12-17** — Selections · (shipped with the next entry as Design v120 → v121 and LC v49 → v50, after main's own v120 / v49 sign-in change) per Byron: a line's parts show both ways in the details. Design's details panel lists a line's parts ("Parts (n)") or names the line a part belongs to, each a link that opens it. On the Selection sheet, when grouping by category or tier puts a part and its line in different groups, the part says "Part of …" and the line names its parts listed elsewhere (by room they stay indented together, as before). LC's details ("Parts of this line" / "Part of …") now use the same link as Design's indent: LC's "Goes with" is renamed "Part of", reads and writes Design's link (DesignData partOf, read fresh and merged so Design's other details are kept), and offers only lines in the same room that aren't parts themselves, as on Design. An older LC-only "Goes with" shows only where Design has none.
+- **2026-12-17** — **Core Roadmap v59 → v60** (Byron: fix the load bug). One line, `setInterval(pollForChanges, 30000)`, called a function that never existed. It threw on every load and stopped everything after it from running. It's gone (`initAuth()` already checks for others' changes every 5s with `pollForRemoteChanges`). Now running for the first time:
+  - Changing Byron's or Joey's hours per week redraws the chart right away.
+  - The chart redraws when the window is resized.
+  - Save on close, which **only fires when a drag save is still waiting** (the 400ms pause after a drag). Every other edit already saves immediately, so with nothing waiting a closing tab sends nothing, and can't overwrite someone else's newer save with its stale copy.
+- **2026-12-17** — **The last three tools with their own sign-in code move to SherpaAuth** (Byron). Change Order Estimator v7 → v8, Core Roadmap v58 → v59, Levels of Development v100 → v101: each one's own `msal.PublicClientApplication`, client/tenant/redirect config and login/logout calls are gone; sign-in goes through `lib/sherpa-auth.js` (`init` / `isSignedIn` / `showGate` / `getToken`). Signed out on Pages, each shows the shared sign-in screen. Before, all three were usable signed out with a header Sign in button.
+  - **Change Order Estimator** opened from disk (`file://`) still runs on that computer only, with no sign-in. Creating the SharePoint lists asks for `Sites.Manage.All` through a popup instead of a redirect, and says so in Setup if it can't. The "Choose a job" line no longer tells a signed-in user to sign in.
+  - **Core Roadmap:** MSAL 2.38.2 → 2.38.0 like every other tool. Sign Out in the header signs out of every CORE tool.
+  - **Levels of Development:** the version badge is stamped from a new `CORE_VERSION` constant (was a hard-coded `v100`). The sample project (Hartwell) is still in the project list after sign-in.
+  - Audit: no page outside `archive/` creates its own MSAL instance now, and none references the retired Scout Board / FBA Matrix app registrations by full ID.
+- **2026-12-17** — CORE System Map v23 → v24: Levels of Development and Core Roadmap use `sherpa-auth`. Scout Board v16 → v17, FBA Matrix v16 → v17, Sign-in prototype v3 → v4: the retired app registrations' IDs are gone from comments and notes (nothing in the repo names them now).
+- **2026-12-17** — **Every tool on one sign-in and one sign-in screen** (Byron: same sign-in screen for all tools, no separate logins). Every tool that needs sign-in now goes through `lib/sherpa-auth.js`: the shared app registration `84b37f0e…`, redirect sign-in, `localStorage`. Sign in once and every CORE tool is open, across tabs and browser restarts. Signed out, each shows the shared black screen (`SherpaAuth.showGate`); its own sign-in card, overlay or line is gone. Bumps: CA Writer v17, DA Writer v20, Intake & Estimating v31, Project Messages v11, Scope Outline Writer v15, Sales Photos v8, Fleet Tracker v7, SharePoint Sherpa v15, WIP Tracker v33, Permit & Zoning Tracker v192, Project Pipeline v1211, Revenue Tracker v13, PM Workbook v86, PM Budget Planner v71, Projects Manager v91, People Analyzer v29, Team Members v44, Project Hours Analyzer v59, CP Process Scoring v9, Scout Board v16; Selections Sales v29, Design v120, LC v49, Warehouse v23, Trades v5, Device Viewer v10, Setup v19, Field Mechanic v43.
+  - **No more per-tab sign-in:** Projects Manager, People Analyzer, Team Members, Project Hours Analyzer, CP Process Scoring and Scout Board used `sessionStorage`. People Analyzer's access stays controlled by SharePoint permissions and its role column, not by the login.
+  - **No more popups for sign-in:** CP Process Scoring and Scout Board. SherpaAuth still opens a popup only when a token can't be renewed silently.
+  - **Scout Board is off its own app registration.** Its SharePoint REST calls use the shared app's `AllSites.Manage` token, like CP Process Scoring, People Analyzer and Team Members (CP Process Scoring moved from `.default`). Redirect URI added on the shared app.
+  - **Sales Photos stays identity-only** (`openid`/`profile`, for phones not enrolled in device management): the shared screen signs it in with those scopes and `SherpaAuth.getIdToken()` feeds the Azure Function.
+  - **Field Mechanic** keeps its phone-frame handoff: in the frame, the button sends the whole tab to sign in and returns to the frame.
+  - **Pipeline:** the 3-redirect loop guard is gone, since SherpaAuth never redirects for tokens. Its error overlay stays, with a Reload button. **PM Workbook / Budget Planner** now renew their token on every request instead of failing after about an hour.
+  - **Smaller cleanups:** MSAL is 2.38.0 from alcdn everywhere (it was jsdelivr 2.38.0/2.38.3, unpkg 3.28.0 and jsdelivr v3 in places). Unused `User.Read` scopes dropped. Badges stamped from a constant where they were hard-coded (SharePoint Sherpa, CP Process Scoring, Scout Board, Project Hours Analyzer).
+  - **Unchanged:** usable signed out, with a header Sign in on the same shared app and `localStorage`: Tool Index, Core Roadmap, Levels of Development, Change Order Estimator, Selections home. Sherpa Lookup Tester is a developer page.
+- **2026-12-17** — `lib/sherpa-auth.js`: `getToken(scopes)` for SharePoint REST on the same sign-in (`SherpaAuth.SHAREPOINT_SCOPES`), with one in-flight request per scope set. `signIn({ scopes })` and `showGate({ scopes })` for identity-only sign-in. `getIdToken()`. The sign-in screen clears MSAL's stale "interaction in progress" flag (Pipeline v957's fix, now shared by every tool).
+- **2026-12-17** — Pipeline Manual and Team Members Manual: sign-in wording updated for the shared sign-in. CORE System Map v23 also notes Scout Board on the shared app.
+- **2026-12-17** — **Shared sign-in screen** (Byron: option B, in black). `lib/sherpa-auth.js` gains `SherpaAuth.showGate({ tool, version })` / `hideGate()`: full-screen Limestone `#282828`, Linen monogram, Swear Display tool name, one line, Cotton "Sign in with Microsoft" button, red version. States: ready, "Opening Microsoft…" while redirecting, "Couldn't sign in." after a failed redirect, "You're signed out." after `signOut()`. Fonts and logo load from absolute Pages URLs under their own font-family names, so they don't clash with a tool's own. Existing tools are unaffected until they call it.
+- **2026-12-17** — **FBA Matrix v15 → v16: moved to the shared app registration.** Sign-in now goes through `lib/sherpa-auth.js` (shared CORE app `84b37f0e…`, redirect, `localStorage`) instead of its own registration, popup and `sessionStorage`; MSAL v3 from jsdelivr replaced by 2.38.0 from alcdn like every other tool. Signing in to any CORE tool now signs in FBA Matrix too, and Sign out signs out of all of them. Signed out, it shows the new shared sign-in screen; the in-page box now only says "Loading from SharePoint…" or shows a load error. `User.Read` scope dropped (nothing used it). Version badge no longer flashes a stale `v1` before the script stamps it. Needs `https://bellweatherllc.github.io/tools/fba-matrix.html` as an SPA redirect URI on the shared app.
+- **2026-12-17** — CORE System Map v22 → v23: FBA Matrix uses `sherpa-auth`; the old app registration note updated; `sherpa-auth` description mentions `showGate()`.
+- **2026-12-17** — Sign-in Screen prototype v1 → v2: option B shown in black and marked chosen; notes FBA Matrix moved.
+- **2026-12-17** — Sign-in Screen prototype v1 (`prototypes/sign-in.html`, new): inventory of all 34 tools' signed-out screens (screenshots in `prototypes/sign-in-shots/`), grouped by look (7) and by auth setup (5, including Scout Board's and FBA Matrix's separate Azure app registrations), plus three spare options for one shared sign-in screen (A Cotton, B Navy, C In the tool) with tool-name, state and phone-width controls. Prototype only; no live tool changed.
+- **2026-12-17** — Project Pipeline v1209 → v1210: added **Revenue to Date** to the Production screen's weekly revenue popover (click a week cell in the Revenue / Week row), per Byron. Calendar-year cumulative — Jan 1 of the clicked week's year through that week, resetting each new year — matching the "yearRevenue" convention the Production header bar already uses, so it answers "what had we earned by this week" for any week, past or future, not just today. Shows under the existing per-project table (or under the "no active projects" message on a lull week — still worth showing even when that week itself earned nothing).
 - **2026-12-16** — Selections · Design v118 → v119 and LC v47 → v48, per Byron: LC's Overview list for one project is now the Design screen's Selection sheet, the same page framed (`design.html?job=…&embed=sheet`), so grouping (room, category, tier), the status filter, search, room moves, parts (drag right, Tab / Shift+Tab) and drag work as on Design, for the same people. Design's top bar, header and tabs are hidden in the frame; the frame grows to the sheet's height. LC adds one column on the right, "Where it is" (its status button and dates); a click there, or on a row, opens LC's own panels (details, mark ordered, move). After an edit in the sheet LC fetches the project again. The ledger cards stay above; LC keeps + Add item and More (Receipts, Export to Excel). The All-projects overview keeps LC's own list.
 - **2026-12-16** — Selections · Design v117 → v118 and LC v46 → v47, per Byron: receipts on the Design screen, as one shared tool. A round receipt target (LC's) sits at the end of Design's tabs; clicking it, or dropping files on it, opens a side panel that frames `lc-portal.html?job=<job>&embed=receipts`. LC's new receipts-only mode hides its top bar, project header and tabs and shows only Receipts; Design hands it dropped files with `postMessage` (same origin only) once LC says it is ready. Uploading, reading, matching, the tax and shipping split and the review are LC's own code, so a change to receipts on LC applies to both. Also on Design: `window.spJobName()` exposes the open project's job code to the page code; it fixes a latent error in the PDF export title when a project has no name (`JOB` was out of scope there).
 - **2026-12-16** — Selections · LC v45 → v46, per Byron: on the Overview's Timeline, a stage with no date drew its dot below the line. It carried the class `empty`, which is also the page's empty-state class (40px top padding). Renamed to `nodate`; every dot now sits on the line.
@@ -464,6 +492,18 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — Team Members v43: Manage roles pencil is a red icon; roles reorder by drag and drop (⋮⋮ handle; Alt + ↑/↓ from the keyboard) instead of arrow buttons.
+- **2026-12-17** — Team Members v42: **Manage roles** (✎ beside Role in the roster headings) — add, rename, reorder and remove the Role menu's choices, saved to the `Role` column of `CORE_TeamMembers`. Renaming updates everyone who has the role; a role in use can't be removed; renaming or removing a name other tools look for (…mechanic…, Logistics Coordinator, Marketing Coordinator) warns first. Manual updated.
+- **2026-12-17** — BW Tool Index v52: fixes “SharePoint error” on a `CORE_ToolTiles` list missing a column (e.g. made by hand): reads ask only for columns that exist, and `EditorEmail` / `Thumbnail` / `ThumbFit` / `Layout` are created the first time something is saved to them. This error had blocked the Editor dropdown and the “Use this layout for everyone?” question. Clicking “SharePoint error” now shows SharePoint’s own message.
+- **2026-12-17** — BW Tool Index v51: a signed-out browser holding unshared layout changes shows a notice under the page title with a Sign in button (the “Use this layout for everyone?” question needs sign-in).
+- **2026-12-17** — BW Tool Index v50: the layout (sections, order, tiles, base URL) is **shared through SharePoint** — one `__layout__` item in `CORE_ToolTiles`, new `Layout` column (added automatically). Admin changes save for everyone; SharePoint's layout loads on every computer. A browser holding layout changes that were never shared (made before v50, or while signed out) asks “Use this layout for everyone?” — dismissing keeps it and asks again.
+- **2026-12-17** — Core Admin retired: `core-admin.html` moved to `archive/`. Tool Index v49 drops its tile (saved layouts drop it too); CORE System Map v22 drops its entry. Nothing else linked to it.
+- **2026-12-17** — BW Tool Index v48: thumbnail fit controls in Edit Tool — **Fill / Fit whole / Fit width / Fit height**, **Position** (center, top, bottom, left, right), **Zoom** 100–300% and **Backdrop** (linen, white, dark), previewed live. Uploads now keep the whole image (shrunk, not cropped). Settings save in a new `ThumbFit` column on `CORE_ToolTiles`, added automatically the first time a fit is saved.
+- **2026-12-17** — BW Tool Index v47: page background a little lighter, `#BEC2C7` (was `#ABAFB5`).
+- **2026-12-17** — BW Tool Index v46: page background is medium gray `#ABAFB5` (was Cotton); text sitting directly on it darkened to stay readable.
+- **2026-12-17** — BW Tool Index v45: **Connections** button on each tile opens the SharePoint lists the tool uses, the tools it links to, and the tools that link to it. Found automatically: `build-tool-versions.js` now records each page's `lists`, `links` and `title` in `tool-versions.json` (System Map, Core Roadmap and the index itself are skipped as catalogs).
+- **2026-12-17** — BW Tool Index v44: thumbnail drop zone fixed — it accepts images as soon as you're signed in (the `CORE_ToolTiles` list is created on the first save instead of needing the admin-strip button first), says why when it can't (signed out / SharePoint error), and a dropped image can no longer open in its own browser page.
+- **2026-12-17** — BW Tool Index v43: **Arrange Sections** pop-up (drag and drop, or arrows) in admin mode; each tool gets an **Editor** (dropdown of active Team Members) and a **thumbnail** (drop, paste or choose an image; cropped 16:9 and shrunk). Editor and thumbnail are shared through the new BWCore list `CORE_ToolTiles` (Title = tile id, EditorEmail, Thumbnail), which admin mode can create. The index now has the standard SharePoint sign-in in its top bar; browsing still works signed out.
 - **2026-12-09** — BW Tool Index v34: Selections section is three tiles — **Selections** (opens Design; the top bar reaches Sales, LC, Warehouse and Field Mechanic), **Selections Process Map** (`selections/index.html`) and **Selections List Setup**.
 - **2026-12-09** — BW Tool Index v33: Selections section trimmed to two tiles — **Selections** (the Selections home, `selections/index.html`, which reaches every screen; each screen's top bar switches between them) and **Selections List Setup**. The per-screen tiles (Design, Client View, Warehouse, Field Mechanic, LC, Sales, Trades, Device Viewer) are gone from saved layouts too.
 - **2026-11-30** — BW Tool Index v28: saved layouts now merge with the defaults on every load, so new tiles (Selections · Sales, Device Viewer) reach browsers that already had a saved layout, retired tiles drop out, and admin-removed or admin-edited tiles stay as the user left them. New tile Selections · Client View (opens Design; Preview client view shows what clients see).

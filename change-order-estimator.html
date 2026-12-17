@@ -263,7 +263,7 @@ table.lines .cat-sel.wide{width:170px;font-weight:500;}
   <button class="manual-btn" data-act="help" data-tip="How to use this tool" aria-label="Help">?</button>
 </header>
 <script>
-const CORE_VERSION = 'v7';
+const CORE_VERSION = 'v8';
 (function(){ const b = document.getElementById('versionBadge'); if (b) b.textContent = CORE_VERSION; })();
 </script>
 <nav class="tabbar" id="tabbar"></nav>
@@ -277,6 +277,7 @@ const CORE_VERSION = 'v7';
 <input type="file" id="priceFile" class="hidden" accept=".pdf,.csv,.tsv,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/*">
 
 <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+<script src="lib/sherpa-auth.js"></script>
 <script>
 /* ============================ COST DATABASE ============================ */
 /*
@@ -727,11 +728,7 @@ const suggestedQty = (e, itemId, qty) => itemId === 'gc-pm' ? pmHours(e) : itemI
 /* ======================================================================
    SharePoint / Microsoft Graph
    ====================================================================== */
-const MSAL_CONFIG = { auth: { clientId: '84b37f0e-b149-4089-9bdc-fc654715db23',
-  authority: 'https://login.microsoftonline.com/ff0e3f46-615a-4a22-8a80-4bb83d627785',
-  redirectUri: location.origin + location.pathname },
-  cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false } };
-const SCOPES = ['https://graph.microsoft.com/Sites.ReadWrite.All'];
+// Sign-in: the shared lib/sherpa-auth.js (shared CORE app, one sign-in across every tool) since v8.
 const MANAGE_SCOPES = ['https://graph.microsoft.com/Sites.Manage.All'];
 const SP_SITE  = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
 const SP_LISTS = SP_SITE + '/lists';
@@ -758,32 +755,32 @@ const LIST_DEFS = [
     columns: [col('ValueJson', 'text', { allowMultipleLines: true })] },
 ];
 
-let msalApp = null, account = null;
+let spAvail = false, account = null;            // spAvail: served from Pages, so Microsoft sign-in works
 let spState = 'off', spError = '';                 // jobs load: off | loading | ok | error
 let listsState = {}, listsOk = false;               // per-list: exists | missing | unknown
 let setupMsg = '', showSpecs = false;
 let setItemIds = {};                                // settings key -> SP item id
 const pushQ = new Set(); let pushTimer = null, pushingId = null, syncErr = '';
 
+// Opened from disk (file://) there's no Microsoft sign-in: the page runs on this computer only.
+// From Pages: signed out → the shared sign-in screen; signed in (any CORE tool) → load from SharePoint.
 async function initAuth() {
-  if (!window.msal || !/^https?:$/.test(location.protocol)) { renderUser(); return; }
-  try {
-    msalApp = new msal.PublicClientApplication(MSAL_CONFIG);
-    const r = await msalApp.handleRedirectPromise();
-    if (r && r.account) account = r.account;
-  } catch (e) { console.warn('[auth]', e.message); spError = e.message; }
-  if (!account && msalApp) { const a = msalApp.getAllAccounts(); if (a.length) account = a[0]; }
+  if (!window.msal || !window.SherpaAuth || !/^https?:$/.test(location.protocol)) { renderUser(); return; }
+  spAvail = true;
+  try { await SherpaAuth.init(); } catch (e) { console.warn('[auth]', e.message); spError = e.message; }
+  try { account = SherpaAuth.isSignedIn() ? SherpaAuth.getAccount() : null; } catch (e) { account = null; }
+  if (!account) { SherpaAuth.showGate({ tool: 'Change Order Estimator', version: CORE_VERSION }); return; }
   renderUser();
-  if (account) loadFromSharePoint(); else render();
+  loadFromSharePoint();
 }
 function signIn() {
-  if (!msalApp) return toast('Microsoft sign-in only works on bellweatherllc.github.io', 'err');
-  msalApp.loginRedirect({ scopes: SCOPES }).catch(e => toast('Sign-in failed: ' + e.message, 'err'));
+  if (!spAvail) return toast('Microsoft sign-in only works on bellweatherllc.github.io', 'err');
+  SherpaAuth.signIn().catch(e => toast('Sign-in failed: ' + e.message, 'err'));
 }
-async function getToken() { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
-async function getManageToken() {
-  try { return (await msalApp.acquireTokenSilent({ scopes: MANAGE_SCOPES, account })).accessToken; }
-  catch (e) { await msalApp.acquireTokenRedirect({ scopes: MANAGE_SCOPES }); return null; }
+async function getToken() { return SherpaAuth.getToken(); }   // silent, popup fallback
+async function getManageToken() {                              // Sites.Manage.All, only to create the lists
+  try { return await SherpaAuth.getToken(MANAGE_SCOPES); }
+  catch (e) { setupMsg = 'Couldn\u2019t get permission to create lists: ' + e.message; refreshSetup(); return null; }
 }
 async function graph(method, url, body, tok) {
   tok = tok || await getToken();
@@ -938,7 +935,7 @@ async function checkLists(tok) {
 async function createMissingLists() {
   setupMsg = 'Requesting permission to create lists…'; refreshSetup();
   const tok = await getManageToken();
-  if (!tok) return;                                   // consent redirect in flight
+  if (!tok) return;                                   // no permission: getManageToken() said why
   for (const d of LIST_DEFS) {
     if (listsState[d.name] !== 'missing') continue;
     try {
@@ -965,7 +962,7 @@ function specText() {
   }).join('\n')).join('\n\n');
 }
 function spSetupHtml() {
-  if (!msalApp) return '<div class="muted">SharePoint is available when this page is opened from bellweatherllc.github.io/tools.</div>';
+  if (!spAvail) return '<div class="muted">SharePoint is available when this page is opened from bellweatherllc.github.io/tools.</div>';
   if (!account) return '<button class="btn gold" data-act="signin">Sign in with Microsoft</button>';
   const st = s => s === 'exists' ? '<span class="prov exists">Exists</span>' : s === 'missing' ? '<span class="prov missing">Missing</span>' : '<span class="prov">Not checked</span>';
   const anyMissing = LIST_DEFS.some(d => listsState[d.name] === 'missing');
@@ -1022,17 +1019,17 @@ function jobGroups() {
 }
 function renderUser() {
   $('#hdrUser').textContent = account ? (account.name || account.username) : '';
-  $('#btnSignIn').classList.toggle('hidden', !!account || !msalApp);
+  $('#btnSignIn').classList.toggle('hidden', !!account || !spAvail);
 }
 function jobSyncNote() {
-  if (!msalApp) return '';
+  if (!spAvail) return '';
   if (!account) return `<button class="lnk" data-act="signin">Sign in to load jobs from SharePoint</button>`;
   if (spState === 'loading') return '<span class="sync-note">Loading from SharePoint…</span>';
   if (spState === 'error') return `<span class="sync-note err" data-tip="${esc(spError)}">Couldn't reach SharePoint</span><button class="lnk" data-act="sp-refresh">Retry</button>`;
   return `<button class="lnk" data-act="sp-refresh" data-tip="Reload jobs and change orders from SharePoint">↻ Refresh</button>`;
 }
 function coSyncHtml(e) {
-  if (!e || !msalApp) return '';
+  if (!e || !spAvail) return '';
   if (!account) return '<span class="sync-note warn">Saved on this computer only. Sign in to save to SharePoint.</span>';
   if (!listsOk) return listsState[CO_LIST] === 'missing'
     ? '<span class="sync-note warn">SharePoint lists aren\'t set up yet (Settings → SharePoint).</span>'
@@ -1096,7 +1093,7 @@ async function deleteEstimate(id) {
 const PROXY_URL = 'https://bellweather-core-proxy-g3etccfth8cad9fd.westus3-01.azurewebsites.net/api/coPricing';   // the Function App's Azure default domain (Byron, 2026-12-02); open it in a browser for a health check
 /* Every call carries this person's Microsoft sign-in: the server only answers Bellweather accounts that can open BWCore. */
 async function apiCall(action, payload) {
-  if (!msalApp || !account) throw new Error('Sign in with Microsoft first.');
+  if (!spAvail || !account) throw new Error('Sign in with Microsoft first.');
   let tok; try { tok = await getToken(); } catch (e) { throw new Error('Your sign-in expired. Sign in again.'); }
   const res = await fetch(PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...payload }) });
   let j = null; try { j = await res.json(); } catch (e) {}
@@ -1305,10 +1302,10 @@ function renderJobBar() {
   if (!groups.length) {
     bar.innerHTML = `<div class="panel">
       <h2>${spState === 'loading' ? 'Loading jobs…' : 'Choose a job'}</h2>
-      <div class="sub">Change orders are organized by job. ${msalApp
-        ? 'Sign in with Microsoft to load your active jobs from SharePoint (the same list the PM Budget Planner uses), or add a job by hand.'
-        : 'Add a job to get started.'}</div>
-      ${msalApp && !account ? '<div class="field-row"><button class="btn gold" data-act="signin">Sign in with Microsoft</button></div>' : ''}
+      <div class="sub">Change orders are organized by job. ${!spAvail ? 'Add a job to get started.'
+        : account ? 'Pick one of your active jobs from SharePoint (the same list the PM Budget Planner uses), or add a job by hand.'
+        : 'Sign in with Microsoft to load your active jobs from SharePoint (the same list the PM Budget Planner uses), or add a job by hand.'}</div>
+      ${spAvail && !account ? '<div class="field-row"><button class="btn gold" data-act="signin">Sign in with Microsoft</button></div>' : ''}
       ${spState === 'error' ? `<div class="field-row"><span class="sync-note err">Couldn't reach SharePoint: ${esc(spError)}</span><button class="lnk" data-act="sp-refresh">Retry</button></div>` : ''}
       <div class="field-row"><input type="text" id="jbNum" placeholder="Job #" style="width:100px"><input type="text" id="jbName" class="wide" placeholder="Job name"><button class="btn ghost" data-act="job-add-bar">Add Job</button></div>
     </div>`;

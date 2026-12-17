@@ -12,7 +12,7 @@ Single-file HTML tools for Bellweather Design-Build's internal operations system
 
 - Standalone single-file HTML. All JS and CSS inline. CDN dependencies only. **No build step.**
 - Data lives in SharePoint Lists, reached through the Microsoft Graph API.
-- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getAccount/graph()`. It caches to `localStorage` (one sign-in per browser, across tabs and restarts; changed from `sessionStorage` 2026-11-29) and requires msal-browser to load first.
+- Auth is Azure AD OAuth via MSAL. `lib/sherpa-auth.js` is the shared sign-in helper every tool loads — it wraps the app registration config and exposes `SherpaAuth.init/isSignedIn/signIn/signOut/getToken/getIdToken/getAccount/graph()` plus `showGate/hideGate`, the one shared sign-in screen (black, chosen 2026-12-17). Every tool that needs sign-in uses it: signed out, call `SherpaAuth.showGate({ tool, version: CORE_VERSION })` — no tool-specific sign-in markup, and no own MSAL instance or app registration. SharePoint REST tokens: `SherpaAuth.getToken(SherpaAuth.SHAREPOINT_SCOPES)`. It caches to `localStorage` (one sign-in per browser, across tabs and restarts; changed from `sessionStorage` 2026-11-29) and requires msal-browser to load first.
 - Deployed via GitHub Pages at `bellweatherllc.github.io/tools/`.
 
 Three SharePoint locations — don't confuse them:
@@ -114,7 +114,7 @@ The URL is the contract. `bellweatherllc.github.io/tools/<name>.html` is referen
 
 **Keep the index current.** `bw-tool-index.html` and `versions.md` are what a flat repo has instead of a folder tree. Update them when a tool is added, renamed at birth, or archived.
 
-**`tool-versions.json` is generated — never edit it by hand.** `.github/workflows/tool-versions.yml` rebuilds it on every push to `main` (each page's version, read from the page, plus its last commit time) and commits it back as `github-actions[bot]`. The Tool Index reads it to show version and last-updated on every tile. So `main` gains a bot commit shortly after each push: pull before merging, and if a push to `main` is rejected, pull and push again. For the version to be picked up, a page needs a `CORE_VERSION` / `MGR_VERSION` / `VERSION` constant or a badge element containing `vN`.
+**`tool-versions.json` is generated — never edit it by hand.** `.github/workflows/tool-versions.yml` rebuilds it on every push to `main` (each page's version, read from the page, its title and last commit time, and its connections: the `CORE_` lists named in the page and the `lib/` scripts it loads, and the repo pages it links to) and commits it back as `github-actions[bot]`. The Tool Index reads it to show version and last-updated on every tile. So `main` gains a bot commit shortly after each push: pull before merging, and if a push to `main` is rejected, pull and push again. For the version to be picked up, a page needs a `CORE_VERSION` / `MGR_VERSION` / `VERSION` constant or a badge element containing `vN`.
 
 ---
 
