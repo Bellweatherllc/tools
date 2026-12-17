@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-17
 
 ## Live tools
 
@@ -59,7 +59,7 @@ Last updated: 2026-12-15
 | Team Members | `team-members.html` | v41 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v42 |
+| BW Tool Index | `bw-tool-index.html` | v43 |
 | CORE System Map | `core-system-map.html` | v21 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -462,6 +462,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — BW Tool Index v43: **Arrange Sections** pop-up (drag and drop, or arrows) in admin mode; each tool gets an **Editor** (dropdown of active Team Members) and a **thumbnail** (drop, paste or choose an image; cropped 16:9 and shrunk). Editor and thumbnail are shared through the new BWCore list `CORE_ToolTiles` (Title = tile id, EditorEmail, Thumbnail), which admin mode can create. The index now has the standard SharePoint sign-in in its top bar; browsing still works signed out.
 - **2026-12-09** — BW Tool Index v34: Selections section is three tiles — **Selections** (opens Design; the top bar reaches Sales, LC, Warehouse and Field Mechanic), **Selections Process Map** (`selections/index.html`) and **Selections List Setup**.
 - **2026-12-09** — BW Tool Index v33: Selections section trimmed to two tiles — **Selections** (the Selections home, `selections/index.html`, which reaches every screen; each screen's top bar switches between them) and **Selections List Setup**. The per-screen tiles (Design, Client View, Warehouse, Field Mechanic, LC, Sales, Trades, Device Viewer) are gone from saved layouts too.
 - **2026-11-30** — BW Tool Index v28: saved layouts now merge with the defaults on every load, so new tiles (Selections · Sales, Device Viewer) reach browsers that already had a saved layout, retired tiles drop out, and admin-removed or admin-edited tiles stay as the user left them. New tile Selections · Client View (opens Design; Preview client view shows what clients see).
