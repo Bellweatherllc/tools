@@ -51,7 +51,7 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
-| FBA Matrix | `fba-matrix.html` | v17 |
+| FBA Matrix | `fba-matrix.html` | v18 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -93,6 +93,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 | CA writing tools: `ca-setup.html`, `CA_DataSources.html`, `da_extractor.html`, `estimate_extractor.html`, `plan_note_extractor.html`, `reference_ca_extractor.html`, `scope_outline_extractor.html`, `selections_extractor.html`, `lib/ca-session.js` | System Map v2 |
 
 ## Log
+
+- **2026-12-17** — **FBA Matrix v17 → v18: Cadence can be blank**, per Joey. The Cadence dropdown gains "—" (not set), shown when the `Cadence` column is empty or unrecognized (previously shown as Quarterly). Choosing "—" clears the column. New SOPs are created with no Cadence (previously Quarterly). A documented SOP with no cadence and no "No recurring review needed" reads Pending (nothing to review against), and its Next Review shows Pending.
 
 - **2026-12-17** — Selections · Design v120 → v121 and LC v49 → v50, per Byron: LC's copy of the Selection sheet shows only Selection, Location and Where it is: no Allowance, Final price, Delta, Deadline or Status, no totals, no allowance or tier-date notices, no status filter, PDF button or tier grouping (hidden in code for LC's copy; Design's own sheet is unchanged). New "Rough-ins" grouping on LC's copy: Rough-in first (by room), then Everything else. Rough-in by name: drains, exhaust / bath fans (not ceiling fans), pocket door kits, any line naming a valve (trim-and-valve lines too; a trim kit without a valve is not), shower pans, bathtubs / tubs, Famco vents; an item's "Needed for" in LC overrides it. The same rule now sets these items' default phase on LC's Timeline grouping and order-by dates.
 - **2026-12-17** — Selections · (shipped with the next entry as Design v120 → v121 and LC v49 → v50, after main's own v120 / v49 sign-in change) per Byron: a line's parts show both ways in the details. Design's details panel lists a line's parts ("Parts (n)") or names the line a part belongs to, each a link that opens it. On the Selection sheet, when grouping by category or tier puts a part and its line in different groups, the part says "Part of …" and the line names its parts listed elsewhere (by room they stay indented together, as before). LC's details ("Parts of this line" / "Part of …") now use the same link as Design's indent: LC's "Goes with" is renamed "Part of", reads and writes Design's link (DesignData partOf, read fresh and merged so Design's other details are kept), and offers only lines in the same room that aren't parts themselves, as on Design. An older LC-only "Goes with" shows only where Design has none.
