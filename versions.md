@@ -33,13 +33,13 @@ Last updated: 2026-12-17
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v192 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v19 |
-| Selections · Design | `selections/design.html` | v121 |
+| Selections · Design | `selections/design.html` | v122 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v50 |
-| Selections · Field Mechanic | `selections/field-view.html` | v43 |
+| Selections · LC | `selections/lc-portal.html` | v52 |
+| Selections · Field Mechanic | `selections/field-view.html` | v44 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
-| Selections · Warehouse | `selections/warehouse.html` | v23 |
+| Selections · Warehouse | `selections/warehouse.html` | v24 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v10 |
 | Selections (home) | `selections/index.html` | v28 |
 | Selections · Sales | `selections/sales.html` | v29 |
@@ -94,6 +94,8 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-17** — Selections · LC v51 → v52, per Byron (the project panel should pull the map pin and the team from the Pipeline): the project team now comes from the Pipeline's project record (`CORE_Projects` SalesPerson, DesignerName + SecondaryDesigner, PMName, LogisticsCoordinator1 + 2), shown read-only in the job details with "From the Pipeline. Change it there." A role the Pipeline leaves blank can still be typed in LC; FM stays LC's own (the Pipeline has no per-project FM). The job details show the Pipeline's address with its map pin (Latitude/Longitude, opens Google Maps), or offer to set the pin when the Pipeline has none.
+- **2026-12-17** — Selections · Design v121 → v122, LC v50 → v51, Warehouse v23 → v24, Field v43 → v44 and the top bar's Search all projects (`lib/selections-nav.js`), per Byron (search every text field, including notes, in every search box): every word typed must appear somewhere in the item's text — its fields, every option (name, description, maker, model, finish, size, install notes), BuilderTrend's notes, the team's internal notes, LC's and the warehouse's notes (receiving, damage, rough-in, check-in), comments, and the receipt's order number on LC. Ids, links, dates and money are left out. The client's page searches only what the client can see (the options shown to them, the designer's note, the room note, client-facing comments). Library searches (products, not selections) are unchanged.
 - **2026-12-17** — Selections · Design v120 → v121 and LC v49 → v50, per Byron: LC's copy of the Selection sheet shows only Selection, Location and Where it is: no Allowance, Final price, Delta, Deadline or Status, no totals, no allowance or tier-date notices, no status filter, PDF button or tier grouping (hidden in code for LC's copy; Design's own sheet is unchanged). New "Rough-ins" grouping on LC's copy: Rough-in first (by room), then Everything else. Rough-in by name: drains, exhaust / bath fans (not ceiling fans), pocket door kits, any line naming a valve (trim-and-valve lines too; a trim kit without a valve is not), shower pans, bathtubs / tubs, Famco vents; an item's "Needed for" in LC overrides it. The same rule now sets these items' default phase on LC's Timeline grouping and order-by dates.
 - **2026-12-17** — Selections · (shipped with the next entry as Design v120 → v121 and LC v49 → v50, after main's own v120 / v49 sign-in change) per Byron: a line's parts show both ways in the details. Design's details panel lists a line's parts ("Parts (n)") or names the line a part belongs to, each a link that opens it. On the Selection sheet, when grouping by category or tier puts a part and its line in different groups, the part says "Part of …" and the line names its parts listed elsewhere (by room they stay indented together, as before). LC's details ("Parts of this line" / "Part of …") now use the same link as Design's indent: LC's "Goes with" is renamed "Part of", reads and writes Design's link (DesignData partOf, read fresh and merged so Design's other details are kept), and offers only lines in the same room that aren't parts themselves, as on Design. An older LC-only "Goes with" shows only where Design has none.
 - **2026-12-17** — **Core Roadmap v59 → v60** (Byron: fix the load bug). One line, `setInterval(pollForChanges, 30000)`, called a function that never existed. It threw on every load and stopped everything after it from running. It's gone (`initAuth()` already checks for others' changes every 5s with `pollForRemoteChanges`). Now running for the first time:
