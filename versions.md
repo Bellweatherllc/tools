@@ -58,7 +58,7 @@ Last updated: 2026-12-17
 | Team Members | `team-members.html` | v41 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v51 |
+| BW Tool Index | `bw-tool-index.html` | v52 |
 | CORE System Map | `core-system-map.html` | v22 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
@@ -463,6 +463,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — BW Tool Index v52: fixes “SharePoint error” on a `CORE_ToolTiles` list missing a column (e.g. made by hand): reads ask only for columns that exist, and `EditorEmail` / `Thumbnail` / `ThumbFit` / `Layout` are created the first time something is saved to them. This error had blocked the Editor dropdown and the “Use this layout for everyone?” question. Clicking “SharePoint error” now shows SharePoint’s own message.
 - **2026-12-17** — BW Tool Index v51: a signed-out browser holding unshared layout changes shows a notice under the page title with a Sign in button (the “Use this layout for everyone?” question needs sign-in).
 - **2026-12-17** — BW Tool Index v50: the layout (sections, order, tiles, base URL) is **shared through SharePoint** — one `__layout__` item in `CORE_ToolTiles`, new `Layout` column (added automatically). Admin changes save for everyone; SharePoint's layout loads on every computer. A browser holding layout changes that were never shared (made before v50, or while signed out) asks “Use this layout for everyone?” — dismissing keeps it and asks again.
 - **2026-12-17** — Core Admin retired: `core-admin.html` moved to `archive/`. Tool Index v49 drops its tile (saved layouts drop it too); CORE System Map v22 drops its entry. Nothing else linked to it.
