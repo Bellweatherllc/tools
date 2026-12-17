@@ -55,12 +55,11 @@ Last updated: 2026-12-17
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v14 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
-| Core Admin | `core-admin.html` | v7 |
 | Team Members | `team-members.html` | v41 |
 | Core Roadmap | `core_roadmap.html` | v58 |
 | **Reference** | | |
-| BW Tool Index | `bw-tool-index.html` | v48 |
-| CORE System Map | `core-system-map.html` | v21 |
+| BW Tool Index | `bw-tool-index.html` | v49 |
+| CORE System Map | `core-system-map.html` | v22 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 
 ## Manuals
@@ -86,6 +85,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 | File | Removed in |
 |---|---|
+| `core-admin.html` (moved to `archive/`; Team Members is the roster editor) | Tool Index v49, System Map v22 |
 | `selections/clients.html`, `selections/clients-manual.html` / `.md` (placeholder, moved to `archive/`) | Selections home v5 |
 | `Bellweather-Scope-Tool.html`, `design-deliverables.html` | System Map v6 |
 | `design-intake.html`, `timecard-analyzer.html` | System Map v4 |
@@ -462,6 +462,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-17** — Core Admin retired: `core-admin.html` moved to `archive/`. Tool Index v49 drops its tile (saved layouts drop it too); CORE System Map v22 drops its entry. Nothing else linked to it.
 - **2026-12-17** — BW Tool Index v48: thumbnail fit controls in Edit Tool — **Fill / Fit whole / Fit width / Fit height**, **Position** (center, top, bottom, left, right), **Zoom** 100–300% and **Backdrop** (linen, white, dark), previewed live. Uploads now keep the whole image (shrunk, not cropped). Settings save in a new `ThumbFit` column on `CORE_ToolTiles`, added automatically the first time a fit is saved.
 - **2026-12-17** — BW Tool Index v47: page background a little lighter, `#BEC2C7` (was `#ABAFB5`).
 - **2026-12-17** — BW Tool Index v46: page background is medium gray `#ABAFB5` (was Cotton); text sitting directly on it darkened to stay readable.
