@@ -458,7 +458,7 @@ h2{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.1;margi
 .jobname:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .team .tlabel{width:100%;font-family:var(--serif);font-size:15px;color:var(--ink-2);margin-bottom:2px}
 .formhead{font-family:var(--serif);font-weight:500;font-size:18px;margin:18px 0 8px}
-.field.pipe .pipev{font-size:15px;padding:4px 0}.field.pipe small{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
+.field.pipe .pipev{font-size:15px;padding:4px 0}.field.pipe small{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}.field.pipe .pipe-none{color:var(--ink-2)}
 .where .muted{color:var(--muted);font-style:italic}
 .facts.money{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-2)}
 
@@ -1059,10 +1059,10 @@ const projLabel=(f,code)=>{ const c=s=>String(s==null?'':s).trim().replace(/\s+/
     const p=cpFor(name); if(!p) return {cp:false};
     const f=p.f; const meta=parseJ(f.DocLinkMeta);
     /* v52 (Byron, 2026-12-17): the project team comes from the Pipeline (CORE_Projects SalesPerson, DesignerName + SecondaryDesigner, PMName,
-       LogisticsCoordinator1 + 2). A role the Pipeline leaves blank keeps what was typed here; FM is LC's own (the Pipeline has no per-project FM). */
+       LogisticsCoordinator1 + 2) and only from there: LC can't change them, and a blank one stays blank here (the Pipeline surfaces it).
+       FM is LC's own, typed here (the Pipeline has no per-project FM). */
     const both=(a,b)=>[fullName(a),fullName(b)].filter(Boolean).join(', ')||null;
     const pipe={sales:fullName(f.SalesPerson),designer:both(f.DesignerName,f.SecondaryDesigner),pm:fullName(f.PMName),lc:both(f.LogisticsCoordinator1,f.LogisticsCoordinator2)};
-    for(const k of Object.keys(pipe)) if(!pipe[k]) delete pipe[k];
     return {cp:true,...pipe,pipe,projectName:projLabel(f,f.JobCode||name)||null,lc2:fullName(f.LogisticsCoordinator2),address:f.Address||null,
       lat:num(f.Latitude),lng:num(f.Longitude),geoFor:f.GeocodedAddress||null,mp:f.MatterportUrl||null,folderId:f.SPFolderItemId||null,links:meta.links||{}};
   }
@@ -2421,17 +2421,18 @@ function timelineBlock(j){
   return `${canEditSel?`<button class="link tledit" data-schedule="${esc(j)}">Edit schedule</button>`:""}<div class="tline">${AM.map(([k,l])=>{const v=m[k];const past=v&&v<today;const isNext=next&&next[0]===k;
     return `<button class="tstep ${past?"past":""} ${isNext?"next":""} ${v?"":"nodate"}" ${canEditSel?`data-ms="${esc(j)}|${k}"`:"disabled"} data-tip="${canEditSel?"Set the "+l+" date":l}"><span class="tdot"></span><span class="tl">${l}</span><span class="td">${v?fmtDate(v):(canEditSel?"Set date":"—")}</span></button>`}).join("")}</div>`;
 }
-function teamBlock(j){
-  const d=JOBS[j]||{}; const set=TEAM.filter(([k])=>d[k]);
+function teamBlock(j){   // v52: every role from the Pipeline only; FM is LC's own
+  const d=JOBS[j]||{}, val=k=>k==="mechanic"?d[k]:(d.pipe||{})[k]; const set=TEAM.filter(([k])=>val(k));
   if(!set.length)return "";
-  return `<div class="team"><span class="tlabel">Project team</span>${set.map(([k,l])=>`<span${d.pipe&&d.pipe[k]?` data-tip="From the Pipeline"`:""}><em>${l}</em> ${esc(d[k])}</span>`).join("")}</div>`;
+  return `<div class="team"><span class="tlabel">Project team</span>${set.map(([k,l])=>`<span${k!=="mechanic"?` data-tip="From the Pipeline"`:""}><em>${l}</em> ${esc(val(k))}</span>`).join("")}</div>`;
 }
+
 function jobFields(d){
   return `<label class="field"><span>Neighborhood</span><input id="jNbhd" value="${esc(d.neighborhood||"")}" placeholder="e.g. Fishtown"></label>
   <label class="field"><span>Current plans link (SharePoint)</span><input id="jPlans" type="url" value="${esc(d.plans||"")}" placeholder="Paste the link to the latest plan set"></label>
   <label class="field"><span>Matterport / 3D scan link</span><input id="jScan" type="url" value="${esc(d.scan||"")}" placeholder="https://my.matterport.com/show/?m=…"></label>
   <h4 class="formhead">Project team</h4>
-  ${TEAM.map(([k,l])=>d.pipe&&d.pipe[k]?`<div class="field pipe"><span>${l}</span><div class="pipev">${esc(d.pipe[k])}<small>From the Pipeline. Change it there.</small></div></div>`:`<label class="field"><span>${l}</span><input id="jT_${k}" value="${esc(d[k]||"")}" placeholder="Name"></label>`).join("")}`;
+  ${TEAM.map(([k,l])=>{ const v=(d.pipe||{})[k]; return k!=="mechanic"?`<div class="field pipe"><span>${l}</span><div class="pipev">${v?esc(v):`<span class="pipe-none">Not set</span>`}<small>${!d.pipe?"Comes from the Pipeline once this project is matched there.":v?"From the Pipeline. Change it there.":"Set on the Pipeline."}</small></div></div>`:`<label class="field"><span>${l}</span><input id="jT_${k}" value="${esc(d[k]||"")}" placeholder="Name"></label>`; }).join("")}`;
 }
 function readJobFields(){let sc=$("#jScan").value.trim()||null;if(sc&&!/^https?:\/\//i.test(sc))sc="https://"+sc;let pl=($("#jPlans")&&$("#jPlans").value.trim())||null;if(pl&&!/^https?:\/\//i.test(pl))pl="https://"+pl;
 const o={neighborhood:($("#jNbhd").value.trim()||null),scan:sc,plans:pl};if(pl&&pl!==((JOBS[Object.keys(JOBS).find(k=>JOBS[k].plans===pl)]||{}).plans))o.plansName=decodeURIComponent(pl.split("/").pop()).replace(/\.pdf$/i,"");TEAM.forEach(([k])=>{const el=$("#jT_"+k);if(el)o[k]=el.value.trim()||null});return o}
