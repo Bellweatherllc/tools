@@ -36,7 +36,16 @@ Team Members has three tabs across the top:
 
 The add-row at the top of the Roster tab takes a name, an email, and a department, and adds them to the bottom of the list. Click any existing row to edit it in place — name, email, department, role, and active/inactive — then save or cancel.
 
-**Department** is one of Operations, Sales, Design, or Production. **Role** is a free-form job title (Project Manager, Logistics Coordinator, Designer, and so on) — it's what the Tool Settings tab uses to decide who a setting applies to.
+**Department** is one of Operations, Sales, Design, or Production. **Role** is picked from the Role menu (Project Manager, Logistics Coordinator, Designer, and so on).
+
+### Changing the Role menu
+
+Click the **✎** next to **Role** in the roster's column headings to open **Manage roles**. There you can add a role, rename one, move roles up or down (that's the order the menu shows them in), and remove one. Click **Save** when you're done.
+
+- **Renaming** a role also updates everyone who has it.
+- **Removing** works only for a role no one has. The count beside each role shows how many people have it; give those people another role first.
+- **Some names matter to other tools.** Project Pipeline finds Field Mechanics by roles containing "mechanic", the Selections LC screen lists people whose role is exactly "Logistics Coordinator", and Selections leaves "Marketing Coordinator" out of its Salespeople. Renaming or removing one of these shows a warning first, and **Save anyway** goes ahead.
+- The menu lives in SharePoint, so changing it needs permission to manage the CORE_TeamMembers list. Without it, Save shows a "SharePoint said no" message.
 
 **Trello username** is an optional field next to email — it's what other CORE tools use to @mention someone on a Trello card (Levels of Development's assessment-request feature, for one). It only shows up once the `Trello` column exists on the CORE_TeamMembers list in SharePoint; ask Byron to add it (Single line of text) if you don't see the field.
 
