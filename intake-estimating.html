@@ -668,7 +668,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v31';
+const CORE_VERSION='v32';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -813,17 +813,20 @@ async function fetchTeamMembersList(){
         name:item.fields.EmployeeName||item.fields.Title||'',
         department:(item.fields.Department||'').trim(),
         trello:(item.fields.Trello||'').trim().replace(/^@/,''),
-        role:(item.fields.Role||'').trim(),
+        roles:roleList(item.fields.Role),
       }))
       .filter(tm=>tm.name)
       .sort((a,b)=>a.name.localeCompare(b.name));
   }catch(e){ /* informational only */ }
 }
+// CORE_TeamMembers Role holds one choice or, with multiple selections on, several (an array from Graph)
+const roleList=v=>(Array.isArray(v)?v:(v&&Array.isArray(v.results))?v.results:String(v||'').split(';#')).map(x=>String(x).trim()).filter(Boolean);
 function groupedAssessorRoster(){
   const groups={Sales:[],Design:[],Production:[]};
   teamMembersList.forEach(tm=>{
-    const dept=tm.department.toLowerCase(), role=tm.role.toLowerCase();
-    if(role==='logistics coordinator'||/mechanic/.test(role)) return;
+    const dept=tm.department.toLowerCase();
+    // Left out only when every role they have is LC / Field Mechanic (v32: people can hold several)
+    if(tm.roles.length&&tm.roles.every(r=>r.toLowerCase()==='logistics coordinator'||/mechanic/i.test(r))) return;
     if(dept.startsWith('sale')) groups.Sales.push(tm);
     else if(dept==='design') groups.Design.push(tm);
     else if(dept==='production') groups.Production.push(tm);
@@ -852,7 +855,7 @@ async function fetchCurrentUser(){
     })||rows.find(f=>{ const n=String(f.EmployeeName||f.Title||'').trim().toLowerCase(); return n&&n===me; });
     if(hit){
       currentUser.name=hit.Title||hit.EmployeeName||currentUser.name;
-      currentUser.dept=hit.Department||hit.Role||'';
+      currentUser.dept=hit.Department||roleList(hit.Role).join(', ')||'';
       // Real access control (CORE_TeamMembers.PipelineRole), not a self-toggle —
       // same check Selections' admin switch and LOD's Analysis gate use.
       currentUser.isAdmin=String(hit.PipelineRole||'').trim().toLowerCase()==='admin';

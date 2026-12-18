@@ -11,10 +11,10 @@ Last updated: 2026-12-17
 | Tool | File | Version |
 |---|---|---|
 | **Pipeline & Projects** | | |
-| Project Pipeline | `project-pipeline.html` | v1211 |
-| Projects Manager | `core-projects-manager.html` | v91 (`MGR_VERSION`) |
-| Levels of Development | `levels-of-development.html` | v101 |
-| Intake & Estimating | `intake-estimating.html` | v31 |
+| Project Pipeline | `project-pipeline.html` | v1212 |
+| Projects Manager | `core-projects-manager.html` | v92 (`MGR_VERSION`) |
+| Levels of Development | `levels-of-development.html` | v102 |
+| Intake & Estimating | `intake-estimating.html` | v32 |
 | Trello connect (return page) | `trello-connected.html` | v1 |
 | DA Writer | `da-writer.html` | v20 |
 | Scope Outline Writer | `scope-outline-writer.html` | v15 |
@@ -36,7 +36,7 @@ Last updated: 2026-12-17
 | Selections · Design | `selections/design.html` | v125 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v55 |
+| Selections · LC | `selections/lc-portal.html` | v56 |
 | Selections · Field Mechanic | `selections/field-view.html` | v46 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
 | Selections · Warehouse | `selections/warehouse.html` | v26 |
@@ -55,7 +55,7 @@ Last updated: 2026-12-17
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
-| Team Members | `team-members.html` | v44 |
+| Team Members | `team-members.html` | v45 |
 | Core Roadmap | `core_roadmap.html` | v60 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
@@ -513,6 +513,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-18** — **Several roles per person.** Team Members v45: when the `Role` column allows multiple selections, Role becomes a checklist (add and edit rows), the roster shows a badge per role, and Manage roles renames inside each person's set (also now protects “Designer” and “Project Manager”). Every tool that reads Role accepts one or several: Project Pipeline v1212 and Projects Manager v92 list a person under each role they hold; Levels of Development v102 and Intake & Estimating v32 leave someone out of assessors only if all their roles are LC / Field Mechanic; Selections LC v56 finds LCs among several roles; `lib/selections-projects.js` leaves someone out of Salespeople only if every role is non-selling. Turn it on in SharePoint: CORE_TeamMembers → List settings → Role → Allow multiple selections: Yes.
 - **2026-12-17** — Team Members v43: Manage roles pencil is a red icon; roles reorder by drag and drop (⋮⋮ handle; Alt + ↑/↓ from the keyboard) instead of arrow buttons.
 - **2026-12-17** — Team Members v42: **Manage roles** (✎ beside Role in the roster headings) — add, rename, reorder and remove the Role menu's choices, saved to the `Role` column of `CORE_TeamMembers`. Renaming updates everyone who has the role; a role in use can't be removed; renaming or removing a name other tools look for (…mechanic…, Logistics Coordinator, Marketing Coordinator) warns first. Manual updated.
 - **2026-12-17** — BW Tool Index v52: fixes “SharePoint error” on a `CORE_ToolTiles` list missing a column (e.g. made by hand): reads ask only for columns that exist, and `EditorEmail` / `Thumbnail` / `ThumbFit` / `Layout` are created the first time something is saved to them. This error had blocked the Editor dropdown and the “Use this layout for everyone?” question. Clicking “SharePoint error” now shows SharePoint’s own message.
