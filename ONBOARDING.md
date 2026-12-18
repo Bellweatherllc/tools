@@ -50,10 +50,10 @@ talking about them.
 
 ## Step 1 — Get access
 
-1. **Repo access.** Ask Byron to add you to `Bellweatherllc/tools` under the
+1. **Repo access.** Ask Byron or Joey to add you to `Bellweatherllc/tools` under the
    company's GitHub account. You don't need to create your own separate
    GitHub account for this.
-2. **Claude Code access.** Confirm with Byron that your claude.ai account has
+2. **Claude Code access.** Confirm with Byron or Joey that your claude.ai account has
    Claude Code enabled. You don't need to install anything — you'll use it
    from your browser at [claude.ai/code](https://claude.ai/code).
 3. **Connect GitHub to Claude.** This is a one-time step.
