@@ -48,7 +48,7 @@ Last updated: 2026-12-17
 | Fleet Tracker | `fleet-tracker.html` | v7 |
 | **Analyzers** | | |
 | Project Hours Analyzer | `project-hours-analyzer.html` | v59 |
-| People Analyzer | `people-analyzer.html` | v29 |
+| People Analyzer | `people-analyzer.html` | v30 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
 | FBA Matrix | `fba-matrix.html` | v18 |
@@ -513,6 +513,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-18** — People Analyzer v30: browser tab title is “People Analyzer” (dropped “Bellweather –”).
 - **2026-12-18** — Team Members v46: browser tab title is “Team Members” (dropped “Bellweather –”).
 - **2026-12-18** — **Several roles per person.** Team Members v45: when the `Role` column allows multiple selections, Role becomes a checklist (add and edit rows), the roster shows a badge per role, and Manage roles renames inside each person's set (also now protects “Designer” and “Project Manager”). Every tool that reads Role accepts one or several: Project Pipeline v1212 and Projects Manager v92 list a person under each role they hold; Levels of Development v102 and Intake & Estimating v32 leave someone out of assessors only if all their roles are LC / Field Mechanic; Selections LC v56 finds LCs among several roles; `lib/selections-projects.js` leaves someone out of Salespeople only if every role is non-selling. Turn it on in SharePoint: CORE_TeamMembers → List settings → Role → Allow multiple selections: Yes.
 - **2026-12-17** — Team Members v43: Manage roles pencil is a red icon; roles reorder by drag and drop (⋮⋮ handle; Alt + ↑/↓ from the keyboard) instead of arrow buttons.
