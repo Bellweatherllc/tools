@@ -50,12 +50,20 @@ talking about them.
 
 ## Step 1 — Get access
 
-1. **Repo access.** Ask Byron to add you to `Bellweatherllc/tools` under the
+1. **Repo access.** Ask Byron or Joey to add you to `Bellweatherllc/tools` under the
    company's GitHub account. You don't need to create your own separate
    GitHub account for this.
-2. **Claude Code access.** Confirm with Byron that your claude.ai account has
+2. **Claude Code access.** Confirm with Byron or Joey that your claude.ai account has
    Claude Code enabled. You don't need to install anything — you'll use it
    from your browser at [claude.ai/code](https://claude.ai/code).
+3. **Connect GitHub to Claude.** This is a one-time step.
+   1. Go to [github.com](https://github.com) and make sure you're signed in
+      with the **Bellweather GitHub account**, not a personal one. If a
+      personal account is signed in, sign out first.
+   2. Go to [claude.ai/connect-github](https://claude.ai/connect-github) and
+      click **Authorize**.
+   3. If it asks about installing the Claude app on Bellweatherllc, skip
+      that — it's already installed.
 
 ---
 
@@ -63,6 +71,9 @@ talking about them.
 
 1. Go to [claude.ai/code](https://claude.ai/code) and start a new session.
 2. When asked which repository to work in, choose **Bellweatherllc/tools**.
+   If it isn't in the list, you probably connected a personal GitHub account
+   by mistake — sign in to GitHub with the Bellweather account, redo Step 1.3,
+   and start a new session.
 3. Wait a moment while Claude sets up a private workspace with the repo's
    files. This workspace is yours alone — nothing you do here affects the
    real repo until Claude explicitly pushes changes (see Step 4).
@@ -152,5 +163,8 @@ ask Claude to undo or adjust, and it will.
 - **Claude itself** — ask it directly, including "how do I push my changes?"
   or "what's the convention for X in this repo?" It has access to `CLAUDE.md`
   and the full history of how this repo is maintained.
-- **Byron** (byron@bellweatherllc.com) — for repo access, SharePoint/Azure
-  access questions, or anything Claude says it can't resolve on its own.
+- **Byron** (byron@bellweatherllc.com) **or Joey** — both are admins of the
+  Bellweather Claude organization and the Bellweatherllc GitHub organization.
+  Go to either of them for repo access, Claude Code access, or anything Claude
+  says it can't resolve on its own.
+- **Byron** — for SharePoint/Azure access questions.
