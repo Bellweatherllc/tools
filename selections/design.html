@@ -200,6 +200,7 @@ html.sheet-embed body{background:transparent}html.sheet-embed .toolbar{padding-t
 .lc-col{white-space:nowrap}
 .lc-col .stack{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .lc-col .tag{display:inline-block;margin:0;text-decoration:none;font-size:12.5px;font-weight:500;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink)}
+.lc-col .t-sel{background:#fff;color:#6b6b6b;border-color:#b5b5b5}.lc-col .t-mat{background:#111;color:#a8a8a8;border-color:#111}.lc-col .kindtag{font-size:11.5px;padding:1px 9px}   /* v124: Selection / Building material, sent by LC */
 .lc-col .tagbtn{cursor:pointer;font:inherit;font-size:12.5px;font-weight:600}.lc-col .tagbtn:hover{background:var(--accent-soft)}
 .lc-col .t-recv,.lc-col .t-site,.lc-col .t-done{color:var(--ok);border-color:var(--ok)}.lc-col .t-tbd{color:var(--muted);border-style:dashed}.lc-col .t-warn{color:var(--over);border-color:var(--over)}
 .lc-col .where{font-size:12.5px;color:var(--muted);margin-top:4px;white-space:normal}.lc-col .where .late{color:var(--over);font-weight:600}.lc-col .where .muted{font-style:italic}
@@ -1791,7 +1792,7 @@ body.gxpicking{overflow:hidden}
 <script src="../lib/sherpa-auth.js"></script>
 <script src="../lib/selections-nav.js?v=4"></script>
 <script src="../lib/selections-budget.js?v=1"></script>
-<script src="../lib/selections-projects.js?v=3"></script>
+<script src="../lib/selections-projects.js?v=4"></script>
 <script>
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
@@ -1869,7 +1870,7 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
   const meta=new Map();                  // design id → SharePoint bookkeeping
   const docs=new Map();                  // collection → Map(docId → data)
   const docSp=new Map();                 // "collection/docId" → SharePoint item id
-  const ITEM_KEYS=new Set(['id','Title','Location','Category','AllowanceCents','Choices','DesignStatus','Notes']);
+  const ITEM_KEYS=new Set(['id','Title','Location','Category','AllowanceCents','Choices','DesignStatus','Notes','kind']);   // v124: kind lives in OpsData (LC's place)
   const OPT_KEYS=new Set(['id','Title','PriceCents','desc']);
   const stamp=()=>({CoreEditedAt:new Date().toISOString(),CoreEditedBy:ME});
 
@@ -2036,7 +2037,7 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
     const dj=JSON.stringify(dd), ds=it.DesignStatus||'open';
     if(!m){
       const r=await post(L.S,{Title:canon.Title||'Untitled',Job:JOB,Location:canon.Location||null,Category:canon.Category||null,DesignKey:id,DesignStatus:ds,DesignData:dj,
-        CoreEditedFields:'Title,Location,Category',...stamp()});
+        ...(it.kind?{OpsData:JSON.stringify({item:{kind:it.kind}})}:{}),CoreEditedFields:'Title,Location,Category',...stamp()});
       m={spId:String(r.id),allowId:null,allowCents:null,allowEdited:new Set(),canon,edited:new Set(['Title','Location','Category']),importTitle:'',designStatus:ds,designData:dj,total:null,approvalKey:'[null,false]',choices:new Map()};
       meta.set(id,m);
     }else{
@@ -3672,9 +3673,18 @@ async function addRoomLines(name, lines) {
   S.items = S.items.filter(i => i.id !== "_tmp");
   return docs.length;
 }
-async function addLineTo({ Location: room, Category: division }) {
+/* v124 (Byron): every new item says whether it's a selection or a building material. Stored as kind in OpsData, the place LC keeps it. */
+let addKindNext = null;
+function askKind(go) {
+  addKindNext = go;
+  openDlg(`<div class="d-in"><div class="d-head"><div><h2>Add an item</h2><div class="d-kicker">A building material has no allowance. A selection is something the client picks.</div></div><button class="btn quiet" data-act="close-dlg">Cancel</button></div><div class="d-body">
+    <div class="field" style="margin-top:16px"><label class="f" for="ak-kind">Selection or building material</label><select class="input" id="ak-kind"><option value="selection">Selection</option><option value="materials">Building material</option></select></div>
+    <div class="actions"><button class="btn" data-act="add-kind-go">Add item</button></div></div></div>`);
+}
+const kindTitle = k => k === "materials" ? "New building material" : "New selection";
+async function addLineTo({ Location: room, Category: division }, kind) {
   const ref = S.db.collection("items").doc();
-  try { await ref.set({ Location: room, Title: "New selection", Category: divNum(division), qty: null, allowanceType: "amount", AllowanceCents: 0, allowanceNote: "", calc: null, basis: "", order: nextOrder(room), DesignStatus: "open", Choices: [], approval: null, history: [], createdAt: nowIso() }); S.focusNew = ref.id; renderContent(); } catch (e) { toast(errText(e)); }
+  try { await ref.set({ Location: room, Title: kindTitle(kind), ...(kind ? { kind } : {}), Category: divNum(division), qty: null, allowanceType: "amount", AllowanceCents: 0, allowanceNote: "", calc: null, basis: "", order: nextOrder(room), DesignStatus: "open", Choices: [], approval: null, history: [], createdAt: nowIso() }); S.focusNew = ref.id; renderContent(); } catch (e) { toast(errText(e)); }
 }
 async function saveCell(el) {
   const tr = el.closest("tr.trow"), it = tr && byId(tr.dataset.id); if (!it) return;
@@ -4437,10 +4447,10 @@ async function createRoom() {
     closeDlg(); toast(`Added ${made} ${made === 1 ? "line" : "lines"} to ${name}.`);
   } catch (e) { toast(made ? `Added ${made} lines before an error. ` + errText(e) : errText(e)); if (btn) { btn.disabled = false; btn.textContent = "Add to tracker"; } }
 }
-async function addLine() {
+async function addLine(kind) {
   const ref = S.db.collection("items").doc();
   const room = (S.items.length && rooms()[rooms().length - 1]) || "General Interior";
-  try { await ref.set({ Location: room, Title: "New selection", Category: 16, qty: null, allowanceType: "amount", AllowanceCents: 0, allowanceNote: "", calc: null, basis: "", order: nextOrder(room), DesignStatus: "open", Choices: [], approval: null, history: [], createdAt: nowIso() });
+  try { await ref.set({ Location: room, Title: kindTitle(kind), ...(kind ? { kind } : {}), Category: 16, qty: null, allowanceType: "amount", AllowanceCents: 0, allowanceNote: "", calc: null, basis: "", order: nextOrder(room), DesignStatus: "open", Choices: [], approval: null, history: [], createdAt: nowIso() });
     if (S.view === "tracker") { S.focusNew = ref.id; } else openDrawer(ref.id); } catch (e) { toast(errText(e)); }
 }
 
@@ -4766,7 +4776,8 @@ const actions = {
     let n = 0; for (const k of kits) n += await addRoomLines(k.name, k.lines || []);
     S.group = "room"; renderToolbar(); renderContent(); toast(`Started from the template: ${kits.length} rooms, ${n} lines. Remove what this project doesn\u2019t need.`);
   },
-  "trk-addline": a => addLineTo({ Location: a.dataset.room || (rooms()[0] || "General Interior"), Category: num(a.dataset.div) || 16 }),
+  "trk-addline": a => { const o = { Location: a.dataset.room || (rooms()[0] || "General Interior"), Category: num(a.dataset.div) || 16 }; askKind(k => addLineTo(o, k)); },
+  "add-kind-go": () => { const k = ($("#ak-kind") || {}).value || "selection", go = addKindNext; addKindNext = null; closeDlg(); if (go) go(k); },
   "trk-del": async a => { if (!armConfirm(a)) return; try { await S.db.doc("items/" + a.dataset.id).delete(); } catch (e) { toast(errText(e)); } },
   "trk-delroom": async a => {
     if (!armConfirm(a)) return; const r = a.dataset.room, ids = S.items.filter(i => (i.Location || "Unassigned") === r).map(i => i.id);
@@ -4802,7 +4813,7 @@ const actions = {
   "mb-show": a => { patchPiece(S.mbRoom, a.dataset.pid, { hidden: false }); renderContent(); },
   "mb-reset": a => { if (!armConfirm(a)) return; const cur = (S.boards[roomKey(S.mbRoom)] || {}).pieces || {}; const pieces = {}; Object.keys(cur).forEach(k => { const v = {}; if (cur[k].hidden != null) v.hidden = cur[k].hidden; if (cur[k].kind) v.kind = cur[k].kind; pieces[k] = v; }); saveBoard(S.mbRoom, pieces); S.mbSel = null; renderContent(); toast("Layout reset."); },
   "create-room": () => createRoom(),
-  "add-line": () => addLine(),
+  "add-line": () => askKind(k => addLine(k)),
   "save-details": () => saveDetails(),
   "use-calc": a => { const f = $("#f-allow"); if (f) { f.value = String(dollars(a.dataset.v)); S.drawerDirty = true; } else toast("Switch the allowance type to a dollar allowance first."); },
   "delete-item": async a => { if (!armConfirm(a)) return; const id = S.drawerId; try { await write("items/" + id, () => S.db.doc("items/" + id).delete()); closeDrawer(); toast("Line deleted."); } catch (_) {} },
