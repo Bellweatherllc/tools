@@ -33,16 +33,16 @@ Last updated: 2026-12-17
 | Permit & Zoning Tracker | `permit-zoning-tracker.html` | v192 |
 | **Selections** | | |
 | Selections List Setup | `selections/selections-setup.html` | v19 |
-| Selections · Design | `selections/design.html` | v123 |
+| Selections · Design | `selections/design.html` | v124 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
 | Selections · Client link | `selections/client.html` | v1 |
-| Selections · LC | `selections/lc-portal.html` | v53 |
-| Selections · Field Mechanic | `selections/field-view.html` | v44 |
+| Selections · LC | `selections/lc-portal.html` | v54 |
+| Selections · Field Mechanic | `selections/field-view.html` | v45 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
-| Selections · Warehouse | `selections/warehouse.html` | v24 |
+| Selections · Warehouse | `selections/warehouse.html` | v25 |
 | Selections · Device Viewer | `selections/device-viewer.html` | v10 |
 | Selections (home) | `selections/index.html` | v28 |
-| Selections · Sales | `selections/sales.html` | v29 |
+| Selections · Sales | `selections/sales.html` | v30 |
 | Selections · Trades | `selections/trades.html` | v5 |
 | **Operations** | | |
 | Fleet Tracker | `fleet-tracker.html` | v7 |
@@ -96,6 +96,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 - **2026-12-17** — **FBA Matrix v17 → v18: Cadence can be blank**, per Joey. The Cadence dropdown gains "—" (not set), shown when the `Cadence` column is empty or unrecognized (previously shown as Quarterly). Choosing "—" clears the column. New SOPs are created with no Cadence (previously Quarterly). A documented SOP with no cadence and no "No recurring review needed" reads Pending (nothing to review against), and its Next Review shows Pending.
 
+- **2026-12-18** — Selections · **one project card on every screen**, per Byron (one canonical source, the Projects Manager; the project shows the same way on each screen; LC's information plus a Google Maps link): Sales v29 → v30, Design v123 → v124, LC v53 → v54, Warehouse v24 → v25, Field v44 → v45, and `lib/selections-projects.js` (`loadCards()`, `cardHtml(code)`, `card(code)`). Under the project name: client, address (links to Google Maps: the pin, else the address), neighborhood, Map / Matterport links, and the project team (Sales, Designer 1 + 2, PM, LC 1 + 2, FM), all read-only from `CORE_Projects`, with "Edit in Projects Manager" (`core-projects-manager.html?focus=<id>`). LC's own card in Overview is gone and its job details keep only the project name and plans link (no client, address, neighborhood, Matterport or team typed in LC; FM comes from the Projects Manager's Field Mechanic). Design's project name and address come from the Projects Manager everywhere (header, client page, PDFs, schedules, mood boards); settings show them read-only. Warehouse shows the card when one job is chosen.
 - **2026-12-17** — Selections · Design v122 → v123 and LC v52 → v53, per Byron (a receipt added on Design didn't show on LC, or the other way): it was always one tool and one set of records (Design's Receipts panel frames LC's receipts screen), but each page read receipts once. LC now reads the open projects again when you come back to its tab (after 10 s away) and the project on screen once a minute (not while typing); a receipt deleted elsewhere disappears; Design reads the receipts again each time its panel reopens.
 - **2026-12-17** — Selections · LC v51 → v52, per Byron (the project panel should pull the map pin and the team from the Pipeline): the project team now comes from the Pipeline's project record (`CORE_Projects` SalesPerson, DesignerName + SecondaryDesigner, PMName, LogisticsCoordinator1 + 2), read-only in the job details ("From the Pipeline. Change it there."). LC can't change any role: one left blank on the Pipeline shows "Not set" and is surfaced there. FM is the only role typed in LC (the Pipeline doesn't track it). Roles typed in LC before are no longer shown. The job details show the Pipeline's address with its map pin (Latitude/Longitude, opens Google Maps), or offer to set the pin when the Pipeline has none.
 - **2026-12-17** — Selections · Design v121 → v122, LC v50 → v51, Warehouse v23 → v24, Field v43 → v44 and the top bar's Search all projects (`lib/selections-nav.js`), per Byron (search every text field, including notes, in every search box): every word typed must appear somewhere in the item's text — its fields, every option (name, description, maker, model, finish, size, install notes), BuilderTrend's notes, the team's internal notes, LC's and the warehouse's notes (receiving, damage, rough-in, check-in), comments, and the receipt's order number on LC. Ids, links, dates and money are left out. The client's page searches only what the client can see (the options shown to them, the designer's note, the room note, client-facing comments). Library searches (products, not selections) are unchanged.

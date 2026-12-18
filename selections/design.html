@@ -1796,7 +1796,7 @@ body.gxpicking{overflow:hidden}
 /* topbar: SharePoint connection state (green dot = connected) */
 function bwConn(ok,label){ const d=document.getElementById('bwtbDot'), l=document.getElementById('bwtbConn'); if(d) d.classList.toggle('on',!!ok); if(l) l.textContent=label||(ok?'SharePoint':'Not connected'); }
 function bwSub(t){ const el=document.getElementById('bwtbSub'); if(el) el.textContent=t; }
-const CORE_VERSION = 'v123';
+const CORE_VERSION = 'v124';
 function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null ? "" : n); }   // v92 (Byron): tiers are Roman everywhere: Tier I, T-I
 (()=>{['versionBadge'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=CORE_VERSION;});})();
 /* v76: Send to Gather. The bookmark opens this page with the product in the address (#gx-send=…); it is taken out of the address at once
@@ -1915,7 +1915,11 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
     for(const s of S){ if(s.fields.DesignStatus==='removed') continue; const it=buildItem(s,chBy.get(String(s.id))||[],s.fields.AllowanceLookupId!=null?alw.get(String(s.fields.AllowanceLookupId)):null,xBy); items.set(it.id,it); }
     for(const d of [...D,...DS]){ const f=d.fields; if(!f.Collection||!f.DocId) continue; if(!docs.has(f.Collection)) docs.set(f.Collection,new Map()); docs.get(f.Collection).set(f.DocId,parseJ(f.Data)); docSp.set(f.Collection+'/'+f.DocId,String(d.id)); }
     if(!docs.has('portal')) docs.set('portal',new Map());
-    if(!docs.get('portal').has('settings')){ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB); docs.get('portal').set('settings',{projectName:pr?SelProjects.labelOf(pr.fields,JOB):JOB}); }   // the Projects Manager's Project Name, until someone saves settings
+    if(!docs.get('portal').has('settings')) docs.get('portal').set('settings',{});
+    /* v124 (Byron, 2026-12-18: one canonical source, the Projects Manager): the project name and address always come from CORE_Projects,
+       on every load, for every use (header, client page, PDFs, schedules, mood boards). A name or address once typed in settings is ignored. */
+    { const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB).catch(()=>null), st0=docs.get('portal').get('settings');
+      st0.projectName=pr?SelProjects.labelOf(pr.fields,JOB):JOB; st0.address=''; }
     /* Tier dates come only from the Pipeline (CORE_Projects → GanttData.tiers), read fresh on every load, so a change there shows here
        (Byron, 2026-11-30). Dates typed into Project settings before v34 are no longer used. The address comes from Projects Manager
        (CORE_Projects.Address) when it has one. Neither is saved with the settings. */
@@ -1923,7 +1927,7 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
     try{ const t=LINK?(LINKDATA.project?{dates:tiersFrom(LINKDATA.project.GanttData),project:LINKDATA.project.ProjectName||JOB}:null):await pipelineTiers(JOB); if(t){ st.tierDates={...t.dates}; window.spTierSource=t; } }
     catch(e){ console.warn('Selections: could not read Pipeline tier dates',e); }
     if(isDemo(JOB)){ const d=demoTiers(); for(const k of [1,2,3]) if(!st.tierDates[k]) st.tierDates[k]=d[k]; }   // DEMO: sample tier dates
-    try{ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB), ad=String(pr&&pr.fields&&pr.fields.Address||'').trim(); if(ad){ st.address=ad; window.spAddress=ad; } }
+    try{ const pr=LINK?(LINKDATA.project?{fields:LINKDATA.project}:null):await projFor(JOB), ad=String(pr&&pr.fields&&pr.fields.Address||'').trim(); st.address=ad; window.spAddress=ad||null; }
     catch(e){ console.warn('Selections: could not read the address from Projects Manager',e); }
     if(LINK&&LINKDATA.cover&&LINKDATA.cover.id) docs.get('portal').get('settings').cover={fileId:String(LINKDATA.cover.id)};   // the function sends the cover photo apart from the settings
   }
@@ -2303,7 +2307,8 @@ function TROM(n) { return ["", "I", "II", "III"][Number(n)] || String(n == null 
       onChange:()=>{ if(window.dzPaintPicker) window.dzPaintPicker(); if(window.dzHeader) window.dzHeader(); },
       onKey:()=>{ if(JOB&&!gate.classList.contains('pp-open')) pickJob(true); },
       keys:true, toast:m=>{ if(window.dzToast) window.dzToast(m); }});
-      moveDesignViews(); }
+      moveDesignViews();
+      SelProjects.loadCards().then(()=>{ if(window.dzHeader) window.dzHeader(); }); }   // v124: the project card
     catch(e){ console.warn('Selections: project picker could not start',e); }
     const sw=document.getElementById('jobSwitch'); if(sw) sw.onclick=()=>pickJob(true);
     bwConn(true);   // signed in and the projects read: not 'Connecting…' while you pick
@@ -3051,9 +3056,10 @@ function renderHeader() {
   const pk = window.SelProjects && SelProjects.ready && S.team && !S.preview && !clientUI(), pj = new URLSearchParams(location.search).get("job");
   /* the shared header (lib/selections-projects.js): "← list" back link, the project name (switcher) and the view menu, then
      project type and address, at the same place as on Sales and LC */
-  const meta = esc(s.address || "");   // v88: no Project type (Byron, 2026-12-09)
-  $("#projHead").innerHTML = pk && pj ? SelProjects.projectHeadHtml(pj, (s.projectName && s.projectName.toUpperCase() !== pj.toUpperCase() ? s.projectName : '') || (SelProjects.project(pj) || {}).name || pj, { back: { href: "design.html" }, meta })
-    : `<div class="spk-head spk-phead"><div class="spk-row1"><h1 class="spk-pname">${esc(s.projectName || "")}</h1></div>${meta ? `<div class="spk-meta">${meta}</div>` : ""}</div>`;
+  /* v124 (Byron, 2026-12-18): under the name, the shared project card (client, address with Google Maps, neighborhood, team), the same as
+     on every screen, from the Projects Manager. No separate address line. */
+  $("#projHead").innerHTML = pk && pj ? SelProjects.projectHeadHtml(pj, (SelProjects.project(pj) || {}).name || s.projectName || pj, { back: { href: "design.html" } }) + SelProjects.cardHtml(pj)
+    : `<div class="spk-head spk-phead"><div class="spk-row1"><h1 class="spk-pname">${esc(s.projectName || "")}</h1></div></div>`;
   { const h = $("#projHead h1"); if (h) h.id = "projName"; }
   document.title = document.body.classList.contains("gxpicking") ? "+Selection" : (s.projectName ? s.projectName + " | " : "") + "Bellweather Selections";
   const lg = $("#logo"), lu = null;   // logo retired (Byron, 2026-11-30): always the Bellweather wordmark
@@ -4339,8 +4345,9 @@ function settingsDlg() {
   const s = S.settings, td = s.tierDates || {}, ad = window.spAddress;
   const tierLine = n => `<div class="field"><span class="f">Tier ${TROM(n)}</span><div class="s-ro">${td[n] ? esc(fmtDate(td[n])) : `<span class="muted">Not set in the Pipeline</span>`}</div></div>`;
   openDlg(`<div class="d-in"><div class="d-head"><div><h2>Project settings</h2></div><button class="btn quiet" data-act="close-dlg">Close</button></div><div class="d-body">
-    <div class="field" style="margin-top:16px"><label class="f" for="s-name">Project name</label><input class="input" id="s-name" value="${esc(s.projectName || "")}" placeholder="Project name"></div>
-    <div class="field">${ad ? `<span class="f">Address <span class="muted" style="font-weight:400">(from Projects Manager)</span></span><div class="s-ro">${esc(ad)}</div>` : `<label class="f" for="s-addr">Address <span class="muted" style="font-weight:400">(not in Projects Manager yet)</span></label><input class="input" id="s-addr" value="${esc(s.address || "")}">`}</div>
+    <div class="field" style="margin-top:16px"><span class="f">Project name <span class="muted" style="font-weight:400">(from Projects Manager)</span></span><div class="s-ro">${esc(s.projectName || "")}</div></div>
+    <div class="field"><span class="f">Address <span class="muted" style="font-weight:400">(from Projects Manager)</span></span><div class="s-ro">${ad ? esc(ad) : `<span class="muted">Not in the Projects Manager yet</span>`}</div></div>
+    ${(() => { const c = window.SelProjects && SelProjects.card && SelProjects.card(curJob()); return c ? `<p class="muted" style="margin:4px 0 0"><a href="https://bellweatherllc.github.io/tools/core-projects-manager.html?focus=${encodeURIComponent(c.spId)}" target="_blank" rel="noopener">Edit in Projects Manager ↗</a></p>` : ""; })()}
     <h3 style="font-size:15px;margin:22px 0 4px">Client link</h3>
     <div id="setLink">${setLinkHtml()}</div>
     <h3 style="font-size:15px;margin:22px 0 4px">Tier dates from the Pipeline</h3>
@@ -4377,8 +4384,7 @@ function cfSettingsHtml(s) {
 }
 async function saveSettings() {
   const tbc = Object.fromEntries(DIVS.map((_, i) => [String(i + 1), num($("#s-cat-" + (i + 1)).value)]).filter(e => e[1] && e[1] !== TIER_STANDARD[e[0]]));   // only what differs from the standard
-  const data = Object.assign({}, S.settings, { projectName: $("#s-name").value.trim(), tierByCategory: tbc });
-  const ai = $("#s-addr"); if (ai) data.address = ai.value.trim();
+  const data = Object.assign({}, S.settings, { tierByCategory: tbc }); delete data.projectName; delete data.address;   // v124: both come from the Projects Manager
   const cf = Object.assign({}, S.settings.clientFields || {});
   document.querySelectorAll("[data-cfrow]").forEach(r => { const k = r.dataset.cfrow, on = CF.map(f => f[0]).filter(f => r.querySelector(`[data-cf="${f}"]`).checked);
     if (on.join() === cfStd(+k).join()) delete cf[k]; else cf[k] = on; });
