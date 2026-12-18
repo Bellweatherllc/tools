@@ -21,7 +21,7 @@ Last updated: 2026-12-17
 | CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v11 |
 | Sales Photos | `sales-photos.html` | v8 |
-| Scout Board | `scout-board.html` | v20 |
+| Scout Board | `scout-board.html` | v21 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v86 |
 | PM Budget Planner | `pm-budget-planner.html` | v71 |
@@ -94,6 +94,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-18** — **Scout Board v20 → v21** (Byron): the browser tab says just “Scout Board” (was “Bellweather — Scout Board”).
 - **2026-12-18** — **Scout Board v19 → v20** (Byron): the **Project** picker in Add / Edit no longer lists Lost or Archive projects. A card already tied to one still shows its project there. **Link to projects** still lists every project, since older cards are often for finished (archived) jobs.
 - **2026-12-18** — **Scout Board v18 → v19: cards tie to their project in the Projects Manager** (Byron: Add a Project's details belong to the Projects Manager; completion is the Pipeline date; budget is the Pipeline's total project value). CORE System Map v25 → v26.
   - **Tie:** a new `ProjectId` column on `CORE_ScoutBoard` (the CORE_Projects item id; Scout Board adds the column itself the first time). Add / Edit starts with a **Project** picker. Once picked, the card's name, project type (Scope Type), Sales, Designer(s), PM, LC(s) and CA signing date show live from CORE_Projects. Its **value** is what the Pipeline counts (`EstimatedProjectValue`, else the Pipeline's own budget). Its **est. completion** is the Pipeline's planned Construction end (production-lane Construction phase start + duration, the Monday the Pipeline shows). None of these are typed or saved on the card any more. To change one, change it in the Projects Manager or the Pipeline.
