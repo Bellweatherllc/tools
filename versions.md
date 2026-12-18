@@ -21,7 +21,7 @@ Last updated: 2026-12-17
 | CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v11 |
 | Sales Photos | `sales-photos.html` | v8 |
-| Scout Board | `scout-board.html` | v18 |
+| Scout Board | `scout-board.html` | v19 |
 | **PM Workbook & Budget** | | |
 | PM Workbook | `pm-workbook.html` | v86 |
 | PM Budget Planner | `pm-budget-planner.html` | v71 |
@@ -59,7 +59,7 @@ Last updated: 2026-12-17
 | Core Roadmap | `core_roadmap.html` | v60 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
-| CORE System Map | `core-system-map.html` | v25 |
+| CORE System Map | `core-system-map.html` | v26 |
 | Brand Style Guide | `bellweather-style-guide.html` | v17 |
 | Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
@@ -94,6 +94,12 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-18** — **Scout Board v18 → v19: cards tie to their project in the Projects Manager** (Byron: Add a Project's details belong to the Projects Manager; completion is the Pipeline date; budget is the Pipeline's total project value). CORE System Map v25 → v26.
+  - **Tie:** a new `ProjectId` column on `CORE_ScoutBoard` (the CORE_Projects item id; Scout Board adds the column itself the first time). Add / Edit starts with a **Project** picker. Once picked, the card's name, project type (Scope Type), Sales, Designer(s), PM, LC(s) and CA signing date show live from CORE_Projects. Its **value** is what the Pipeline counts (`EstimatedProjectValue`, else the Pipeline's own budget). Its **est. completion** is the Pipeline's planned Construction end (production-lane Construction phase start + duration, the Monday the Pipeline shows). None of these are typed or saved on the card any more. To change one, change it in the Projects Manager or the Pipeline.
+  - **Existing cards:** **Link to projects (N)** in the header lists every untied card with a suggested project, guessed from shared words in the name, client or job code. Nothing is tied until you tick it and save. Untied cards show a **Not linked** pill and keep their typed values. Their people fields suggest active names from CORE_TeamMembers. A tie to a project that no longer exists shows **Project not found** and falls back to the typed values.
+  - **Saved per card now:** Stage, Tier, Priority, Scout, the checklist, Notes, `ProjectId`, and `ProjectName` as a readable label. Tied cards no longer write the typed columns (Sales, PM, Budget, Completion …), so those columns keep what was typed before the tie.
+  - If CORE_Projects can't be read, the board still loads on typed values and the header says "Projects not loaded".
+  - The Edit and Delete icons lost their `title=` tooltips (repo rule) and keep an `aria-label`.
 - **2026-12-18** — **Scout Board v17 → v18, CORE System Map v24 → v25: the `ScoutBoard` list becomes `CORE_ScoutBoard`** (Byron: list names start with CORE_). Scout Board now looks for `CORE_ScoutBoard` first and falls back to `ScoutBoard`, so it keeps working before and after the list is renamed in SharePoint (List settings → List name). Saves go to whichever it found. Only the display name changes; the list's URL stays `/Lists/ScoutBoard`, and its columns and items are untouched. The System Map lists it as `CORE_ScoutBoard`. Once the rename is done, the `'ScoutBoard'` fallback can come out.
 - **2026-12-18** — **Tool Index connections now include lists not named `CORE_…`** (Byron: Scout Board's tile had no list). `.github/scripts/build-tool-versions.js` (which writes `tool-versions.json`) only recognized `CORE_Xxx` names, so it missed `ScoutBoard`, `CP_ProcessScoring`/`CP_ScoringSession`, `PB_Config`/`PB_Assessments`, `FBA-Significant Steps`/`FBA-SOPs` and `PA_*`. It now also takes every list in the System Map's catalog and finds those named in quotes or in a URL. It also reads a `var`/`let` `CORE_VERSION`, not only `const`, so Scout Board's tile shows its version again (it was blank). No page changed.
 - **2026-12-17** — **FBA Matrix v17 → v18: Cadence can be blank**, per Joey. The Cadence dropdown gains "—" (not set), shown when the `Cadence` column is empty or unrecognized (previously shown as Quarterly). Choosing "—" clears the column. New SOPs are created with no Cadence (previously Quarterly). A documented SOP with no cadence and no "No recurring review needed" reads Pending (nothing to review against), and its Next Review shows Pending.

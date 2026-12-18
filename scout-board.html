@@ -139,6 +139,15 @@ body{font-family:'TTNorms',sans-serif;background:#F6F2EE;color:#282828;min-heigh
 .completed-divider{display:flex;align-items:center;gap:12px;margin:22px 0 4px;font-family:'TTNorms',sans-serif;font-size:10px;font-weight:500;letter-spacing:0.14em;text-transform:uppercase;color:#9091A0;}
 .completed-divider::before,.completed-divider::after{content:'';flex:1;height:1px;background:#EDE1D8;}
 .proj-card.is-completed{opacity:0.7;}
+/* v19: cards tied to a CORE_Projects project */
+.ro-val{min-height:34px;display:flex;align-items:center;padding:0 10px;border:1px dashed #D2D5D8;border-radius:2px;font-family:'TTNorms',sans-serif;font-size:12px;color:#282828;background:transparent;}
+.ro-src{display:block;font-family:'TTNorms',sans-serif;font-size:9px;letter-spacing:0.06em;color:#9091A0;margin-top:3px;}
+.modal-field input[readonly]{background:transparent;border-style:dashed;color:#5a5a5a;}
+.modal-note{grid-column:1/-1;font-family:'TTNorms',sans-serif;font-size:11px;color:#9091A0;margin:-4px 0 4px;line-height:1.45;}
+.pill-unlinked{background:transparent;color:#9091A0;border:1px dashed #C9CCD0;}
+.link-row{display:grid;grid-template-columns:22px 1fr 1.3fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #EDE1D8;font-family:'TTNorms',sans-serif;font-size:12px;color:#282828;}
+.link-row select{height:32px;border:1px solid #D2D5D8;background:#fff;padding:0 8px;font-family:'TTNorms',sans-serif;font-size:12px;color:#282828;width:100%;}
+.link-list{max-height:55vh;overflow:auto;margin:6px 0 4px;}
 </style>
 </head>
 <body>
@@ -158,6 +167,7 @@ body{font-family:'TTNorms',sans-serif;background:#F6F2EE;color:#282828;min-heigh
         <span class="sp-label" id="sp-label">Connecting…</span>
       </div>
       <span class="user-chip" id="user-chip"></span>
+      <button class="sb-btn" id="btn-link" style="display:none;">Link to projects</button>
       <button class="sb-btn" id="btn-add">+ Add project</button>
     </div>
   </div>
@@ -190,7 +200,7 @@ body{font-family:'TTNorms',sans-serif;background:#F6F2EE;color:#282828;min-heigh
 // ─────────────────────────────────────────────────────────────
 // Scout Board
 // ─────────────────────────────────────────────────────────────
-var CORE_VERSION = 18;
+var CORE_VERSION = 19;
 (function () { var b = document.getElementById('ver-badge'); if (b) b.textContent = 'v' + CORE_VERSION; })();
 
 // ⚠️ DROPDOWN CHOICES: If you add, remove, or rename any Stage, Tier, Priority,
@@ -210,6 +220,20 @@ var SP_LISTS   = ['CORE_ScoutBoard', 'ScoutBoard'];
 var SP_LIST    = SP_LISTS[0];
 function spApiFor(title) { return SP_SITE + "/_api/web/lists/getbytitle('" + title + "')/items"; }
 var SP_API     = spApiFor(SP_LIST);
+
+// v19: each card can be tied to its CORE_Projects item (ProjectId column = the item id,
+// the same key Sales Pictures uses). A tied card shows the project's name, scope type,
+// team and CA signing date live from the Projects Manager (CORE_Projects), its value as the
+// Pipeline counts it (EstimatedProjectValue, else the Pipeline's own budget) and its est.
+// completion as the Pipeline's planned Construction end. None of those are typed or stored
+// on the card any more; only Scout Board's own fields are (stage, tier, priority, scout,
+// checklist, notes), plus ProjectName as a readable label in the list.
+// Cards not tied yet keep their typed values; "Link to projects" ties them, one confirm each.
+var GRAPH_LISTS = 'https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:/lists';
+var PROJ        = new Map();   // CORE_Projects item id (string) → summary, see projSummary()
+var PROJ_OK     = false;       // CORE_Projects loaded
+var TEAM_NAMES  = [];          // active CORE_TeamMembers names (suggestions for untied cards)
+var HAS_PID     = false;       // the list has its ProjectId column
 
 var projects       = [];
 var expanded       = null;
@@ -231,6 +255,7 @@ async function handleAuth(account) {
   document.getElementById('filter-tier').addEventListener('change', renderCards);
   document.getElementById('sort-by').addEventListener('change', renderCards);
   document.getElementById('btn-add').addEventListener('click', function() { openModal(null); });
+  document.getElementById('btn-link').addEventListener('click', openLinkReview);
   setSpStatus('syncing', 'Loading…');
   await loadFromSP();
 }
@@ -258,21 +283,13 @@ function setSpStatus(state, label) {
 
 // ── SP Field Mapping ──────────────────────────────────────────
 function toSpFields(p) {
-  return {
+  var f = {
     Title:       String(p.id),
     ProjectName: p.name       || '',
-    ProjectType: p.type       || '',
     Stage:       p.stage      || 'In progress',
     Tier:        p.tier       || 'TBD',
     Priority:    p.priority   || 'Medium',
     Scout:       p.scout      || 'Not yet',
-    CASigned:    p.caSigned   || null,
-    Completion:  p.completion || '',
-    Budget:      p.budget     || '',
-    Sales:       p.sales || p.team || '',
-    Designer:    p.designer   || '',
-    PM:          p.pm         || '',
-    LogisticsCoord: p.logisticsCoord || '',
     ChkGqDesign: !!p.chkGqDesign,
     ChkGqProd:   !!p.chkGqProd,
     ChkGoogleReview: !!p.chkGoogleReview,
@@ -281,6 +298,20 @@ function toSpFields(p) {
     ChkGift:     !!p.chkGift,
     Notes:       p.notes || ''
   };
+  if (HAS_PID) f.ProjectId = p.projectId || '';
+  // A tied card's project details come from CORE_Projects / the Pipeline, live: they aren't
+  // written here, so the columns keep whatever was typed before the card was tied.
+  if (p.projectId) return f;
+  return Object.assign(f, {
+    ProjectType: p.type       || '',
+    CASigned:    p.caSigned   || null,
+    Completion:  p.completion || '',
+    Budget:      p.budget     || '',
+    Sales:       p.sales || p.team || '',
+    Designer:    p.designer   || '',
+    PM:          p.pm         || '',
+    LogisticsCoord: p.logisticsCoord || ''
+  });
 }
 
 // Converts legacy JSON-array notes (v11 and earlier) into a single plain-text
@@ -327,8 +358,116 @@ function fromSpItem(item) {
     chkHouzzReview:  !!item.ChkHouzzReview,
     chkActionItemsCompleted: !!item.ChkActionItemsCompleted,
     chkGift:     !!item.ChkGift,
-    notes:       parseNotes(item.Notes)
+    notes:       parseNotes(item.Notes),
+    projectId:   item.ProjectId ? String(item.ProjectId) : ''
   };
+}
+
+// ── Projects Manager (CORE_Projects) + Pipeline ───────────────
+function clean(v) { return String(v == null ? '' : v).trim().replace(/\s+/g, ' '); }
+function firstName(v) { return clean(v).split(' ')[0] || ''; }
+// The project's label, the same rule the Selections pages use: Project Name, then the
+// Pipeline title, then the client name; the job code only when nothing else is filled in.
+function projLabel(f, code) {
+  var k = clean(code).toUpperCase();
+  var nm = function(v) { v = clean(v); return v && v.toUpperCase() !== k ? v : ''; };
+  return nm(f.ProjectName) || nm(f.Title) || nm(f.ClientName) || clean(code);
+}
+// Pipeline week → the Monday it's drawn under. The Pipeline's week 0 is the week of
+// 2025-01-01, drawn from Monday 2025-01-06 (project-pipeline.html: C.startDate, wkMon).
+function pipelineWeekDate(w) { return new Date(2025, 0, 6 + 7 * w); }
+function fmtLongDate(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+function projSummary(item) {
+  var f = item.fields || {};
+  var gd = null;
+  try { gd = JSON.parse(f.GanttData || 'null'); } catch (e) { gd = null; }
+  // Est. completion = the Pipeline's planned Construction end (start + duration of the
+  // production lane's Construction phase), as its Production view and OPS check-in show it.
+  var phases = (gd && gd.productionLane && gd.productionLane.phases) || [];
+  var con = phases.find(function(ph) { return /^construction$/i.test(clean(ph && ph.name)); });
+  var endWk = (con && con.startWeek != null && con.durWeeks > 0) ? con.startWeek + con.durWeeks : null;
+  // Value = what the Pipeline counts: EstimatedProjectValue, else its own budget figure.
+  var rawVal = f.EstimatedProjectValue || (gd && gd.projBudget) || '';
+  var n = parseFloat(String(rawVal).replace(/[^0-9.]/g, ''));
+  var code = clean(f.JobCode);
+  return {
+    id:        String(item.id),
+    code:      code,
+    label:     projLabel(f, code),
+    client:    clean(f.ClientName),
+    stage:     clean(f.PipelineStage),
+    type:      clean(f.ScopeType),
+    sales:     clean(f.SalesPerson),
+    designer:  [clean(f.DesignerName), clean(f.SecondaryDesigner)].filter(Boolean).join(', '),
+    pm:        clean(f.PMName),
+    lc:        [clean(f.LogisticsCoordinator1), clean(f.LogisticsCoordinator2)].filter(Boolean).join(', '),
+    caSigned:  String(f.CASigningDate || f.CaSignedDate || '').slice(0, 10),
+    completion: endWk != null ? fmtLongDate(pipelineWeekDate(endWk)) : '',
+    value:     isNaN(n) || !n ? 0 : Math.round(n)
+  };
+}
+async function graphAll(url) {
+  var out = [];
+  while (url) {
+    var j = await SherpaAuth.graph(url);
+    out = out.concat(j.value || []);
+    url = j['@odata.nextLink'] || null;
+  }
+  return out;
+}
+async function loadCoreProjects() {
+  // $select names every field (Graph returns an omitted one as empty, with no error).
+  var sel = 'Title,JobCode,ProjectName,ClientName,PipelineStage,ScopeType,SalesPerson,DesignerName,SecondaryDesigner,'
+          + 'PMName,LogisticsCoordinator1,LogisticsCoordinator2,CASigningDate,CaSignedDate,EstimatedProjectValue,GanttData';
+  var rows = await graphAll(GRAPH_LISTS + '/CORE_Projects/items?$select=id,fields&$expand=fields($select=' + sel + ')&$top=999');
+  var m = new Map();
+  rows.forEach(function(r) { var x = projSummary(r); if (x.label) m.set(x.id, x); });
+  PROJ = m; PROJ_OK = true;
+}
+async function loadTeamNames() {
+  var rows = await graphAll(GRAPH_LISTS + '/CORE_TeamMembers/items?$select=id,fields&$expand=fields($select=Title,EmployeeName,Active)&$top=999');
+  var names = rows.map(function(r) { var f = r.fields || {}; return f.Active === false ? '' : clean(f.EmployeeName || f.Title); })
+                  .filter(Boolean);
+  TEAM_NAMES = names.filter(function(n, i) { return names.indexOf(n) === i; }).sort();
+}
+// Adds the ProjectId column (single line of text) to the list the first time, if missing.
+async function ensureProjectIdColumn(token) {
+  var base = SP_SITE + "/_api/web/lists/getbytitle('" + SP_LIST + "')/fields";
+  var r = await fetch(base + "?$filter=InternalName eq 'ProjectId'&$select=InternalName", {
+    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
+  });
+  if (r.ok) { var j = await r.json(); if ((j.value || []).length) return true; }
+  var c = await fetch(base, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata', 'Content-Type': 'application/json;odata=verbose' },
+    body: JSON.stringify({ __metadata: { type: 'SP.Field' }, Title: 'ProjectId', FieldTypeKind: 2 })
+  });
+  return c.ok;
+}
+// Fills a tied card's project details from its project. A tie to a project that's gone
+// leaves the typed values and flags the card.
+function applyLink(p) {
+  p.linkMissing = false;
+  if (!p.projectId) return;
+  var x = PROJ.get(p.projectId);
+  if (!x) { p.linkMissing = PROJ_OK; return; }
+  p.name = x.label.toUpperCase();
+  p.type = x.type;
+  p.sales = p.team = x.sales;
+  p.designer = x.designer;
+  p.pm = x.pm;
+  p.logisticsCoord = x.lc;
+  p.caSigned = x.caSigned;
+  p.completion = x.completion;
+  p.budget = x.value ? '$' + x.value.toLocaleString('en-US') : '';
+}
+function isTied(p) { return !!(p.projectId && PROJ.has(p.projectId)); }
+function updateLinkButton() {
+  var b = document.getElementById('btn-link');
+  if (!b) return;
+  var n = projects.filter(function(p) { return !p.projectId; }).length;
+  b.style.display = (HAS_PID && PROJ_OK && n) ? '' : 'none';
+  b.textContent = 'Link to projects (' + n + ')';
 }
 
 // ── Load ──────────────────────────────────────────────────────
@@ -352,7 +491,19 @@ async function loadFromSP() {
     console.error('SP load error:', e);
     setSpStatus('err', 'Load failed');
     projects = [];
+    renderAll();
+    return;
   }
+  // Projects, roster and the ProjectId column load together; any one failing leaves the
+  // board working on typed values.
+  var res = await Promise.all([
+    loadCoreProjects().then(function() { return true; }, function(e) { console.warn('Scout Board: CORE_Projects not loaded', e); return false; }),
+    loadTeamNames().catch(function(e) { console.warn('Scout Board: CORE_TeamMembers not loaded', e); }),
+    ensureProjectIdColumn(token).catch(function(e) { console.warn('Scout Board: ProjectId column check failed', e); return false; })
+  ]);
+  HAS_PID = !!res[2];
+  projects.forEach(applyLink);
+  if (!res[0]) setSpStatus('err', 'Projects not loaded');
   renderAll();
 }
 
@@ -522,7 +673,12 @@ function cardHTML(p) {
   if (p.designer) snapshotTeam.push(p.designer);
   if (p.pm) snapshotTeam.push(p.pm);
   if (p.logisticsCoord) snapshotTeam.push(p.logisticsCoord);
+  if (isTied(p)) snapshotTeam = snapshotTeam.join(', ').split(',').map(firstName);
   snapshotTeam = snapshotTeam.filter(function(n, i) { return n && snapshotTeam.indexOf(n) === i; });
+  var tied = isTied(p);
+  var roField = function(label, val, src) {
+    return '<div class="detail-field"><label>' + label + '</label><div class="ro-val">' + escAttr(val || '—') + '</div><span class="ro-src">' + src + '</span></div>';
+  };
 
   var expHTML = '';
   if (isExp) {
@@ -534,13 +690,16 @@ function cardHTML(p) {
 
     expHTML = '<div class="expanded-body">'
       + '<div class="detail-grid">'
-      + '<div class="detail-field"><label>CA signed date</label><input type="text" value="' + displayDate(p.caSigned || '') + '" placeholder="e.g. 4/25/25" data-id="' + p.id + '" data-field="caSigned" data-type="date" onblur="fieldBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>'
-      + '<div class="detail-field"><label>Est. completion</label><input type="text" value="' + escAttr(p.completion || '') + '" placeholder="e.g. April 2025" data-id="' + p.id + '" data-field="completion" onblur="fieldBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>'
+      + (tied ? roField('CA signed date', displayDate(p.caSigned || ''), 'Projects Manager')
+              : '<div class="detail-field"><label>CA signed date</label><input type="text" value="' + displayDate(p.caSigned || '') + '" placeholder="e.g. 4/25/25" data-id="' + p.id + '" data-field="caSigned" data-type="date" onblur="fieldBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>')
+      + (tied ? roField('Est. completion', p.completion, 'Pipeline: construction end')
+              : '<div class="detail-field"><label>Est. completion</label><input type="text" value="' + escAttr(p.completion || '') + '" placeholder="e.g. April 2025" data-id="' + p.id + '" data-field="completion" onblur="fieldBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>')
       + '<div class="detail-field"><label>Stage</label><select data-id="' + p.id + '" data-field="stage" onchange="fieldChange(this)">' + stages.map(function(s) { return '<option' + (p.stage === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
       + '<div class="detail-field"><label>Photography tier</label><select data-id="' + p.id + '" data-field="tier" onchange="fieldChange(this)">' + tiers.map(function(s) { return '<option' + (p.tier === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
       + '<div class="detail-field"><label>Scout status</label><select data-id="' + p.id + '" data-field="scout" onchange="fieldChange(this)">' + scouts.map(function(s) { return '<option' + (p.scout === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
       + '<div class="detail-field"><label>Priority</label><select data-id="' + p.id + '" data-field="priority" onchange="fieldChange(this)">' + priorities.map(function(s) { return '<option' + (p.priority === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
-      + '<div class="detail-field"><label>Budget / value</label><input type="text" value="' + escAttr(p.budget || '') + '" placeholder="e.g. $95,000" data-id="' + p.id + '" data-field="budget" onblur="budgetBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>'
+      + (tied ? roField('Project value', p.budget, 'Pipeline')
+              : '<div class="detail-field"><label>Budget / value</label><input type="text" value="' + escAttr(p.budget || '') + '" placeholder="e.g. $95,000" data-id="' + p.id + '" data-field="budget" onblur="budgetBlur(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></div>')
       + '</div>'
       + '<span class="checklist-label">Post-production checklist</span>'
       + '<div class="checklist">'
@@ -571,14 +730,16 @@ function cardHTML(p) {
     + '<span class="pill ' + stagePill(p.stage) + '">' + p.stage + '</span>'
     + (p.tier && p.tier !== 'TBD' ? '<span class="pill ' + tierPill(p.tier) + '">' + p.tier + '</span>' : '')
     + '<span class="pill ' + priPill(p.priority) + '">' + p.priority + '</span>'
+    + (p.linkMissing ? '<span class="pill pill-unlinked">Project not found</span>'
+       : (!p.projectId && HAS_PID && PROJ_OK) ? '<span class="pill pill-unlinked">Not linked</span>' : '')
     + (p.completion ? '<span class="meta-item">Est. ' + p.completion + '</span>' : '')
     + (p.budget ? '<span class="meta-item">' + fmtBudget(p.budget) + '</span>' : '')
     + '</div>'
     + (snapshotTeam.length ? '<div class="meta-team">Team: ' + snapshotTeam.join(', ') + '</div>' : '')
     + '</div>'
     + '<div class="card-actions">'
-    + '<button class="icon-btn" title="Edit" onclick="event.stopPropagation();openModal(' + p.id + ')"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>'
-    + '<button class="icon-btn" title="Delete" onclick="event.stopPropagation();deleteProject(' + p.id + ')"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>'
+    + '<button class="icon-btn" aria-label="Edit" onclick="event.stopPropagation();openModal(' + p.id + ')"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>'
+    + '<button class="icon-btn" aria-label="Delete" onclick="event.stopPropagation();deleteProject(' + p.id + ')"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>'
     + '</div>'
     + '</div>'
     + expHTML
@@ -616,6 +777,7 @@ function renderCards() {
 
   var sb = document.getElementById('stats-bar');
   if (sb) sb.innerHTML = statsHTML();
+  updateLinkButton();
 }
 
 // ── Interactions ──────────────────────────────────────────────
@@ -707,18 +869,27 @@ function openModal(id) {
   bd.id = 'modal-backdrop';
   bd.addEventListener('click', function(e) { if (e.target === bd) closeModal(); });
 
+  var curPid = (p && p.projectId && PROJ.has(p.projectId)) ? p.projectId : '';
+  var canLink = HAS_PID && PROJ_OK;
+  var linkNote = !PROJ_OK ? 'Projects couldn’t be loaded from the Projects Manager, so this card can only be typed by hand for now.'
+               : !HAS_PID ? 'This card can’t be tied to a project yet: the list’s ProjectId column couldn’t be added (it needs permission to manage the list).'
+               : 'Pick the project and its name, scope type, team and CA signing date come from the Projects Manager, its value and est. completion from the Pipeline. Change them there.';
   bd.innerHTML = '<div class="modal" onclick="event.stopPropagation()">'
     + '<div class="modal-title">' + (p ? 'Edit — ' + escAttr(p.name) : 'Add new project') + '</div>'
     + '<div class="modal-grid">'
+    + '<div class="modal-field full"><label>Project</label><select id="m-proj" onchange="modalProjChange()"' + (canLink ? '' : ' disabled') + '>'
+    +   '<option value="">Not linked — type the details below</option>' + projOptionsHTML(curPid) + '</select></div>'
+    + '<div class="modal-note">' + linkNote + '</div>'
     + '<div class="modal-field full"><label>Client / project name</label><input id="m-name" type="text" value="' + escAttr(v.name) + '"></div>'
     + '<div class="modal-field"><label>CA signed date</label><input id="m-ca" type="text" value="' + displayDate(v.caSigned || '') + '" placeholder="e.g. 4/25/25"></div>'
     + '<div class="modal-field"><label>Project type</label><input id="m-type" type="text" placeholder="e.g. Whole home remodel" value="' + escAttr(v.type || '') + '"></div>'
-    + '<div class="modal-field"><label>PM</label><input id="m-pm" type="text" placeholder="e.g. Seth" value="' + escAttr(v.pm || '') + '"></div>'
-    + '<div class="modal-field"><label>Sales / PC</label><input id="m-sales" type="text" placeholder="e.g. Joey" value="' + escAttr(v.sales || v.team || '') + '"></div>'
-    + '<div class="modal-field"><label>Designer</label><input id="m-designer" type="text" placeholder="e.g. Steph" value="' + escAttr(v.designer || '') + '"></div>'
-    + '<div class="modal-field"><label>Logistics Coord.</label><input id="m-logistics" type="text" placeholder="e.g. Priya" value="' + escAttr(v.logisticsCoord || '') + '"></div>'
+    + '<div class="modal-field"><label>PM</label><input id="m-pm" type="text" list="team-names" placeholder="e.g. Seth" value="' + escAttr(v.pm || '') + '"></div>'
+    + '<div class="modal-field"><label>Sales / PC</label><input id="m-sales" type="text" list="team-names" placeholder="e.g. Joey" value="' + escAttr(v.sales || v.team || '') + '"></div>'
+    + '<div class="modal-field"><label>Designer</label><input id="m-designer" type="text" list="team-names" placeholder="e.g. Steph" value="' + escAttr(v.designer || '') + '"></div>'
+    + '<div class="modal-field"><label>Logistics Coord.</label><input id="m-logistics" type="text" list="team-names" placeholder="e.g. Priya" value="' + escAttr(v.logisticsCoord || '') + '"></div>'
     + '<div class="modal-field"><label>Est. completion</label><input id="m-completion" type="text" placeholder="e.g. April 2025" value="' + escAttr(v.completion || '') + '"></div>'
     + '<div class="modal-field"><label>Budget / value</label><input id="m-budget" type="text" placeholder="e.g. $95,000" value="' + escAttr(v.budget || '') + '" onblur="this.value=fmtBudget(this.value)"></div>'
+    + '<datalist id="team-names">' + TEAM_NAMES.map(function(n) { return '<option value="' + escAttr(n) + '">'; }).join('') + '</datalist>'
     + '<div class="modal-section-label">Photography assessment</div>'
     + '<div class="modal-field"><label>Stage</label><select id="m-stage">' + stages.map(function(s) { return '<option' + (v.stage === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
     + '<div class="modal-field"><label>Photography tier</label><select id="m-tier">' + tiers.map(function(s) { return '<option' + (v.tier === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>'
@@ -730,7 +901,38 @@ function openModal(id) {
     + '</div>';
 
   document.body.appendChild(bd);
-  setTimeout(function() { var el = document.getElementById('m-name'); if (el) el.focus(); }, 50);
+  modalProjChange();
+  setTimeout(function() { var el = document.getElementById(canLink ? 'm-proj' : 'm-name'); if (el) el.focus(); }, 50);
+}
+
+// <option>s for every CORE_Projects project, A–Z, with its Pipeline stage.
+function projOptionsHTML(selected) {
+  var list = Array.from(PROJ.values()).sort(function(a, b) { return a.label.localeCompare(b.label); });
+  return list.map(function(x) {
+    var extra = [x.code && x.code.toUpperCase() !== x.label.toUpperCase() ? x.code : '', x.stage].filter(Boolean).join(' · ');
+    return '<option value="' + escAttr(x.id) + '"' + (x.id === selected ? ' selected' : '') + '>'
+      + escAttr(x.label) + (extra ? ' — ' + escAttr(extra) : '') + '</option>';
+  }).join('');
+}
+// Tied: the project's details fill the form, read-only. Untied: typed by hand.
+var MODAL_PROJ_FIELDS = ['m-name', 'm-ca', 'm-type', 'm-pm', 'm-sales', 'm-designer', 'm-logistics', 'm-completion', 'm-budget'];
+function modalProjChange() {
+  var sel = document.getElementById('m-proj');
+  var x = sel && sel.value ? PROJ.get(sel.value) : null;
+  MODAL_PROJ_FIELDS.forEach(function(id) { var el = document.getElementById(id); if (el) el.readOnly = !!x; });
+  if (!sel) return;
+  sel.dataset.tied = x ? '1' : '';
+  if (!x) return;
+  var put = function(id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; };
+  put('m-name', x.label.toUpperCase());
+  put('m-ca', displayDate(x.caSigned));
+  put('m-type', x.type);
+  put('m-pm', x.pm);
+  put('m-sales', x.sales);
+  put('m-designer', x.designer);
+  put('m-logistics', x.lc);
+  put('m-completion', x.completion);
+  put('m-budget', x.value ? '$' + x.value.toLocaleString('en-US') : '');
 }
 
 function closeModal() {
@@ -741,10 +943,17 @@ function closeModal() {
 function saveModal(id) {
   var nameEl = document.getElementById('m-name');
   var name   = nameEl && nameEl.value.trim();
-  if (!name) { alert('Project name is required.'); return; }
+  var projEl = document.getElementById('m-proj');
+  var pid    = (projEl && projEl.value && PROJ.has(projEl.value)) ? projEl.value : '';
+  if (!name && !pid) { alert('Pick the project, or type its name.'); return; }
+  if (pid) {
+    var dup = projects.find(function(x) { return x.projectId === pid && x.id !== id; });
+    if (dup && !confirm(dup.name + ' already has a card tied to this project. Tie this one to it too?')) return;
+  }
 
   var data = {
-    name:       name.toUpperCase(),
+    projectId:  pid,
+    name:       (name || '').toUpperCase(),
     caSigned:   parseDate(document.getElementById('m-ca').value) || '',
     type:       document.getElementById('m-type').value || '',
     sales:      document.getElementById('m-sales').value || '',
@@ -772,6 +981,7 @@ function saveModal(id) {
         chkActionItemsCompleted: ex.chkActionItemsCompleted || false
       };
       Object.assign(ex, data, checks);
+      applyLink(ex);
       closeModal(); renderCards(); saveToSP(ex);
     }
   } else {
@@ -781,9 +991,78 @@ function saveModal(id) {
       chkGoogleReview: false, chkHouzzReview: false,
       chkGift: false, chkActionItemsCompleted: false
     }, data);
+    applyLink(newP);
     projects.push(newP);
     closeModal(); renderCards(); saveToSP(newP);
   }
+}
+
+// ── Link to projects: tie untied cards to their CORE_Projects project ────────
+// A suggestion is offered when the card's name shares a word with exactly one project's
+// name, client or job code (best score wins); nothing is tied until you tick it and save.
+function nameWords(v) {
+  return clean(v).toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').split(' ').filter(function(w) { return w.length >= 3; });
+}
+function suggestProject(card) {
+  var words = nameWords(card.name);
+  if (!words.length) return '';
+  var taken = new Set(projects.filter(function(p) { return p.projectId; }).map(function(p) { return p.projectId; }));
+  var best = '', bestScore = 0, tie = false;
+  PROJ.forEach(function(x) {
+    if (taken.has(x.id)) return;
+    var pw = nameWords([x.label, x.client].join(' '));
+    var score = words.filter(function(w) { return pw.indexOf(w) >= 0; }).length;
+    if (x.code && words.indexOf(x.code.toUpperCase()) >= 0) score += 2;
+    if (score > bestScore) { best = x.id; bestScore = score; tie = false; }
+    else if (score && score === bestScore) tie = true;
+  });
+  return (bestScore && !tie) ? best : '';
+}
+function openLinkReview() {
+  var cards = projects.filter(function(p) { return !p.projectId; })
+                      .sort(function(a, b) { return (a.name || '').localeCompare(b.name || ''); });
+  if (!cards.length) return;
+  var bd = document.createElement('div');
+  bd.className = 'modal-backdrop';
+  bd.id = 'modal-backdrop';
+  bd.addEventListener('click', function(e) { if (e.target === bd) closeModal(); });
+  bd.innerHTML = '<div class="modal" onclick="event.stopPropagation()" style="width:720px;">'
+    + '<div class="modal-title">Link cards to projects</div>'
+    + '<div class="modal-note" style="margin:0 0 8px;">Each card below was typed by hand. Pick its project from the Projects Manager and tick it; suggestions are a guess from the name, so check them. Tied cards then show the project’s team, CA date, value and completion live, and those typed values are no longer used.</div>'
+    + '<div class="link-list">'
+    + cards.map(function(c) {
+        var sug = suggestProject(c);
+        return '<div class="link-row">'
+          + '<input type="checkbox" class="lr-on" data-id="' + c.id + '"' + (sug ? ' checked' : '') + ' aria-label="Link ' + escAttr(c.name) + '">'
+          + '<span>' + escAttr(c.name) + (c.team ? ' <span class="meta-item">· ' + escAttr(c.team) + '</span>' : '') + '</span>'
+          + '<select class="lr-proj" data-id="' + c.id + '" onchange="this.parentNode.querySelector(\'.lr-on\').checked=!!this.value">'
+          +   '<option value="">— Not this time —</option>' + projOptionsHTML(sug) + '</select>'
+          + '</div>';
+      }).join('')
+    + '</div>'
+    + '<div class="modal-actions"><button class="btn-cancel" onclick="closeModal()">Cancel</button>'
+    + '<button class="btn-save" onclick="saveLinkReview()">Link ticked cards</button></div>'
+    + '</div>';
+  document.body.appendChild(bd);
+}
+async function saveLinkReview() {
+  var picks = [];
+  document.querySelectorAll('#modal-backdrop .lr-proj').forEach(function(sel) {
+    var on = sel.parentNode.querySelector('.lr-on');
+    if (on && on.checked && sel.value && PROJ.has(sel.value)) picks.push({ id: Number(sel.dataset.id), pid: sel.value });
+  });
+  var seen = {};
+  var dups = picks.filter(function(k) { var d = seen[k.pid]; seen[k.pid] = true; return d; });
+  if (dups.length && !confirm('Some projects are picked for more than one card. Tie them all anyway?')) return;
+  closeModal();
+  for (var i = 0; i < picks.length; i++) {
+    var c = projects.find(function(x) { return x.id === picks[i].id; });
+    if (!c) continue;
+    c.projectId = picks[i].pid;
+    applyLink(c);
+    await saveToSP(c);
+  }
+  renderCards();
 }
 
 // ── Boot ──────────────────────────────────────────────────────
