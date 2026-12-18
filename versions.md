@@ -15,7 +15,7 @@ Last updated: 2026-12-17
 | Projects Manager | `core-projects-manager.html` | v92 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v102 |
 | Intake & Estimating | `intake-estimating.html` | v32 |
-| Trello connect (return page) | `trello-connected.html` | v1 |
+| Trello connect (return page) | `trello-connected.html` | v2 |
 | DA Writer | `da-writer.html` | v20 |
 | Scope Outline Writer | `scope-outline-writer.html` | v15 |
 | CA Writer | `ca-writer.html` | v17 (CA Scope; Agreement PDF still to build) |
@@ -35,7 +35,7 @@ Last updated: 2026-12-17
 | Selections List Setup | `selections/selections-setup.html` | v19 |
 | Selections · Design | `selections/design.html` | v125 |
 | Selections · +Selection extension (install page) | `extension/index.html` (extension in `extension/selection/`, download `extension/selection.zip`) | v1 (extension 1.0) |
-| Selections · Client link | `selections/client.html` | v1 |
+| Selections · Client link | `selections/client.html` | v2 |
 | Selections · LC | `selections/lc-portal.html` | v56 |
 | Selections · Field Mechanic | `selections/field-view.html` | v46 |
 | Selections · Field Mechanic in a phone (computers) | `selections/field-phone.html` | v5 |
@@ -50,17 +50,17 @@ Last updated: 2026-12-17
 | Project Hours Analyzer | `project-hours-analyzer.html` | v59 |
 | People Analyzer | `people-analyzer.html` | v30 |
 | **Process** | | |
-| CP Process Scoring | `cp-process-scoring.html` | v9 |
+| CP Process Scoring | `cp-process-scoring.html` | v10 |
 | FBA Matrix | `fba-matrix.html` | v18 |
 | **SharePoint & Admin** | | |
-| SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
+| SharePoint Sherpa | `sharepoint-sherpa.html` | v16 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
 | Team Members | `team-members.html` | v46 |
 | Core Roadmap | `core_roadmap.html` | v60 |
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
 | CORE System Map | `core-system-map.html` | v26 |
-| Brand Style Guide | `bellweather-style-guide.html` | v17 |
+| Brand Style Guide | `bellweather-style-guide.html` | v18 |
 | Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
 ## Manuals
@@ -513,6 +513,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2026-12-18** — Tab titles simplified, “Bellweather” dropped: Brand Style Guide v18, Process Impact Scoring (CP Process Scoring v10), 2027 Project Planning Guide, Your selections (Selections client link v2), SharePoint Sherpa v16, Trello connected v2.
 - **2026-12-18** — People Analyzer v30: browser tab title is “People Analyzer” (dropped “Bellweather –”).
 - **2026-12-18** — Team Members v46: browser tab title is “Team Members” (dropped “Bellweather –”).
 - **2026-12-18** — **Several roles per person.** Team Members v45: when the `Role` column allows multiple selections, Role becomes a checklist (add and edit rows), the roster shows a badge per role, and Manage roles renames inside each person's set (also now protects “Designer” and “Project Manager”). Every tool that reads Role accepts one or several: Project Pipeline v1212 and Projects Manager v92 list a person under each role they hold; Levels of Development v102 and Intake & Estimating v32 leave someone out of assessors only if all their roles are LC / Field Mechanic; Selections LC v56 finds LCs among several roles; `lib/selections-projects.js` leaves someone out of Salespeople only if every role is non-selling. Turn it on in SharePoint: CORE_TeamMembers → List settings → Role → Allow multiple selections: Yes.
