@@ -190,20 +190,26 @@ body{font-family:'TTNorms',sans-serif;background:#F6F2EE;color:#282828;min-heigh
 // ─────────────────────────────────────────────────────────────
 // Scout Board
 // ─────────────────────────────────────────────────────────────
-var CORE_VERSION = 17;
+var CORE_VERSION = 18;
 (function () { var b = document.getElementById('ver-badge'); if (b) b.textContent = 'v' + CORE_VERSION; })();
 
 // ⚠️ DROPDOWN CHOICES: If you add, remove, or rename any Stage, Tier, Priority,
 // or Scout Status option in this file, you MUST also update the matching Choice
-// column in the SharePoint ScoutBoard list — otherwise saves will fail.
+// column in the SharePoint CORE_ScoutBoard list — otherwise saves will fail.
 // ─────────────────────────────────────────────────────────────
 
 // Sign-in: shared lib/sherpa-auth.js (shared CORE app, redirect, localStorage) since v16.
 // Before that Scout Board had its own (now retired) app registration, a popup and sessionStorage.
 // SharePoint REST tokens come from the same sign-in via SherpaAuth.SHAREPOINT_SCOPES.
 var SP_SITE    = 'https://bellweather.sharepoint.com/sites/BWCore';
-var SP_LIST    = 'ScoutBoard';
-var SP_API     = SP_SITE + "/_api/web/lists/getbytitle('" + SP_LIST + "')/items";
+// v18: the list is being renamed ScoutBoard → CORE_ScoutBoard (CORE_ naming, Byron 2026-12-18).
+// Load tries the new title first and falls back to the old one, so the board works before
+// and after the rename in SharePoint. Its URL stays /Lists/ScoutBoard either way. Once the
+// rename is done, 'ScoutBoard' can come out of SP_LISTS.
+var SP_LISTS   = ['CORE_ScoutBoard', 'ScoutBoard'];
+var SP_LIST    = SP_LISTS[0];
+function spApiFor(title) { return SP_SITE + "/_api/web/lists/getbytitle('" + title + "')/items"; }
+var SP_API     = spApiFor(SP_LIST);
 
 var projects       = [];
 var expanded       = null;
@@ -331,9 +337,13 @@ async function loadFromSP() {
   if (!token) return;
   setSpStatus('syncing', 'Loading…');
   try {
-    var resp = await fetch(SP_API + '?$top=500&$orderby=Title asc', {
-      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
-    });
+    var resp = null;
+    for (var i = 0; i < SP_LISTS.length; i++) {
+      resp = await fetch(spApiFor(SP_LISTS[i]) + '?$top=500&$orderby=Title asc', {
+        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
+      });
+      if (resp.status !== 404) { SP_LIST = SP_LISTS[i]; SP_API = spApiFor(SP_LIST); break; }
+    }
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     var data = await resp.json();
     projects = (data.value || []).map(fromSpItem);
@@ -516,7 +526,7 @@ function cardHTML(p) {
 
   var expHTML = '';
   if (isExp) {
-    // ⚠️ DROPDOWN CHOICES: Update SharePoint ScoutBoard list if any options below are changed.
+    // ⚠️ DROPDOWN CHOICES: Update SharePoint CORE_ScoutBoard list if any options below are changed.
     var stages     = ['In progress','Nearing completion','Ready to scout','Photographed','Completed','Pass','Archived'];
     var tiers      = ['Professional','Professional + Stager','Video','Professional + Video','Professional + Video + Stager','iPhone only','TBD','No photography'];
     var scouts     = ['Not yet','Yes — worth it','No — pass'];
@@ -684,7 +694,7 @@ async function deleteProject(id) {
 
 // ── Modal ─────────────────────────────────────────────────────
 function openModal(id) {
-  // ⚠️ DROPDOWN CHOICES: Update SharePoint ScoutBoard list if any options below are changed.
+  // ⚠️ DROPDOWN CHOICES: Update SharePoint CORE_ScoutBoard list if any options below are changed.
   var p  = id ? projects.find(function(x) { return x.id === id; }) : null;
   var v  = p || { name: '', type: '', team: '', pm: '', completion: '', budget: '', caSigned: '', stage: 'In progress', tier: 'TBD', priority: 'Medium', scout: 'Not yet' };
   var stages     = ['In progress','Nearing completion','Ready to scout','Photographed','Completed','Pass','Archived'];
