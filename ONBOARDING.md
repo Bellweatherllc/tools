@@ -163,5 +163,8 @@ ask Claude to undo or adjust, and it will.
 - **Claude itself** — ask it directly, including "how do I push my changes?"
   or "what's the convention for X in this repo?" It has access to `CLAUDE.md`
   and the full history of how this repo is maintained.
-- **Byron** (byron@bellweatherllc.com) — for repo access, SharePoint/Azure
-  access questions, or anything Claude says it can't resolve on its own.
+- **Byron** (byron@bellweatherllc.com) **or Joey** — both are admins of the
+  Bellweather Claude organization and the Bellweatherllc GitHub organization.
+  Go to either of them for repo access, Claude Code access, or anything Claude
+  says it can't resolve on its own.
+- **Byron** — for SharePoint/Azure access questions.
