@@ -51,7 +51,7 @@ Last updated: 2026-12-17
 | People Analyzer | `people-analyzer.html` | v29 |
 | **Process** | | |
 | CP Process Scoring | `cp-process-scoring.html` | v9 |
-| FBA Matrix | `fba-matrix.html` | v18 |
+| FBA Matrix | `fba-matrix.html` | v19 |
 | **SharePoint & Admin** | | |
 | SharePoint Sherpa | `sharepoint-sherpa.html` | v15 |
 | Sherpa Lookup Tester | `sherpa-lookup-tester.html` | v2 |
@@ -97,6 +97,9 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 - **2026-12-18** — **Scout Board v21 → v22** (Byron): open Pipeline slots are no longer listed as projects: not in the Add / Edit picker, not in Link to projects, and never suggested. A slot is what the Pipeline treats as one: stage `Slot`, GanttData `isOpenSlot`, or a name starting “Slot”.
 - **2026-12-18** — **Scout Board v20 → v21** (Byron): the browser tab says just “Scout Board” (was “Bellweather — Scout Board”).
 - **2026-12-18** — **Scout Board v19 → v20** (Byron): the **Project** picker in Add / Edit no longer lists Lost or Archive projects. A card already tied to one still shows its project there. **Link to projects** still lists every project, since older cards are often for finished (archived) jobs.
+- **2026-12-18** — **FBA Matrix v18 → v19: seats are the Team Members Roles** (Joey). Every seat list (View by seat, Accountable, Responsible) now comes from the choices of the `Role` column on `CORE_TeamMembers`, edited in Team Members → Manage roles. The tool no longer reads the `FBA-Seats` list, which can be deleted.
+  - The **Seats** tab (add / rename / split / delete in `FBA-Seats`) is gone. In its place, a temporary admin-only **Seat cleanup** tab lists every Accountable / Responsible name that isn't a Role, with where it's used, and a **Replace** button that rewrites it on every Step and SOP. You can pick several Roles to split a combined name, but only for Responsible (Accountable is always one seat). Remove the tab once it reads "All clear".
+  - Old names show as "(not a Team Members role)" in the Step/SOP pickers and "(not a role)" in View by seat. Help text updated.
 - **2026-12-18** — **Scout Board v18 → v19: cards tie to their project in the Projects Manager** (Byron: Add a Project's details belong to the Projects Manager; completion is the Pipeline date; budget is the Pipeline's total project value). CORE System Map v25 → v26.
   - **Tie:** a new `ProjectId` column on `CORE_ScoutBoard` (the CORE_Projects item id; Scout Board adds the column itself the first time). Add / Edit starts with a **Project** picker. Once picked, the card's name, project type (Scope Type), Sales, Designer(s), PM, LC(s) and CA signing date show live from CORE_Projects. Its **value** is what the Pipeline counts (`EstimatedProjectValue`, else the Pipeline's own budget). Its **est. completion** is the Pipeline's planned Construction end (production-lane Construction phase start + duration, the Monday the Pipeline shows). None of these are typed or saved on the card any more. To change one, change it in the Projects Manager or the Pipeline.
   - **Existing cards:** **Link to projects (N)** in the header lists every untied card with a suggested project, guessed from shared words in the name, client or job code. Nothing is tied until you tick it and save. Untied cards show a **Not linked** pill and keep their typed values. Their people fields suggest active names from CORE_TeamMembers. A tie to a project that no longer exists shows **Project not found** and falls back to the typed values.
