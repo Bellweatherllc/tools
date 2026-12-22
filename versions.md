@@ -14,11 +14,11 @@ Last updated: 2026-12-22
 | Project Pipeline | `project-pipeline.html` | v1212 |
 | Projects Manager | `core-projects-manager.html` | v92 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v102 |
-| Intake & Estimating | `intake-estimating.html` | v37 |
+| Intake & Estimating | `intake-estimating.html` | v38 |
 | Trello connect (return page) | `trello-connected.html` | v2 |
-| DA Writer | `da-writer.html` | v21 |
-| Scope Outline Writer | `scope-outline-writer.html` | v16 |
-| CA Writer | `ca-writer.html` | v18 (CA Scope; Agreement PDF still to build) |
+| DA Writer | `da-writer.html` | v22 |
+| Scope Outline Writer | `scope-outline-writer.html` | v17 |
+| CA Writer | `ca-writer.html` | v19 (CA Scope; Agreement PDF still to build) |
 | Project Messages | `project-messages.html` | v11 |
 | Sales Photos | `sales-photos.html` | v8 |
 | Scout Board | `scout-board.html` | v22 |
@@ -94,6 +94,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-22** — **Intake & Estimating v37 → v38: one "How this works"** (Joey). The info button moves from the HubSpot card to the top banner and opens a side panel for the whole tool, with a section per step (0–8) that opens at the step you're on ("You are here"). Step 0 holds the existing intake instructions plus picking up a lead; Steps 1–8 say instructions are coming, and each is written as that step is reviewed. **My contacts** moves into the HubSpot card's title row so it lines up with **My leads**. **Shared step bar** (`lib/sales-nav.js?v=4`): captions and steps share one grid, so each bracket ends exactly at its last step (CONSTRUCTION ran past CA Writer). Bumps for the new bar: **DA Writer v22, Scope Outline Writer v17, CA Writer v19.**
 - **2026-12-22** — **Intake & Estimating v36 → v37: pick-up card** (Joey). **Or pick up where you left off** is now its own card under the step bar, below Step 0's **Start a new lead from HubSpot** card, with a one-line description (Lead and Paused only, opens at the first unfinished step, later projects live in DA Writer and on). The list shows inside the card, not as a dropdown; My leads / All leads for admins sits in the card title. The card hides while a HubSpot review is open. No info button for it, on purpose.
 - **2026-12-22** — **Intake & Estimating v35 → v36: Let's begin** (Joey). The starting screen is titled **Let's begin**: **Pick up where you left off** (Lead and Paused projects only, Paused marked; salespeople see their own, admins can switch My leads / All leads) and **Start a new lead from HubSpot** in Step 0. The stage pills are gone. A picked lead opens at its **first unfinished step** (Client & Project → Client Profile → Scope Summary → First Range → Contributors, then Estimate Round). Projects past this tool (DA Signed, CA Signed, Cancelled, Lost, Archive) open **read-only** with a banner, still reachable from links (e.g. DA Writer's step bar); admins can still change them. Step gates apply to Paused leads as well as Leads. With a project open, the picker is hidden; **＋ New lead / switch project** (a real button now) returns to Let's begin.
 - **2026-12-22** — **Intake & Estimating v34 → v35: Step 0 on the one process screen** (Joey). No separate new-lead view and no New lead button: with no project picked, the screen shows the picker, then the step bar with **0 HubSpot Intake** active and the HubSpot search / review in its panel; Steps 1–11 are drawn locked and a click says "Confirm Step 0 first". Confirm turns the same screen into the project at Step 1. Picking a project shows it (its Step 0 is the read-only record); **Switch project** returns to Step 0 for a new lead. Leaving an unsaved review asks first.
