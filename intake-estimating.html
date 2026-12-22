@@ -357,7 +357,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 
 
 <div id="app">
-  <!-- v34: no Intake / Working switch — intake is Step 0. Pick a project, or start a new lead from HubSpot. -->
+  <!-- v35: one process screen. No project picked = Step 0 for a new lead (HubSpot intake); a picked project = that project. -->
   <div id="workingPicker">
     <div class="filter-pills" id="stageFilterPills"></div>
     <div class="pick-top">
@@ -365,14 +365,24 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
         <input class="picker-input" id="projSearch" placeholder="Search projects — client, address, or title…" autocomplete="off">
         <div class="picker-results" id="projResults"></div>
       </div>
-      <button type="button" class="btn btn-primary" id="newLeadBtn" style="padding:10px 16px">＋ New lead from HubSpot</button>
     </div>
   </div>
 
-  <!-- ── INTAKE MODE: HubSpot → new Lead ── -->
-  <section id="intakeMode" style="display:none">
+  <div id="projView" style="display:none">
+    <div class="proj-hd">
+      <div>
+        <div class="proj-hd-name" id="pvName"></div>
+        <div class="proj-hd-addr" id="pvAddr"></div>
+      </div>
+      <button class="proj-hd-switch" id="switchBtn">Switch project</button>
+    </div>
+
+    <nav id="salesNav"></nav>
+
+    <!-- ── STEP 0 for a new lead: HubSpot search → review → Confirm ── -->
+  <section class="step-panel" data-panel="new" id="intakeMode">
     <div class="card" id="hsCard">
-      <div class="card-title"><span class="s0-num">0</span> New lead — HubSpot Intake <button type="button" class="info-btn" id="hsInfoBtn" aria-expanded="false">ⓘ How this works</button></div>
+      <div class="card-title">New lead from HubSpot <button type="button" class="info-btn" id="hsInfoBtn" aria-expanded="false">ⓘ How this works</button></div>
       <div class="info-panel" id="hsInfo" style="display:none">
         <h4>Where leads start</h4>
         <ul><li>Every lead starts in <b>HubSpot</b>. New contacts are created there, not here.</li>
@@ -457,18 +467,6 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
       </div>
     </div>
   </section>
-
-
-  <div id="projView" style="display:none">
-    <div class="proj-hd">
-      <div>
-        <div class="proj-hd-name" id="pvName"></div>
-        <div class="proj-hd-addr" id="pvAddr"></div>
-      </div>
-      <button class="proj-hd-switch" id="switchBtn">Switch project</button>
-    </div>
-
-    <nav id="salesNav"></nav>
 
     <!-- ── GATE (a later step opened before the steps it needs are filled) ── -->
     <section class="step-panel" data-panel="gate">
@@ -806,7 +804,7 @@ body{font-family:'TT Norms Pro',-apple-system,BlinkMacSystemFont,sans-serif;back
 // two distinct categories throughout, labeled accordingly wherever a range is
 // being asked for. A third category, Excluded/TBD, carries no range at all —
 // just scope-boundary context, shown as a plain read-only list.
-const CORE_VERSION='v34';
+const CORE_VERSION='v35';
 document.getElementById('verBadge').textContent=CORE_VERSION;
 
 const BWC='https://graph.microsoft.com/v1.0/sites/bellweather.sharepoint.com:/sites/BWCore:';
@@ -1040,26 +1038,30 @@ async function hubspotUrl(){
 // 'working' = the picker and the open project. The picker shows in both.
 let currentMode='working';
 function setMode(mode){
-  currentMode=mode==='intake'?'intake':'working';
-  document.getElementById('intakeMode').style.display=currentMode==='intake'?'':'none';
-  document.getElementById('newLeadBtn').style.display=currentMode==='intake'?'none':'';
-  if(currentMode==='intake'){
-    flushPendingSaves();
-    currentProj=null; _spLoadSeq++;
-    ProjectThread.setProject('');
-    document.getElementById('projView').style.display='none';
-    history.replaceState(null,'',location.pathname+'?mode=intake');
-    document.getElementById('hsNotConfigured').style.display=_hsUrl?'none':'';
-    document.getElementById('hsSearch').disabled=!_hsUrl;
-    document.querySelectorAll('#intakeMode [data-admin="1"]').forEach(el=>{ el.style.display=currentUser.isAdmin?'':'none'; });
-    loadHsOptions();
-    if(_hsUrl) document.getElementById('hsSearch').focus();
-  }else if(!currentProj){
-    history.replaceState(null,'',location.pathname+'?mode=working');
-    document.getElementById('projSearch').focus();
-  }
+  if(mode==='intake'){ showNewLead(); return; }
+  currentMode='working';
 }
-document.getElementById('newLeadBtn').addEventListener('click',()=>setMode('intake'));
+// No project picked: the process screen at Step 0, for a new lead. Later steps are locked
+// until Confirm makes the lead a CORE project.
+function showNewLead(){
+  if(currentProj) flushPendingSaves();
+  currentMode='intake';
+  currentProj=null; _spLoadSeq++;
+  ProjectThread.setProject('');
+  document.getElementById('projView').style.display='';
+  document.getElementById('pvName').textContent='New lead';
+  document.getElementById('pvAddr').textContent='Step 0: find them in HubSpot, review, then Confirm. Or pick a project above.';
+  document.getElementById('switchBtn').style.display='none';
+  const locked={}; SalesNav.STEPS.forEach(st=>{ if(st.key!=='start') locked[st.key]=true; });
+  SalesNav.update({projectId:'',current:'start',done:{},locked,isAdmin:currentUser.isAdmin,isLead:true});
+  document.querySelectorAll('.step-panel').forEach(pn=>pn.classList.toggle('active',pn.dataset.panel==='new'));
+  history.replaceState(null,'',location.pathname);
+  buildStagePills();
+  document.getElementById('hsNotConfigured').style.display=_hsUrl?'none':'';
+  document.getElementById('hsSearch').disabled=!_hsUrl;
+  document.querySelectorAll('#intakeMode [data-admin="1"]').forEach(el=>{ el.style.display=currentUser.isAdmin?'':'none'; });
+  loadHsOptions();
+}
 
 // ── Working-mode picker: stage filter pills, same categories/labels/colors and
 // radio-button behavior as Projects Manager's own filter-pills (replaces the
@@ -1644,14 +1646,9 @@ function wireNoteEntries(box,p){
 }
 document.addEventListener('click',e=>{ if(!e.target.closest('.picker-list')) document.getElementById('projResults').classList.remove('open'); });
 document.getElementById('switchBtn').addEventListener('click',()=>{
-  flushPendingSaves();
-  currentProj=null;
-  _spLoadSeq++;
-  ProjectThread.setProject('');
-  document.getElementById('projView').style.display='none';
-  history.replaceState(null,'',location.pathname+'?mode=working');
   document.getElementById('projSearch').value='';
-  document.getElementById('projSearch').focus();
+  showNewLead();
+  window.scrollTo({top:0,behavior:'smooth'});
 });
 
 // Autosave everywhere: before the page changes project (or mode, or closes), any
@@ -1669,6 +1666,9 @@ window.addEventListener('beforeunload',e=>{
 });
 function selectProject(id){
   const p=PROJECTS.find(x=>x.id===id); if(!p) return;
+  if(_rv&&_rv.dirty&&!confirm('Discard the lead review you started? Nothing has been saved.')) return;
+  if(_rv) closeReview();
+  document.getElementById('switchBtn').style.display='';
   if(currentProj&&currentProj.id!==p.id) flushPendingSaves();
   currentProj=p;
   document.getElementById('projResults').classList.remove('open');
@@ -1853,6 +1853,7 @@ function refreshStepDone(){
 // Shared Sales process bar (lib/sales-nav.js): steps 1–7 switch in place here;
 // DA Writer and CA Writer are real links carrying ?project=.
 SalesNav.mount(document.getElementById('salesNav'),{current:'intake',onStep:key=>{
+  if(!currentProj){ if(key!=='start') toast('Confirm Step 0 first — this lead isn’t in CORE yet.'); return true; }
   if(!STEPS.includes(key)) return false;
   goStep(key); window.scrollTo({top:0,behavior:'smooth'}); return true;
 }});
@@ -3343,7 +3344,7 @@ async function main(){
     await Promise.all([loadProjects(), fetchTeamMembersList(), hubspotUrl(), loadIntakeFields()]);
     loadRaTemplate(); // v22: the team's saved request-card wording, if any
     if(_deepLinkProjectId && PROJECTS.some(p=>p.id===_deepLinkProjectId)){ setMode('working'); selectProject(_deepLinkProjectId); }
-    else setMode(new URLSearchParams(location.search).get('mode')==='intake'?'intake':'working');
+    else showNewLead();
   }catch(e){
     toast('Could not load projects — '+(e.message||e));
   }
