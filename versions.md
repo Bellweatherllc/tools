@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-22
 
 ## Live tools
 
@@ -14,7 +14,7 @@ Last updated: 2026-12-17
 | Project Pipeline | `project-pipeline.html` | v1212 |
 | Projects Manager | `core-projects-manager.html` | v92 (`MGR_VERSION`) |
 | Levels of Development | `levels-of-development.html` | v102 |
-| Intake & Estimating | `intake-estimating.html` | v32 |
+| Intake & Estimating | `intake-estimating.html` | v33 |
 | Trello connect (return page) | `trello-connected.html` | v2 |
 | DA Writer | `da-writer.html` | v20 |
 | Scope Outline Writer | `scope-outline-writer.html` | v15 |
@@ -94,6 +94,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 ## Log
 
+- **2026-12-22** — **Intake & Estimating v32 → v33: Intake from HubSpot, reviewed and confirmed** (Joey). **Manual intake removed**: every lead starts in HubSpot. Search shows **your** HubSpot contacts (Contact Owner = your sign-in email); admins can switch to **All contacts**. **Review** loads the contact and its timeline notes; nothing is saved until **Confirm**, which creates the `CORE_Projects` Lead, saves the notes and writes the salesperson's corrections back to HubSpot **once** (only changed fields; result in `HubSpotWriteBack`). After Confirm CORE is the source of truth. Mapping: firstname/lastname → ClientName · email (+2nd, CORE only) → ClientEmail · phone, mobilephone → ClientPhone · address/city/state/zip → Address (or MailingAddress, with `project_address_` → Address, when the project is elsewhere) · "Home Value (Don't ask…)" → HomeValue · Source of Lead (+ Other Details) → LeadSource · Referral Name → Referral (shown only for referral-type sources) · Estimated Project Size (2027) → EstProjectSize · Contact Owner → SalesPerson. Old "LI:" fields are never written. **Signed notes** (new list `CORE_ProjectNotes`): First Impression, Pain Points, Fit Rationale and Additional Notes are signed, dated entries; HubSpot notes come over whole as Additional Notes (comments on them stay in HubSpot, behind Open in HubSpot). Locked once written, add-only; an admin can correct one, marked "edited by Admin – Name" with the original kept. The four `CORE_Projects` columns keep a combined plain-text copy; text typed before v33 becomes an "Earlier notes" entry. Client & Project gains Client Phone, Lead Source and Estimated Project Size; contact fields stay editable. **Add field** (admins, new list `CORE_IntakeFields`) adds a CORE column, optionally linked to an existing HubSpot field. **How this works** panel on the Intake page. If the server can't be reached, the page says leads are safe in HubSpot instead of "Failed to fetch". Function `hubspotSearch`: actions `search` (mine/all, admin checked server-side against `CORE_TeamMembers`), `contact`, `update` (whitelisted fields plus linked added fields), `options`. Needs the HubSpot key's contacts-write, owners-read and notes-read scopes.
 - **2026-12-18** — **Scout Board v21 → v22** (Byron): open Pipeline slots are no longer listed as projects: not in the Add / Edit picker, not in Link to projects, and never suggested. A slot is what the Pipeline treats as one: stage `Slot`, GanttData `isOpenSlot`, or a name starting “Slot”.
 - **2026-12-18** — **Scout Board v20 → v21** (Byron): the browser tab says just “Scout Board” (was “Bellweather — Scout Board”).
 - **2026-12-18** — **Scout Board v19 → v20** (Byron): the **Project** picker in Add / Edit no longer lists Lost or Archive projects. A card already tied to one still shows its project there. **Link to projects** still lists every project, since older cards are often for finished (archived) jobs.
