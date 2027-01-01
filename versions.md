@@ -60,7 +60,7 @@ Last updated: 2027-01-01
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
 | CORE System Map | `core-system-map.html` | v26 |
-| Brand Style Guide | `bellweather-style-guide.html` | v21 |
+| Brand Style Guide | `bellweather-style-guide.html` | v22 |
 | Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
 ## Manuals
@@ -523,6 +523,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2027-01-01** — Brand Style Guide v21 → v22: the existing Stencil group is relabelled **Stencil — Spray Paint** (tiles read *Black · Spray paint*). New **Stencil — Laser Cut, Small Size** group with the Monogram redrawn for laser cutting at about 0.75" wide (`logos/Monogram-B-Stencil-Laser-0.5mm.svg`): one 0.5 mm tab on each of the B's two counters, left face on the stem's right edge. Download button on the tile and included in *Download all logos*.
 - **2027-01-01** — Brand Style Guide v20 → v21: the header version moved from the small *CORE Internal Reference* line to sit right after the page title, where the other tools show theirs.
 - **2027-01-01** — Brand Style Guide v19 → v20: the page now shows its own version, in red plain text beside *CORE Internal Reference* in the header. It comes from a single `CORE_VERSION` constant that also stamps the demo topbars, which had been typed in by hand.
 - **2027-01-01** — Brand Style Guide v18 → v19: new **Stencil** group in the Logo Gallery with the Black stencil cuts of the Horizontal Logo and the Monogram (`logos/HorizontalLogo-B-Stencil.svg`, `logos/Monogram-B-Stencil.svg`), each with a download button and included in *Download all logos*. The all-logos zip no longer tries to fetch `logos/.gitkeep`.
