@@ -4,7 +4,7 @@ Current version of every deployed file in this repo. Update the row whenever a d
 
 Versions are whole numbers. The version lives in the file's badge, never in the filename or the tab title. Version badges are always red, `#ef4444`.
 
-Last updated: 2026-12-22
+Last updated: 2027-01-01
 
 ## Live tools
 
@@ -60,7 +60,7 @@ Last updated: 2026-12-22
 | **Reference** | | |
 | BW Tool Index | `bw-tool-index.html` | v52 |
 | CORE System Map | `core-system-map.html` | v26 |
-| Brand Style Guide | `bellweather-style-guide.html` | v18 |
+| Brand Style Guide | `bellweather-style-guide.html` | v19 |
 | Sign-in Screen prototype (not a tool) | `prototypes/sign-in.html` | v4 |
 
 ## Manuals
@@ -523,6 +523,7 @@ Removed from the repo. These files are gone from `main`; they are still in git h
 
 Newest first. One line per delivery.
 
+- **2027-01-01** — Brand Style Guide v18 → v19: new **Stencil** group in the Logo Gallery with the Black stencil cuts of the Horizontal Logo and the Monogram (`logos/HorizontalLogo-B-Stencil.svg`, `logos/Monogram-B-Stencil.svg`), each with a download button and included in *Download all logos*. The all-logos zip no longer tries to fetch `logos/.gitkeep`.
 - **2026-12-18** — Tab titles simplified, “Bellweather” dropped: Brand Style Guide v18, Process Impact Scoring (CP Process Scoring v10), 2027 Project Planning Guide, Your selections (Selections client link v2), SharePoint Sherpa v16, Trello connected v2.
 - **2026-12-18** — People Analyzer v30: browser tab title is “People Analyzer” (dropped “Bellweather –”).
 - **2026-12-18** — Team Members v46: browser tab title is “Team Members” (dropped “Bellweather –”).
